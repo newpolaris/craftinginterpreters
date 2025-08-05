@@ -1,144 +1,110 @@
-> 지도, 아무리 대략적이라도 있어야 합니다. 그렇지 않으면 모든 곳을 방황하게 됩니다. *반지의 제왕*에서 나는 누구도 주어진 하루에 갈 수 있는 거리 이상으로 가게 하지 않았습니다.
-
+> 아무리 대략적이라도 지도는 있어야 합니다. 그렇지 않으면 여기저기 헤매게
+> 됩니다. *반지의 제왕*에서 저는 누구도 하루에 갈 수 있는 거리보다 더 멀리
+> 가게 하지 않았습니다.
+>
 > <cite>J. R. R. Tolkien</cite>
 
-우리는 모든 곳을 방황하고 싶지 않으므로, 출발하기 전에 이전 언어 구현자들이 그린 영토를 스캔해 보겠습니다. 그것은 우리가 어디로 가는지와 다른 사람들이 취한 대안 경로를 이해하는 데 도움이 될 것입니다.
+우리는 여기저기 헤매고 싶지 않으니, 출발하기 전에 이전의 언어 구현자들이 그려놓은 지도를 살펴봅시다. 이는 우리가 어디로 가고 있는지, 그리고 다른 사람들이 택했던 다른 길들을 이해하는 데 도움이 될 것입니다.
 
-먼저, 약어를 정하겠습니다. 이 책의 많은 부분은 언어의 *구현*에 관한 것이며, 이는 어떤 종류의 플라톤적 이상 형태에서 *언어 자체*와 구별됩니다. "스택", "바이트코드", "재귀 하강" 같은 것은 특정 구현이 사용할 수 있는 너트와 볼트입니다. 사용자의 관점에서, 결과 장치가 언어의 사양을 충실히 따르는 한, 그것은 모두 구현 세부 사항입니다.
+먼저, 간단한 표기법을 정하겠습니다. 이 책의 많은 부분은 언어의 *구현*에 관한 것으로, 이는 어떤 플라톤적 이상 형태의 *언어 자체*와는 구별됩니다. "스택", "바이트코드", "재귀 하강"과 같은 것들은 특정 구현이 사용할 수 있는 구성 요소입니다. 사용자의 관점에서는, 결과물이 언어 사양을 충실히 따르는 한, 모든 것은 구현 세부사항일 뿐입니다.
 
-우리는 그 세부 사항에 많은 시간을 보낼 테니, 매번 "언어 *구현*"이라고 써야 한다면 제 손가락이 닳을 것입니다. 대신, 구별이 중요하지 않으면 "언어"를 사용하여 언어나 구현, 또는 둘 다를 가리킬 것입니다.
+우리는 이러한 세부사항에 많은 시간을 할애할 것이므로, 매번 "언어 *구현*"이라고 써야 한다면 손가락이 닳아 없어질 것입니다. 대신, 구분이 중요하지 않은 한 "언어"라는 용어를 언어 자체나 그 구현, 또는 둘 모두를 지칭하는 데 사용하겠습니다.
 
-## 언어의 부분
+## 언어의 구성 요소
 
-엔지니어들은 컴퓨팅의 암흑기부터 프로그래밍 언어를 구축해 왔습니다. 컴퓨터와 대화할 수 있게 되자마자, 우리는 그렇게 하는 것이 너무 어렵다는 것을 발견하고, 그들의 도움을 요청했습니다. 오늘날의 기계가 문자 그대로 백만 배 빠르고 저장 공간이 몇 배나 많음에도 불구하고, 프로그래밍 언어를 구축하는 방식이 거의 변하지 않았다는 것이 매력적입니다.
+엔지니어들은 컴퓨팅의 암흑시대부터 프로그래밍 언어를 만들어 왔습니다. 컴퓨터와 대화할 수 있게 되자마자 우리는 그것이 너무 어렵다는 것을 알게 되었고, 그들의 도움을 받았습니다. 오늘날의 기계가 말 그대로 백만 배 더 빠르고 저장 공간도 몇 배나 더 많음에도 불구하고, 우리가 프로그래밍 언어를 만드는 방식은 거의 변하지 않았다는 점이 저는 매우 흥미롭습니다.
 
-언어 디자이너들이 탐구한 영역은 방대하지만, 그들이 새긴 길은 <span name="dead">적습니다</span>. 모든 언어가 정확히 같은 경로를 따르지는 않습니다 -- 일부는 지름길을 하나나 둘 취합니다 -- 하지만 그렇지 않으면, Grace Hopper 제독의 첫 COBOL 컴파일러부터 Git 저장소 어딘가에 제대로 편집되지 않은 단일 README으로 "문서"가 구성된 뜨거운 새로운 JavaScript로 트랜스파일되는 언어까지 안심할 만큼 비슷합니다.
+언어 설계자들이 탐험한 영역은 방대하지만, 그들이 개척한 길은 <span name="dead">거의 없습니다</span>. 모든 언어가 정확히 같은 길을 가는 것은 아닙니다. 일부는 지름길을 한두 개 택하기도 하지만, 그 외에는 놀랍게도 비슷합니다. 이는 그레이스 호퍼 제독의 첫 COBOL 컴파일러부터 어딘가의 Git 저장소에 있는 제대로 편집되지 않은 README 파일 하나로 "문서"가 구성된, 자바스크립트로 트랜스파일되는 최신 유행 언어에 이르기까지 마찬가지입니다.
 
 <aside name="dead">
 
-확실히 막다른 길이 있으며, 인용이 없는 CS 논문의 슬픈 작은 막다른 골목과 메모리가 개별 바이트로 측정될 때만 의미가 있었던 지금은 잊힌 최적화가 있습니다.
+물론 막다른 길, 즉 인용이 전혀 없는 슬픈 컴퓨터 과학 논문의 막다른 골목과 메모리를 개별 바이트 단위로 측정하던 시절에만 의미가 있었던 지금은 잊힌 최적화 기법들도 분명히 있습니다.
 
 </aside>
 
-저는 구현이 선택할 수 있는 경로의 네트워크를 산을 오르는 것으로 시각화합니다. 프로그램의 원시 소스 텍스트, 문자 그대로 문자열로 시작합니다. 각 단계는 프로그램을 분석하고, 의미 -- 저자가 컴퓨터가 하기를 원하는 것 -- 가 더 분명해지는 더 높은 수준의 표현으로 변환합니다.
+저는 구현이 선택할 수 있는 경로 네트워크를 산을 오르는 것에 비유합니다. 당신은 원시 소스 텍스트, 말 그대로 문자열에 불과한 프로그램으로 맨 아래에서 시작합니다. 각 단계는 프로그램을 분석하고 더 높은 수준의 표현으로 변환하여, 저자가 컴퓨터에 시키고 싶어 하는 의미, 즉 시맨틱이 더 명확해지도록 합니다.
 
-결국 우리는 정상에 도달합니다. 사용자의 프로그램에 대한 조감도를 가지며, 그들의 코드가 *의미하는 바*를 볼 수 있습니다. 우리는 산의 다른 쪽으로 하강을 시작합니다. 이 최고 수준의 표현을 점점 더 낮은 수준의 형태로 변환하여 CPU가 실제로 실행할 수 있는 것에 점점 더 가까워집니다.
+결국 우리는 정상에 도달합니다. 우리는 사용자의 프로그램을 조감할 수 있고 그들의 코드가 *무엇을 의미하는지* 볼 수 있습니다. 우리는 산의 반대편으로 내려가기 시작합니다. 이 최고 수준의 표현을 계속해서 더 낮은 수준의 형태로 변환하여 CPU가 실제로 실행할 수 있도록 우리가 아는 것에 점점 더 가까워집니다.
 
-<img src="image/a-map-of-the-territory/mountain.png" alt="The branching paths a language may take over the mountain." class="wide" />
+<img src="image/a-map-of-the-territory/mountain.png" alt="언어가 산을 넘으며 택할 수 있는 여러 갈래 길." class="wide" />
 
-각각의 그 길과 관심 지점을 추적해 보겠습니다. 우리의 여정은 사용자의 소스 코드의 맨 텍스트로 왼쪽에서 시작합니다:
+이러한 각 길과 주요 지점들을 따라가 봅시다. 우리의 여정은 사용자의 소스 코드의 순수한 텍스트인 왼쪽에서 시작됩니다:
 
 <img src="image/a-map-of-the-territory/string.png" alt="var average = (min + max) / 2;" />
 
 ### 스캐닝
 
-첫 번째 단계는 **스캐닝**이며, **렉싱** 또는 (누군가를 감동시키려 한다면) **어휘 분석**이라고도 합니다. 모두 거의 같은 의미입니다. "렉싱"이 사악한 슈퍼빌런이 할 것 같은 소리라서 좋아하지만, 약간 더 흔한 것 같아서 "스캐닝"을 사용할 것입니다.
+첫 번째 단계는 **스캐닝(scanning)**이며, **렉싱(lexing)** 또는 (누군가에게 깊은 인상을 주고 싶다면) **어휘 분석(lexical analysis)**이라고도 합니다. 이들은 모두 거의 같은 것을 의미합니다. 저는 "렉싱"이 사악한 슈퍼 악당이 할 법한 일처럼 들려서 좋아하지만, "스캐닝"이 조금 더 일반적으로 사용되는 것 같아 이 용어를 사용하겠습니다.
 
-**스캐너** (또는 **렉서**)는 문자들의 선형 스트림을 받아서 <span name="word">"단어"</span>에 더 가까운 것으로 덩어리화합니다. 프로그래밍 언어에서, 이러한 단어 각각은 **토큰**이라고 불립니다. 일부 토큰은 단일 문자입니다, '('와 ','처럼. 다른 것들은 여러 문자일 수 있습니다, 숫자('123'), 문자열 리터럴('"hi!"'), 식별자('min')처럼.
+**스캐너(scanner)**(또는 **렉서(lexer)**)는 선형적인 문자 스트림을 받아들여 <span name="word">"단어"</span>와 더 유사한 일련의 덩어리로 묶습니다. 프로그래밍 언어에서 이러한 각 단어를 **토큰(token)**이라고 합니다. `(`나 `,`와 같은 일부 토큰은 단일 문자입니다. 다른 토큰들은 숫자(`123`), 문자열 리터럴(`"hi!"`), 식별자(`min`)처럼 여러 문자일 수 있습니다.
 
 <aside name="word">
 
-"Lexical"은 그리스어 뿌리 "lex"에서 왔으며, "단어"를 의미합니다.
+"Lexical"은 "단어"를 의미하는 그리스어 어근 "lex"에서 유래했습니다.
 
 </aside>
 
-소스 파일의 일부 문자는 실제로 아무 의미가 없습니다. 공백은 종종 무의미하며, 주석은 정의상 언어에 의해 무시됩니다. 스캐너는 보통 이것들을 버리고, 의미 있는 토큰의 깨끗한 시퀀스를 남깁니다.
+소스 파일의 일부 문자는 실제로는 아무 의미가 없습니다. 공백은 종종 무시되며, 주석은 정의상 언어에 의해 무시됩니다. 스캐너는 보통 이것들을 버리고 의미 있는 토큰들의 깨끗한 시퀀스만 남깁니다.
 
 <img src="image/a-map-of-the-territory/tokens.png" alt="[var] [average] [=] [(] [min] [+] [max] [)] [/] [2] [;]" />
 
 ### 파싱
 
-다음 단계는 **파싱**입니다. 여기서 우리의 구문이 **문법**을 얻습니다 -- 더 작은 부분으로부터 더 큰 표현과 문장을 구성하는 능력. 영어 수업에서 문장을 도표화한 적이 있나요? 그렇다면, 파서가 하는 일을 한 것입니다, 영어에는 수천 개의 "키워드"와 넘쳐나는 모호함의 풍요가 있다는 점을 제외하고. 프로그래밍 언어는 훨씬 간단합니다.
+다음 단계는 **파싱(parsing)**입니다. 여기서 우리 구문은 **문법(grammar)**, 즉 작은 부분들로 더 큰 표현식과 구문을 구성하는 능력을 갖게 됩니다. 영어 시간에 문장 구조를 분석해 본 적이 있나요? 그렇다면 당신은 파서가 하는 일을 해본 것입니다. 단, 영어에는 수천 개의 "키워드"와 넘쳐나는 모호함이 있다는 점이 다릅니다. 프로그래밍 언어는 훨씬 더 간단합니다.
 
-**파서**는 토큰의 평평한 시퀀스를 취하고 문법의 중첩된 성질을 반영하는 트리 구조를 구축합니다. 이러한 트리에는 몇 가지 다른 이름이 있습니다 -- **파스 트리** 또는 **추상 구문 트리** -- 원시 언어의 구문 구조에 얼마나 가까운지에 따라 다릅니다. 실제로, 언어 해커들은 보통 **구문 트리**, **AST**, 또는 종종 그냥 **트리**라고 부릅니다.
+**파서(parser)**는 평평한 토큰 시퀀스를 가져와 문법의 중첩된 구조를 반영하는 트리 구조를 만듭니다. 이러한 트리는 소스 언어의 순수한 구문 구조에 얼마나 가까운지에 따라 **파스 트리(parse tree)** 또는 **추상 구문 트리(abstract syntax tree)**와 같은 몇 가지 다른 이름으로 불립니다. 실제로는 언어 개발자들이 보통 **구문 트리(syntax trees)**, **ASTs**, 또는 그냥 **트리(trees)**라고 부릅니다.
 
-<img src="image/a-map-of-the-territory/ast.png" alt="An abstract syntax tree." />
+<img src="image/a-map-of-the-territory/ast.png" alt="추상 구문 트리." />
 
-파싱은 컴퓨터 과학에서 인공 지능 커뮤니티와 밀접하게 연결된 길고 풍부한 역사를 가지고 있습니다. 오늘날 프로그래밍 언어를 파싱하는 데 사용되는 많은 기술은 원래 AI 연구자들이 컴퓨터가 우리와 대화하게 하려고 *인간* 언어를 파싱하기 위해 고안되었습니다.
+파싱은 컴퓨터 과학에서 인공 지능 커뮤니티와 밀접하게 연관된 길고 풍부한 역사를 가지고 있습니다. 오늘날 프로그래밍 언어를 파싱하는 데 사용되는 많은 기술들은 원래 컴퓨터가 우리와 대화하게 하려던 AI 연구원들이 *인간* 언어를 파싱하기 위해 고안한 것이었습니다.
 
-인간 언어는 그 파서들이 처리할 수 있는 엄격한 문법에 너무 지저분하다는 것이 밝혀졌지만, 프로그래밍 언어의 더 간단한 인공 문법에는 완벽하게 맞았습니다. 아쉽게도, 우리 결함 있는 인간들은 여전히 그 단순한 문법을 잘못 사용하므로, 파서의 작업에는 **구문 오류**를 보고하는 것도 포함됩니다.
+알고 보니 인간의 언어는 그 파서들이 다룰 수 있는 엄격한 문법에는 너무 복잡했지만, 프로그래밍 언어의 더 간단한 인공 문법에는 완벽하게 들어맞았습니다. 아쉽게도, 우리 결함 있는 인간들은 여전히 그 간단한 문법을 잘못 사용하곤 해서, 파서의 임무에는 우리가 잘못했을 때 **구문 오류(syntax errors)**를 보고하여 알려주는 것도 포함됩니다.
 
 ### 정적 분석
 
-첫 두 단계는 모든 구현에서 꽤 비슷합니다. 이제, 각 언어의 개별 특성이 작용하기 시작합니다. 이 시점에서, 우리는 코드의 구문 구조를 압니다 -- 어떤 표현이 어디에 중첩되어 있는지 같은 것 -- 하지만 그 이상은 알지 못합니다.
+처음 두 단계는 모든 구현에서 꽤 비슷합니다. 이제 각 언어의 개별적인 특성이 나타나기 시작합니다. 이 시점에서 우리는 코드의 구문 구조, 즉 어떤 표현식이 어떤 것에 중첩되어 있는지와 같은 것을 알고 있지만, 그 이상은 잘 모릅니다.
 
-'a + b' 같은 표현에서, 우리는 'a'와 'b'를 더한다는 것을 알지만, 그 이름들이 무엇을 가리키는지 모릅니다. 그것들은 지역 변수인가요? 전역인가요? 어디에 정의되었나요?
+`a + b`와 같은 표현식에서, 우리는 `a`와 `b`를 더하고 있다는 것을 알지만, 그 이름들이 무엇을 가리키는지 모릅니다. 지역 변수일까요? 전역 변수일까요? 어디에 정의되어 있을까요?
 
-대부분의 언어가 하는 첫 번째 분석은 **바인딩** 또는 **해결**이라고 합니다. 각 **식별자**에 대해, 그 이름이 어디에 정의되었는지 찾고 둘을 연결합니다. 여기서 **스코프**가 작용합니다 -- 특정 이름이 특정 선언을 가리키는 데 사용될 수 있는 소스 코드의 영역입니다.
+대부분의 언어가 수행하는 첫 번째 분석은 **바인딩(binding)** 또는 **해석(resolution)**이라고 합니다. 각 **식별자(identifier)**에 대해 그 이름이 어디에 정의되었는지 찾아내고 둘을 연결합니다. 여기서 **스코프(scope)**가 등장하는데, 이는 특정 이름이 특정 선언을 참조하는 데 사용될 수 있는 소스 코드의 영역입니다.
 
-언어가 <span name="type">정적으로 타입</span>이라면, 이것이 타입 체크를 하는 때입니다. 'a'와 'b'가 어디에 선언되었는지 알게 되면, 그들의 타입도 알아낼 수 있습니다. 그런 다음 그 타입들이 서로 더하는 것을 지원하지 않으면, **타입 오류**를 보고합니다.
+언어가 <span name="type">정적 타입</span>이라면, 이 때 타입 검사를 합니다. `a`와 `b`가 어디에 선언되었는지 알게 되면, 그들의 타입도 알아낼 수 있습니다. 만약 그 타입들이 서로 더하는 것을 지원하지 않는다면, **타입 오류(type error)**를 보고합니다.
 
 <aside name="type">
 
-The language we'll build in this book is dynamically typed, so it will do its
-type checking later, at runtime.
+이 책에서 우리가 만들 언어는 동적 타입이므로, 타입 검사를 나중에, 즉 런타임에 수행할 것입니다.
 
 </aside>
 
-Take a deep breath. We have attained the summit of the mountain and a sweeping
-view of the user's program. All this semantic insight that is visible to us from
-analysis needs to be stored somewhere. There are a few places we can squirrel it
-away:
+심호흡을 하세요. 우리는 산 정상에 도달했고 사용자의 프로그램을 조망할 수 있게 되었습니다. 분석을 통해 우리에게 보이는 이 모든 의미적 통찰력은 어딘가에 저장되어야 합니다. 우리가 그것을 숨겨둘 수 있는 몇 군데 장소가 있습니다:
 
-* Often, it gets stored right back as **attributes** on the syntax tree
-  itself -- extra fields in the nodes that aren't initialized during parsing
-  but get filled in later.
+*   종종 구문 트리 자체에 **속성(attributes)**으로 바로 저장됩니다. 즉, 파싱 중에는 초기화되지 않지만 나중에 채워지는 노드의 추가 필드입니다.
 
-* Other times, we may store data in a lookup table off to the side. Typically,
-  the keys to this table are identifiers -- names of variables and declarations.
-  In that case, we call it a **symbol table** and the values it associates with
-  each key tell us what that identifier refers to.
+*   다른 때는 데이터를 옆에 있는 조회 테이블에 저장할 수도 있습니다. 일반적으로 이 테이블의 키는 식별자, 즉 변수와 선언의 이름입니다. 이 경우 우리는 이것을 **심볼 테이블(symbol table)**이라고 부르고, 각 키와 연관된 값은 그 식별자가 무엇을 참조하는지 알려줍니다.
 
-* The most powerful bookkeeping tool is to transform the tree into an entirely
-  new data structure that more directly expresses the semantics of the code.
-  That's the next section.
+*   가장 강력한 기록 관리 도구는 트리를 코드의 의미를 더 직접적으로 표현하는 완전히 새로운 데이터 구조로 변환하는 것입니다. 그것이 다음 섹션의 내용입니다.
 
-Everything up to this point is considered the **front end** of the
-implementation. You might guess everything after this is the **back end**, but
-no. Back in the days of yore when "front end" and "back end" were coined,
-compilers were much simpler. Later researchers invented new phases to stuff
-between the two halves. Rather than discard the old terms, William Wulf and
-company lumped those new phases into the charming but spatially paradoxical name
-**middle end**.
+여기까지의 모든 것은 구현의 **프론트엔드(front end)**로 간주됩니다. 이 이후의 모든 것이 **백엔드(back end)**라고 추측할 수도 있지만, 그렇지 않습니다. "프론트엔드"와 "백엔드"라는 용어가 만들어졌던 옛날에는 컴파일러가 훨씬 더 단순했습니다. 나중에 연구원들이 두 반쪽 사이에 채워 넣을 새로운 단계를 발명했습니다. 오래된 용어를 버리는 대신, 윌리엄 울프와 동료들은 그 새로운 단계들을 매력적이지만 공간적으로 역설적인 이름인 **미들엔드(middle end)**로 묶었습니다.
 
 ### 중간 표현
 
-You can think of the compiler as a pipeline where each stage's job is to
-organize the data representing the user's code in a way that makes the next
-stage simpler to implement. The front end of the pipeline is specific to the
-source language the program is written in. The back end is concerned with the
-final architecture where the program will run.
+컴파일러를 각 단계의 작업이 다음 단계의 구현을 더 간단하게 만드는 방식으로 사용자 코드 데이터를 구성하는 파이프라인으로 생각할 수 있습니다. 파이프라인의 프론트엔드는 프로그램이 작성된 소스 언어에 특화되어 있습니다. 백엔드는 프로그램이 실행될 최종 아키텍처와 관련이 있습니다.
 
-In the middle, the code may be stored in some <span name="ir">**intermediate
-representation**</span> (**IR**) that isn't tightly tied to either the source or
-destination forms (hence "intermediate"). Instead, the IR acts as an interface
-between these two languages.
+중간에서는 코드가 소스나 대상 형태(따라서 "중간")에 긴밀하게 연결되지 않은 어떤 <span name="ir">**중간 표현(intermediate representation)**</span>(**IR**)으로 저장될 수 있습니다. 대신, IR은 이 두 언어 사이의 인터페이스 역할을 합니다.
 
 <aside name="ir">
 
-There are a few well-established styles of IRs out there. Hit your search engine
-of choice and look for "control flow graph", "static single-assignment",
-"continuation-passing style", and "three-address code".
+몇 가지 잘 알려진 IR 스타일이 있습니다. 선호하는 검색 엔진에서 "제어 흐름 그래프(control flow graph)", "정적 단일 할당(static single-assignment)", "연속 전달 스타일(continuation-passing style)", "3-주소 코드(three-address code)"를 찾아보세요.
 
 </aside>
 
-This lets you support multiple source languages and target platforms with less
-effort. Say you want to implement Pascal, C, and Fortran compilers, and you want
-to target x86, ARM, and, I dunno, SPARC. Normally, that means you're signing up
-to write *nine* full compilers: Pascal&rarr;x86, C&rarr;ARM, and every other
-combination.
+이를 통해 여러 소스 언어와 대상 플랫폼을 더 적은 노력으로 지원할 수 있습니다. 파스칼, C, 포트란 컴파일러를 구현하고 싶고, x86, ARM, 그리고 예를 들어 SPARC를 타겟으로 하고 싶다고 가정해 봅시다. 보통 이는 *9개*의 전체 컴파일러(파스칼→x86, C→ARM 등 모든 조합)를 작성하는 것을 의미합니다.
 
-A <span name="gcc">shared</span> intermediate representation reduces that
-dramatically. You write *one* front end for each source language that produces
-the IR. Then *one* back end for each target architecture. Now you can mix and
-match those to get every combination.
+<span name="gcc">공유</span> 중간 표현은 이를 극적으로 줄여줍니다. 각 소스 언어에 대해 IR을 생성하는 *하나*의 프론트엔드를 작성합니다. 그런 다음 각 대상 아키텍처에 대해 *하나*의 백엔드를 작성합니다. 이제 이들을 조합하여 모든 조합을 얻을 수 있습니다.
 
 <aside name="gcc">
 
-If you've ever wondered how [GCC][] supports so many crazy languages and
-architectures, like Modula-3 on Motorola 68k, now you know. Language front ends
-target one of a handful of IRs, mainly [GIMPLE][] and [RTL][]. Target back ends
-like the one for 68k then take those IRs and produce native code.
+[GCC][]가 어떻게 모토로라 68k에서의 모듈라-3와 같이 수많은 기상천외한 언어와 아키텍처를 지원하는지 궁금했다면, 이제 그 이유를 알게 된 것입니다. 언어 프론트엔드는 주로 [GIMPLE][]과 [RTL][]과 같은 몇 가지 IR 중 하나를 대상으로 합니다. 68k용 백엔드와 같은 대상 백엔드는 그 IR을 가져와 네이티브 코드를 생성합니다.
 
 [gcc]: https://en.wikipedia.org/wiki/GNU_Compiler_Collection
 [gimple]: https://gcc.gnu.org/onlinedocs/gccint/GIMPLE.html
@@ -146,80 +112,47 @@ like the one for 68k then take those IRs and produce native code.
 
 </aside>
 
-There's another big reason we might want to transform the code into a form that
-makes the semantics more apparent...
+코드의 의미를 더 명확하게 만드는 형태로 코드를 변환하고 싶어하는 또 다른 큰 이유가 있습니다...
 
 ### 최적화
 
-Once we understand what the user's program means, we are free to swap it out
-with a different program that has the *same semantics* but implements them more
-efficiently -- we can **optimize** it.
+사용자의 프로그램이 무엇을 의미하는지 이해하고 나면, 우리는 그것을 *동일한 의미*를 가지면서 더 효율적으로 구현하는 다른 프로그램으로 바꿀 수 있습니다. 즉, **최적화(optimize)**할 수 있습니다.
 
-A simple example is **constant folding**: if some expression always evaluates to
-the exact same value, we can do the evaluation at compile time and replace the
-code for the expression with its result. If the user typed in this:
+간단한 예는 **상수 폴딩(constant folding)**입니다. 만약 어떤 표현식이 항상 정확히 같은 값으로 평가된다면, 컴파일 시간에 평가를 수행하고 표현식의 코드를 그 결과로 대체할 수 있습니다. 사용자가 다음과 같이 입력했다면:
 
 ```java
 pennyArea = 3.14159 * (0.75 / 2) * (0.75 / 2);
 ```
 
-we could do all of that arithmetic in the compiler and change the code to:
+컴파일러에서 모든 산술 연산을 수행하고 코드를 다음과 같이 변경할 수 있습니다:
 
 ```java
 pennyArea = 0.4417860938;
 ```
 
-Optimization is a huge part of the programming language business. Many language
-hackers spend their entire careers here, squeezing every drop of performance
-they can out of their compilers to get their benchmarks a fraction of a percent
-faster. It can become a sort of obsession.
+최적화는 프로그래밍 언어 비즈니스의 큰 부분입니다. 많은 언어 개발자들은 자신의 컴파일러에서 성능을 한 방울이라도 더 짜내어 벤치마크를 1%의 몇 분의 1이라도 더 빠르게 만들기 위해 평생을 바칩니다. 이것은 일종의 강박관념이 될 수 있습니다.
 
-We're mostly going to <span name="rathole">hop over that rathole</span> in this
-book. Many successful languages have surprisingly few compile-time
-optimizations. For example, Lua and CPython generate relatively unoptimized
-code, and focus most of their performance effort on the runtime.
+이 책에서는 대부분 그 <span name="rathole">쥐구멍을 건너뛸 것</span>입니다. 많은 성공적인 언어들은 놀랍게도 컴파일 타임 최적화가 거의 없습니다. 예를 들어, 루아와 CPython은 비교적 최적화되지 않은 코드를 생성하고, 대부분의 성능 노력을 런타임에 집중합니다.
 
 <aside name="rathole">
 
-If you can't resist poking your foot into that hole, some keywords to get you
-started are "constant propagation", "common subexpression elimination", "loop
-invariant code motion", "global value numbering", "strength reduction", "scalar
-replacement of aggregates", "dead code elimination", and "loop unrolling".
+만약 그 구멍에 발을 담그는 것을 참을 수 없다면, 시작하기 위한 몇 가지 키워드는 "상수 전파(constant propagation)", "공통 부분 표현식 제거(common subexpression elimination)", "루프 불변 코드 이동(loop invariant code motion)", "전역 값 번호 매기기(global value numbering)", "강도 감소(strength reduction)", "집합체의 스칼라 대체(scalar replacement of aggregates)", "죽은 코드 제거(dead code elimination)", "루프 펼치기(loop unrolling)"입니다.
 
 </aside>
 
 ### 코드 생성
 
-We have applied all of the optimizations we can think of to the user's program.
-The last step is converting it to a form the machine can actually run. In other
-words, **generating code** (or **code gen**), where "code" here usually refers to
-the kind of primitive assembly-like instructions a CPU runs and not the kind of
-"source code" a human might want to read.
+사용자의 프로그램에 생각할 수 있는 모든 최적화를 적용했습니다. 마지막 단계는 기계가 실제로 실행할 수 있는 형태로 변환하는 것입니다. 즉, **코드 생성(generating code)**(또는 **code gen**)이며, 여기서 "코드"는 보통 CPU가 실행하는 원시적인 어셈블리 같은 명령어를 의미하며, 인간이 읽고 싶어하는 "소스 코드"를 의미하지 않습니다.
 
-Finally, we are in the **back end**, descending the other side of the mountain.
-From here on out, our representation of the code becomes more and more
-primitive, like evolution run in reverse, as we get closer to something our
-simple-minded machine can understand.
+마침내, 우리는 **백엔드**에 있으며 산의 반대편을 내려가고 있습니다. 이제부터 우리의 코드 표현은 점점 더 원시적이 되어가며, 단순한 기계가 이해할 수 있는 것에 가까워집니다.
 
-We have a decision to make. Do we generate instructions for a real CPU or a
-virtual one? If we generate real machine code, we get an executable that the OS
-can load directly onto the chip. Native code is lightning fast, but generating
-it is a lot of work. Today's architectures have piles of instructions, complex
-pipelines, and enough <span name="aad">historical baggage</span> to fill a 747's
-luggage bay.
+우리는 결정을 내려야 합니다. 실제 CPU를 위한 명령어를 생성할까요, 아니면 가상 CPU를 위한 명령어를 생성할까요? 실제 기계 코드를 생성하면 OS가 칩에 직접 로드할 수 있는 실행 파일을 얻습니다. 네이티브 코드는 번개처럼 빠르지만, 그것을 생성하는 것은 많은 작업입니다. 오늘날의 아키텍처는 수많은 명령어, 복잡한 파이프라인, 그리고 747의 화물칸을 채울 만큼의 <span name="aad">역사적 유물</span>을 가지고 있습니다.
 
-Speaking the chip's language also means your compiler is tied to a specific
-architecture. If your compiler targets [x86][] machine code, it's not going to
-run on an [ARM][] device. All the way back in the '60s, during the
-Cambrian explosion of computer architectures, that lack of portability was a
-real obstacle.
+칩의 언어를 사용한다는 것은 또한 컴파일러가 특정 아키텍처에 묶인다는 것을 의미합니다. 컴파일러가 [x86][] 기계 코드를 대상으로 한다면, [ARM][] 장치에서는 실행되지 않을 것입니다. 60년대, 컴퓨터 아키텍처의 캄브리아기 대폭발 시기에는 그러한 이식성 부족이 실질적인 장애물이었습니다.
 
 <aside name="aad">
 
-For example, the [AAD][] ("ASCII Adjust AX Before Division") instruction lets
-you perform division, which sounds useful. Except that instruction takes, as
-operands, two binary-coded decimal digits packed into a single 16-bit register.
-When was the last time *you* needed BCD on a 16-bit machine?
+예를 들어, [AAD][]("ASCII Adjust AX Before Division") 명령어는 나눗셈을 수행할 수 있게 해주는데, 유용하게 들립니다. 단, 이 명령어는 피연산자로 단일 16비트 레지스터에 팩된 두 개의 이진 코드화된 십진수를 사용합니다. 마지막으로 *당신이* 16비트 기계에서 BCD를 필요로 했던 때가 언제였습니까?
 
 [aad]: http://www.felixcloutier.com/x86/AAD.html
 
@@ -228,321 +161,183 @@ When was the last time *you* needed BCD on a 16-bit machine?
 [x86]: https://en.wikipedia.org/wiki/X86
 [arm]: https://en.wikipedia.org/wiki/ARM_architecture
 
-To get around that, hackers like Martin Richards and Niklaus Wirth, of BCPL and
-Pascal fame, respectively, made their compilers produce *virtual* machine code.
-Instead of instructions for some real chip, they produced code for a
-hypothetical, idealized machine. Wirth called this **p-code** for *portable*,
-but today, we generally call it **bytecode** because each instruction is often a
-single byte long.
+이를 해결하기 위해 BCPL과 파스칼로 유명한 마틴 리차드와 니클라우스 워스와 같은 개발자들은 컴파일러가 *가상* 기계 코드를 생성하도록 만들었습니다. 실제 칩을 위한 명령어 대신, 그들은 가상적이고 이상적인 기계를 위한 코드를 생성했습니다. 워스는 이를 *이식 가능한*이라는 의미에서 **p-코드(p-code)**라고 불렀지만, 오늘날 우리는 일반적으로 각 명령어가 종종 단일 바이트 길이기 때문에 **바이트코드(bytecode)**라고 부릅니다.
 
-These synthetic instructions are designed to map a little more closely to the
-language's semantics, and not be so tied to the peculiarities of any one
-computer architecture and its accumulated historical cruft. You can think of it
-like a dense, binary encoding of the language's low-level operations.
+이러한 합성 명령어는 언어의 의미 체계에 좀 더 가깝게 매핑되도록 설계되었으며, 특정 컴퓨터 아키텍처와 그에 축적된 역사적 잔재의 특성에 그다지 얽매이지 않습니다. 이는 언어의 저수준 연산을 밀도 높게 이진으로 인코딩한 것이라고 생각할 수 있습니다.
 
 ### 가상 머신
 
-If your compiler produces bytecode, your work isn't over once that's done. Since
-there is no chip that speaks that bytecode, it's your job to translate. Again,
-you have two options. You can write a little mini-compiler for each target
-architecture that converts the bytecode to native code for that machine. You
-still have to do work for <span name="shared">each</span> chip you support, but
-this last stage is pretty simple and you get to reuse the rest of the compiler
-pipeline across all of the machines you support. You're basically using your
-bytecode as an intermediate representation.
+컴파일러가 바이트코드를 생성한다면, 그 작업이 끝난 후에도 할 일이 남습니다. 그 바이트코드를 이해하는 칩이 없으므로, 번역하는 것은 당신의 몫입니다. 다시, 두 가지 옵션이 있습니다. 각 대상 아키텍처에 대해 바이트코드를 해당 기계의 네이티브 코드로 변환하는 작은 미니 컴파일러를 작성할 수 있습니다. 지원하는 <span name="shared">각</span> 칩에 대해 여전히 작업을 해야 하지만, 이 마지막 단계는 매우 간단하며 나머지 컴파일러 파이프라인을 지원하는 모든 기계에서 재사용할 수 있습니다. 기본적으로 바이트코드를 중간 표현으로 사용하는 것입니다.
 
 <aside name="shared" class="bottom">
 
-The basic principle here is that the farther down the pipeline you push the
-architecture-specific work, the more of the earlier phases you can share across
-architectures.
+여기서 기본 원칙은 아키텍처별 작업을 파이프라인의 뒷단으로 밀수록, 이전 단계 중 더 많은 부분을 여러 아키텍처에서 공유할 수 있다는 것입니다.
 
-There is a tension, though. Many optimizations, like register allocation and
-instruction selection, work best when they know the strengths and capabilities
-of a specific chip. Figuring out which parts of your compiler can be shared and
-which should be target-specific is an art.
+하지만 긴장 관계가 있습니다. 레지스터 할당 및 명령어 선택과 같은 많은 최적화는 특정 칩의 강점과 기능을 알 때 가장 잘 작동합니다. 컴파일러의 어떤 부분을 공유할 수 있고 어떤 부분이 대상에 따라 달라야 하는지 파악하는 것은 예술입니다.
 
 </aside>
 
-Or you can write a <span name="vm">**virtual machine**</span> (**VM**), a
-program that emulates a hypothetical chip supporting your virtual architecture
-at runtime. Running bytecode in a VM is slower than translating it to native
-code ahead of time because every instruction must be simulated at runtime each
-time it executes. In return, you get simplicity and portability. Implement your
-VM in, say, C, and you can run your language on any platform that has a C
-compiler. This is how the second interpreter we build in this book works.
+또는 <span name="vm">**가상 머신(virtual machine)**</span>(**VM**), 즉 런타임에 가상 아키텍처를 지원하는 가상 칩을 에뮬레이트하는 프로그램을 작성할 수 있습니다. VM에서 바이트코드를 실행하는 것은 미리 네이티브 코드로 번역하는 것보다 느립니다. 왜냐하면 모든 명령어가 실행될 때마다 런타임에 시뮬레이션되어야 하기 때문입니다. 그 대가로 단순성과 이식성을 얻습니다. C와 같은 언어로 VM을 구현하면 C 컴파일러가 있는 모든 플랫폼에서 언어를 실행할 수 있습니다. 이 책에서 우리가 만드는 두 번째 인터프리터가 이런 방식으로 작동합니다.
 
 <aside name="vm">
 
-The term "virtual machine" also refers to a different kind of abstraction. A
-**system virtual machine** emulates an entire hardware platform and operating
-system in software. This is how you can play Windows games on your Linux
-machine, and how cloud providers give customers the user experience of
-controlling their own "server" without needing to physically allocate separate
-computers for each user.
+"가상 머신"이라는 용어는 다른 종류의 추상화를 의미하기도 합니다. **시스템 가상 머신**은 전체 하드웨어 플랫폼과 운영 체제를 소프트웨어로 에뮬레이트합니다. 이렇게 해서 리눅스 기계에서 윈도우 게임을 할 수 있고, 클라우드 제공업체가 고객에게 각 사용자를 위해 물리적으로 별도의 컴퓨터를 할당할 필요 없이 자신의 "서버"를 제어하는 사용자 경험을 제공할 수 있습니다.
 
-The kind of VMs we'll talk about in this book are **language virtual machines**
-or **process virtual machines** if you want to be unambiguous.
+이 책에서 우리가 이야기할 VM의 종류는 **언어 가상 머신** 또는 명확하게 하고 싶다면 **프로세스 가상 머신**입니다.
 
 </aside>
 
 ### 런타임
 
-We have finally hammered the user's program into a form that we can execute. The
-last step is running it. If we compiled it to machine code, we simply tell the
-operating system to load the executable and off it goes. If we compiled it to
-bytecode, we need to start up the VM and load the program into that.
+마침내 사용자의 프로그램을 실행할 수 있는 형태로 만들었습니다. 마지막 단계는 그것을 실행하는 것입니다. 기계 코드로 컴파일했다면, 운영 체제에 실행 파일을 로드하라고 지시하기만 하면 됩니다. 바이트코드로 컴파일했다면, VM을 시작하고 그 안에 프로그램을 로드해야 합니다.
 
-In both cases, for all but the basest of low-level languages, we usually need
-some services that our language provides while the program is running. For
-example, if the language automatically manages memory, we need a garbage
-collector going in order to reclaim unused bits. If our language supports
-"instance of" tests so you can see what kind of object you have, then we need
-some representation to keep track of the type of each object during execution.
+두 경우 모두, 가장 저수준 언어를 제외한 모든 언어에 대해 프로그램이 실행되는 동안 언어가 제공하는 일부 서비스가 필요합니다. 예를 들어, 언어가 메모리를 자동으로 관리한다면, 사용되지 않는 비트를 회수하기 위해 가비지 컬렉터가 작동해야 합니다. 언어가 어떤 종류의 객체를 가지고 있는지 확인할 수 있도록 "instance of" 테스트를 지원한다면, 실행 중에 각 객체의 유형을 추적할 표현이 필요합니다.
 
-All of this stuff is going at runtime, so it's called, appropriately, the
-**runtime**. In a fully compiled language, the code implementing the runtime
-gets inserted directly into the resulting executable. In, say, [Go][], each
-compiled application has its own copy of Go's runtime directly embedded in it.
-If the language is run inside an interpreter or VM, then the runtime lives
-there. This is how most implementations of languages like Java, Python, and
-JavaScript work.
+이 모든 것이 런타임에 일어나므로, 적절하게 **런타임(runtime)**이라고 불립니다. 완전히 컴파일된 언어에서는 런타임을 구현하는 코드가 결과 실행 파일에 직접 삽입됩니다. 예를 들어, [Go][]에서는 각 컴파일된 애플리케이션에 Go 런타임의 자체 복사본이 직접 내장되어 있습니다. 언어가 인터프리터나 VM 내에서 실행된다면, 런타임은 거기에 존재합니다. 자바, 파이썬, 자바스크립트와 같은 대부분의 언어 구현이 이런 방식으로 작동합니다.
 
 [go]: https://golang.org/
 
-## 지름길과 대안 경로
+## 지름길과 대체 경로
 
-That's the long path covering every possible phase you might implement. Many
-languages do walk the entire route, but there are a few shortcuts and alternate
-paths.
+이는 모든 가능한 단계를 다루는 긴 경로입니다. 많은 언어들이 전체 경로를 따르지만, 몇 가지 지름길과 대체 경로가 있습니다.
 
-### 싱글 패스 컴파일러
+### 단일 패스 컴파일러
 
-Some simple compilers interleave parsing, analysis, and code generation so that
-they produce output code directly in the parser, without ever allocating any
-syntax trees or other IRs. These <span name="sdt">**single-pass
-compilers**</span> restrict the design of the language. You have no intermediate
-data structures to store global information about the program, and you don't
-revisit any previously parsed part of the code. That means as soon as you see
-some expression, you need to know enough to correctly compile it.
+일부 간단한 컴파일러는 파싱, 분석, 코드 생성을 혼합하여 구문 트리나 다른 IR을 할당하지 않고 파서에서 직접 출력 코드를 생성합니다. 이러한 <span name="sdt">**단일 패스 컴파일러(single-pass compilers)**</span>는 언어 설계를 제한합니다. 프로그램에 대한 전역 정보를 저장할 중간 데이터 구조가 없으며, 이전에 파싱된 코드 부분을 다시 방문하지 않습니다. 즉, 어떤 표현식을 보자마자 그것을 올바르게 컴파일하기에 충분한 정보를 알아야 합니다.
 
 <aside name="sdt">
 
-[**Syntax-directed translation**][pass] is a structured technique for building
-these all-at-once compilers. You associate an *action* with each piece of the
-grammar, usually one that generates output code. Then, whenever the parser
-matches that chunk of syntax, it executes the action, building up the target
-code one rule at a time.
+[**구문 지향 번역(Syntax-directed translation)**][pass]은 이러한 한 번에 모든 것을 처리하는 컴파일러를 구축하기 위한 구조화된 기술입니다. 문법의 각 부분에 *동작*을 연관시키는데, 보통 출력 코드를 생성하는 동작입니다. 그러면 파서가 해당 구문 청크를 일치시킬 때마다 동작을 실행하여 한 번에 하나의 규칙씩 대상 코드를 만들어 갑니다.
 
 [pass]: https://en.wikipedia.org/wiki/Syntax-directed_translation
 
 </aside>
 
-Pascal and C were designed around this limitation. At the time, memory was so
-precious that a compiler might not even be able to hold an entire *source file*
-in memory, much less the whole program. This is why Pascal's grammar requires
-type declarations to appear first in a block. It's why in C you can't call a
-function above the code that defines it unless you have an explicit forward
-declaration that tells the compiler what it needs to know to generate code for a
-call to the later function.
+파스칼과 C는 이러한 제약 하에 설계되었습니다. 당시에는 메모리가 너무 귀해서 컴파일러가 전체 *소스 파일*조차 메모리에 담지 못할 수도 있었고, 하물며 전체 프로그램은 말할 것도 없었습니다. 이것이 파스칼 문법이 타입 선언이 블록의 맨 앞에 오도록 요구하는 이유입니다. C에서 함수를 정의하는 코드보다 위에서 함수를 호출할 수 없는 이유도, 나중 함수 호출을 위한 코드를 생성하는 데 필요한 정보를 컴파일러에 알려주는 명시적인 전방 선언이 없는 한 마찬가지입니다.
 
 ### 트리 워크 인터프리터
 
-Some programming languages begin executing code right after parsing it to an AST
-(with maybe a bit of static analysis applied). To run the program, the
-interpreter traverses the syntax tree one branch and leaf at a time, evaluating
-each node as it goes.
+일부 프로그래밍 언어는 코드를 AST로 파싱한 직후(약간의 정적 분석이 적용될 수 있음) 실행을 시작합니다. 프로그램을 실행하기 위해 인터프리터는 구문 트리를 한 번에 한 가지와 잎사귀씩 순회하며 각 노드를 평가합니다.
 
-This implementation style is common for student projects and little languages,
-but is not widely used for <span name="ruby">general-purpose</span> languages
-since it tends to be slow. Some people use "interpreter" to mean only these
-kinds of implementations, but others define that word more generally, so I'll
-use the inarguably explicit **tree-walk interpreter** to refer to these. Our
-first interpreter rolls this way.
+이 구현 스타일은 학생 프로젝트나 작은 언어에 흔하지만, 속도가 느린 경향이 있어 <span name="ruby">범용</span> 언어에는 널리 사용되지 않습니다. 어떤 사람들은 "인터프리터"를 이러한 종류의 구현만을 의미하는 데 사용하지만, 다른 사람들은 그 단어를 더 일반적으로 정의하므로, 저는 논란의 여지가 없는 명시적인 **트리 워크 인터프리터(tree-walk interpreter)**라는 용어를 사용하여 이들을 지칭하겠습니다. 우리의 첫 번째 인터프리터는 이 방식으로 작동합니다.
 
 <aside name="ruby">
 
-A notable exception is early versions of Ruby, which were tree walkers. At 1.9,
-the canonical implementation of Ruby switched from the original MRI (Matz's Ruby
-Interpreter) to Koichi Sasada's YARV (Yet Another Ruby VM). YARV is a
-bytecode virtual machine.
+주목할 만한 예외는 루비의 초기 버전으로, 트리 워커였습니다. 1.9 버전에서 루비의 표준 구현은 원래의 MRI(마츠의 루비 인터프리터)에서 코이치 사사다의 YARV(또 다른 루비 VM)로 전환되었습니다. YARV는 바이트코드 가상 머신입니다.
 
 </aside>
 
 ### 트랜스파일러
 
-<span name="gary">Writing</span> a complete back end for a language can be a lot
-of work. If you have some existing generic IR to target, you could bolt your
-front end onto that. Otherwise, it seems like you're stuck. But what if you
-treated some other *source language* as if it were an intermediate
-representation?
+언어를 위한 완전한 백엔드를 <span name="gary">작성하는 것</span>은 많은 작업이 될 수 있습니다. 대상으로 할 기존의 일반적인 IR이 있다면, 프론트엔드를 그것에 연결할 수 있습니다. 그렇지 않다면, 막힌 것처럼 보일 수 있습니다. 하지만 다른 *소스 언어*를 중간 표현처럼 취급한다면 어떨까요?
 
-You write a front end for your language. Then, in the back end, instead of doing
-all the work to *lower* the semantics to some primitive target language, you
-produce a string of valid source code for some other language that's about as
-high level as yours. Then, you use the existing compilation tools for *that*
-language as your escape route off the mountain and down to something you can
-execute.
+자신의 언어를 위한 프론트엔드를 작성합니다. 그런 다음 백엔드에서 의미를 원시적인 대상 언어로 *낮추는* 모든 작업을 하는 대신, 자신의 언어와 거의 비슷한 수준의 다른 언어에 대한 유효한 소스 코드 문자열을 생성합니다. 그런 다음 *그* 언어에 대한 기존 컴파일 도구를 사용하여 산에서 내려와 실행할 수 있는 것으로 가는 탈출로로 사용합니다.
 
-They used to call this a **source-to-source compiler** or a **transcompiler**.
-After the rise of languages that compile to JavaScript in order to run in the
-browser, they've affected the hipster sobriquet **transpiler**.
+이것을 예전에는 **소스 대 소스 컴파일러(source-to-source compiler)** 또는 **트랜스컴파일러(transcompiler)**라고 불렀습니다. 브라우저에서 실행하기 위해 자바스크립트로 컴파일되는 언어들이 부상한 후, 이들은 힙스터스러운 별명인 **트랜스파일러(transpiler)**를 갖게 되었습니다.
 
 <aside name="gary">
 
-The first transcompiler, XLT86, translated 8080 assembly into 8086 assembly.
-That might seem straightforward, but keep in mind the 8080 was an 8-bit chip and
-the 8086 a 16-bit chip that could use each register as a pair of 8-bit ones.
-XLT86 did data flow analysis to track register usage in the source program and
-then efficiently map it to the register set of the 8086.
+최초의 트랜스컴파일러인 XLT86은 8080 어셈블리를 8086 어셈블리로 번역했습니다. 이것은 간단해 보일 수 있지만, 8080은 8비트 칩이었고 8086은 각 레지스터를 한 쌍의 8비트 레지스터로 사용할 수 있는 16비트 칩이었다는 점을 명심하세요. XLT86은 소스 프로그램의 레지스터 사용을 추적하기 위해 데이터 흐름 분석을 수행한 다음 8086의 레지스터 세트에 효율적으로 매핑했습니다.
 
-It was written by Gary Kildall, a tragic hero of computer science if there
-ever was one. One of the first people to recognize the promise of
-microcomputers, he created PL/M and CP/M, the first high-level language and OS
-for them.
+이것은 컴퓨터 과학의 비극적인 영웅인 게리 킬달이 작성했습니다. 그는 마이크로컴퓨터의 가능성을 가장 먼저 인식한 사람들 중 한 명으로, 그들을 위한 최초의 고급 언어와 OS인 PL/M과 CP/M을 만들었습니다.
 
-He was a sea captain, business owner, licensed pilot, and motorcyclist. A TV
-host with the Kris Kristofferson-esque look sported by dashing bearded dudes in
-the '80s. He took on Bill Gates and, like many, lost, before meeting his end in
-a biker bar under mysterious circumstances. He died too young, but sure as hell
-lived before he did.
+그는 선장, 사업주, 면허 있는 조종사, 오토바이 운전자였습니다. 80년대에 수염 난 멋진 남자들이 뽐내던 크리스 크리스토퍼슨 같은 외모를 한 TV 호스트였습니다. 그는 빌 게이츠와 맞서 싸웠고, 많은 이들처럼 패배한 후 미스터리한 상황 속에서 바이커 바에서 생을 마감했습니다. 그는 너무 일찍 죽었지만, 죽기 전까지는 확실히 멋지게 살았습니다.
 
 </aside>
 
-While the first transcompiler translated one assembly language to another,
-today, most transpilers work on higher-level languages. After the viral spread
-of UNIX to machines various and sundry, there began a long tradition of
-compilers that produced C as their output language. C compilers were available
-everywhere UNIX was and produced efficient code, so targeting C was a good way
-to get your language running on a lot of architectures.
+최초의 트랜스컴파일러는 한 어셈블리 언어를 다른 언어로 번역했지만, 오늘날 대부분의 트랜스파일러는 더 높은 수준의 언어에서 작동합니다. 유닉스가 여러 다양한 기계로 바이러스처럼 퍼진 후, C를 출력 언어로 생성하는 컴파일러의 오랜 전통이 시작되었습니다. C 컴파일러는 유닉스가 있는 모든 곳에서 사용할 수 있었고 효율적인 코드를 생성했기 때문에, C를 대상으로 하는 것은 많은 아키텍처에서 자신의 언어를 실행시키는 좋은 방법이었습니다.
 
-Web browsers are the "machines" of today, and their "machine code" is
-JavaScript, so these days it seems [almost every language out there][js] has a
-compiler that targets JS since that's the <span name="js">main</span> way to get
-your code running in a browser.
+웹 브라우저는 오늘날의 "기계"이고, 그들의 "기계 코드"는 자바스크립트이므로, 요즘에는 [거의 모든 언어][js]가 JS를 대상으로 하는 컴파일러를 가지고 있는 것 같습니다. 왜냐하면 그것이 브라우저에서 코드를 실행하는 <span name="js">주요</span> 방법이기 때문입니다.
 
 [js]: https://github.com/jashkenas/coffeescript/wiki/list-of-languages-that-compile-to-js
 
 <aside name="js">
 
-JS used to be the *only* way to execute code in a browser. Thanks to
-[WebAssembly][], compilers now have a second, lower-level language they can
-target that runs on the web.
+JS는 예전에 브라우저에서 코드를 실행하는 *유일한* 방법이었습니다. [WebAssembly][] 덕분에, 이제 컴파일러는 웹에서 실행되는 두 번째, 더 낮은 수준의 언어를 대상으로 할 수 있게 되었습니다.
 
 [webassembly]: https://github.com/webassembly/
 
 </aside>
 
-The front end -- scanner and parser -- of a transpiler looks like other
-compilers. Then, if the source language is only a simple syntactic skin over the
-target language, it may skip analysis entirely and go straight to outputting the
-analogous syntax in the destination language.
+트랜스파일러의 프론트엔드(스캐너와 파서)는 다른 컴파일러와 비슷합니다. 그런 다음, 소스 언어가 대상 언어에 대한 간단한 구문적 스킨에 불과하다면 분석을 완전히 건너뛰고 대상 언어의 유사한 구문을 출력하는 단계로 바로 갈 수 있습니다.
 
-If the two languages are more semantically different, you'll see more of the
-typical phases of a full compiler including analysis and possibly even
-optimization. Then, when it comes to code generation, instead of outputting some
-binary language like machine code, you produce a string of grammatically correct
-source (well, destination) code in the target language.
+두 언어가 의미적으로 더 다르다면, 분석 및 가능하면 최적화를 포함한 전체 컴파일러의 일반적인 단계를 더 많이 보게 될 것입니다. 그런 다음 코드 생성에 있어서는 기계 코드와 같은 이진 언어를 출력하는 대신, 대상 언어로 문법적으로 올바른 소스(정확히는 대상) 코드 문자열을 생성합니다.
 
-Either way, you then run that resulting code through the output language's
-existing compilation pipeline, and you're good to go.
+어느 쪽이든, 그 결과 코드를 출력 언어의 기존 컴파일 파이프라인을 통해 실행하면 됩니다.
 
-### Just-in-time compilation
+### Just-in-time 컴파일
 
-This last one is less a shortcut and more a dangerous alpine scramble best
-reserved for experts. The fastest way to execute code is by compiling it to
-machine code, but you might not know what architecture your end user's machine
-supports. What to do?
+이 마지막 것은 지름길이라기보다는 전문가에게만 맡겨야 할 위험한 고산 등반에 가깝습니다. 코드를 실행하는 가장 빠른 방법은 기계 코드로 컴파일하는 것이지만, 최종 사용자의 기계가 어떤 아키텍처를 지원하는지 모를 수 있습니다. 어떻게 해야 할까요?
 
-You can do the same thing that the HotSpot Java Virtual Machine (JVM),
-Microsoft's Common Language Runtime (CLR), and most JavaScript interpreters do.
-On the end user's machine, when the program is loaded -- either from source in
-the case of JS, or platform-independent bytecode for the JVM and CLR -- you
-compile it to native code for the architecture their computer supports.
-Naturally enough, this is called **just-in-time compilation**. Most hackers just
-say "JIT", pronounced like it rhymes with "fit".
+HotSpot 자바 가상 머신(JVM), 마이크로소프트의 공통 언어 런타임(CLR), 그리고 대부분의 자바스크립트 인터프리터가 하는 것과 같은 일을 할 수 있습니다. 최종 사용자의 기계에서 프로그램이 로드될 때(JS의 경우 소스에서, JVM과 CLR의 경우 플랫폼 독립적인 바이트코드에서), 컴퓨터가 지원하는 아키텍처의 네이티브 코드로 컴파일합니다. 당연하게도 이것을 **just-in-time 컴파일**이라고 합니다. 대부분의 개발자들은 그냥 "JIT"이라고 말하며, "fit"과 운율이 맞게 발음합니다.
 
-The most sophisticated JITs insert profiling hooks into the generated code to
-see which regions are most performance critical and what kind of data is flowing
-through them. Then, over time, they will automatically recompile those <span
-name="hot">hot spots</span> with more advanced optimizations.
+가장 정교한 JIT는 생성된 코드에 프로파일링 훅을 삽입하여 어떤 영역이 가장 성능에 중요한지, 그리고 어떤 종류의 데이터가 그곳을 통해 흐르는지 확인합니다. 그런 다음 시간이 지남에 따라 더 고급 최적화를 사용하여 그 <span name="hot">핫스팟</span>을 자동으로 재컴파일합니다.
 
 <aside name="hot">
 
-This is, of course, exactly where the HotSpot JVM gets its name.
+이것은 물론 HotSpot JVM이 그 이름을 얻게 된 바로 그 이유입니다.
 
 </aside>
 
 ## 컴파일러와 인터프리터
 
-Now that I've stuffed your head with a dictionary's worth of programming
-language jargon, we can finally address a question that's plagued coders since
-time immemorial: What's the difference between a compiler and an interpreter?
+이제 여러분의 머릿속에 사전 한 권 분량의 프로그래밍 언어 전문 용어를 채워 넣었으니, 태곳적부터 프로그래머들을 괴롭혔던 질문에 답할 수 있습니다: 컴파일러와 인터프리터의 차이점은 무엇일까요?
 
-It turns out this is like asking the difference between a fruit and a vegetable.
-That seems like a binary either-or choice, but actually "fruit" is a *botanical*
-term and "vegetable" is *culinary*. One does not strictly imply the negation of
-the other. There are fruits that aren't vegetables (apples) and vegetables that
-aren't fruits (carrots), but also edible plants that are both fruits *and*
-vegetables, like tomatoes.
+알고 보면 이것은 과일과 채소의 차이점을 묻는 것과 같습니다. 이분법적인 선택처럼 보이지만, 실제로는 "과일"은 *식물학적* 용어이고 "채소"는 *요리 용어*입니다. 하나가 다른 하나의 부정을 엄격하게 의미하지는 않습니다. 채소가 아닌 과일(사과)과 과일이 아닌 채소(당근)도 있지만, 토마토처럼 과일이면서 *동시에* 채소인 식용 식물도 있습니다.
 
 <span name="veg"></span>
 
-<img src="image/a-map-of-the-territory/plants.png" alt="A Venn diagram of edible plants" />
+<img src="image/a-map-of-the-territory/plants.png" alt="식용 식물의 벤 다이어그램" />
 
 <aside name="veg">
 
-Peanuts (which are not even nuts) and cereals like wheat are actually fruit, but
-I got this drawing wrong. What can I say, I'm a software engineer, not a
-botanist. I should probably erase the little peanut guy, but he's so cute that I
-can't bear to.
+땅콩(견과류도 아님)과 밀과 같은 곡물은 실제로는 과일이지만, 이 그림을 잘못 그렸습니다. 어쩌겠어요, 저는 식물학자가 아니라 소프트웨어 엔지니어인걸요. 아마 저 작은 땅콩 친구를 지워야겠지만, 너무 귀여워서 차마 지울 수가 없네요.
 
-Now *pine nuts*, on the other hand, are plant-based foods that are neither
-fruits nor vegetables. At least as far as I can tell.
+반면에 *잣*은 과일도 채소도 아닌 식물성 식품입니다. 적어도 제가 알기로는 그렇습니다.
 
 </aside>
 
-So, back to languages:
+자, 다시 언어로 돌아가서:
 
-* **컴파일링**은 소스 언어를 다른 -- 보통 더 낮은 수준의 -- 형태로 번역하는 *구현 기술*입니다. 바이트코드나 기계 코드를 생성할 때, 컴파일링하는 것입니다. 다른 고급 언어로 트랜스파일할 때도 컴파일링입니다.
+*   **컴파일링(Compiling)**은 소스 언어를 다른, 보통 더 낮은 수준의 형태로 번역하는 것을 포함하는 *구현 기술*입니다. 바이트코드나 기계 코드를 생성할 때, 당신은 컴파일하고 있는 것입니다. 다른 고수준 언어로 트랜스파일할 때도 컴파일하고 있는 것입니다.
 
-* 언어 구현이 "**컴파일러**"라고 할 때, 소스 코드를 다른 형태로 번역하지만 실행하지 않는다는 의미입니다. 사용자는 결과 출력을 스스로 실행해야 합니다.
+*   언어 구현이 "**컴파일러**다"라고 말할 때, 우리는 그것이 소스 코드를 다른 형태로 번역하지만 실행하지는 않는다는 것을 의미합니다. 사용자는 결과 출력을 가져와 직접 실행해야 합니다.
 
-* 반대로, 구현이 "**인터프리터**"라고 할 때, 소스 코드를 받아 즉시 실행한다는 의미입니다. 프로그램을 "소스에서" 실행합니다.
+*   반대로, 구현이 "**인터프리터**다"라고 말할 때, 우리는 그것이 소스 코드를 받아 즉시 실행한다는 것을 의미합니다. "소스에서" 프로그램을 실행합니다.
 
-사과와 오렌지처럼, 일부 구현은 분명히 컴파일러이고 *인터프리터가 아닙니다*. GCC와 Clang은 C 코드를 기계 코드로 컴파일합니다. 최종 사용자는 그 실행 파일을 직접 실행하며, 어떤 도구가 그것을 컴파일했는지조차 모를 수 있습니다. 그래서 그것들은 C의 *컴파일러*입니다.
+사과와 오렌지처럼, 어떤 구현은 명백히 컴파일러이면서 인터프리터는 *아닙니다*. GCC와 Clang은 C 코드를 가져와 기계 코드로 컴파일합니다. 최종 사용자는 그 실행 파일을 직접 실행하며, 어떤 도구가 그것을 컴파일하는 데 사용되었는지조차 모를 수 있습니다. 따라서 이것들은 C를 위한 *컴파일러*입니다.
 
-Matz의 Ruby의 표준 구현의 오래된 버전에서, 사용자는 소스에서 Ruby를 실행했습니다. 구현은 그것을 파싱하고 구문 트리를 횡단하여 직접 실행했습니다. 내부나 사용자에게 보이는 형태로 다른 번역이 발생하지 않았습니다. 그래서 이것은 Ruby의 *인터프리터*였습니다.
+마츠의 표준 루비 구현의 구버전에서는 사용자가 소스에서 루비를 실행했습니다. 구현은 그것을 파싱하고 구문 트리를 순회하여 직접 실행했습니다. 내부적으로든 사용자가 볼 수 있는 형태로든 다른 번역은 발생하지 않았습니다. 그래서 이것은 확실히 루비를 위한 *인터프리터*였습니다.
 
-하지만 CPython은 어떨까요? 그것을 사용하여 Python 프로그램을 실행할 때, 코드는 파싱되고 내부 바이트코드 형식으로 변환되며, VM 내부에서 실행됩니다. 사용자의 관점에서, 이것은 분명히 인터프리터입니다 -- 그들은 소스에서 프로그램을 실행합니다. 하지만 CPython의 비늘 같은 피부 아래를 보면, 확실히 컴파일링이 일어나고 있습니다.
+하지만 CPython은 어떻습니까? 파이썬 프로그램을 그것을 사용하여 실행하면, 코드는 파싱되어 내부 바이트코드 형식으로 변환된 다음 VM 내부에서 실행됩니다. 사용자 관점에서는 이것은 명백히 인터프리터입니다. 그들은 소스에서 프로그램을 실행합니다. 하지만 CPython의 비늘 덮인 피부 아래를 들여다보면, 확실히 일부 컴파일이 진행되고 있음을 알 수 있습니다.
 
-답은 그것이 <span name="go">둘 다</span>라는 것입니다. CPython은 인터프리터 *이고*, 컴파일러를 *가집니다*. 실제로, 대부분의 스크립팅 언어가 이 방식으로 작동합니다, 보시다시피:
+답은 <span name="go">둘 다</span>라는 것입니다. CPython은 인터프리터*이면서*, 컴파일러를 *가지고 있습니다*. 실제로는 대부분의 스크립팅 언어가 이런 식으로 작동합니다. 보시다시피:
 
 <aside name="go">
 
-[Go 도구][go]는 훨씬 더 원예학적인 호기심입니다. `go build`를 실행하면, Go 소스 코드를 기계 코드로 컴파일하고 멈춥니다. `go run`을 입력하면, 그것을 하고, 생성된 실행 파일을 즉시 실행합니다.
+[Go 도구][go]는 훨씬 더 원예학적인 호기심의 대상입니다. `go build`를 실행하면 Go 소스 코드를 기계 코드로 컴파일하고 멈춥니다. `go run`을 입력하면, 그렇게 한 다음 즉시 생성된 실행 파일을 실행합니다.
 
-그래서 `go`는 컴파일러 *입니다* (코드를 실행하지 않고 컴파일하는 도구로 사용할 수 있음), 인터프리터 *입니다* (소스에서 프로그램을 즉시 실행하도록 호출할 수 있음), 그리고 컴파일러를 *가집니다* (인터프리터로 사용할 때, 여전히 내부적으로 컴파일링함).
+따라서 `go`는 컴파일러*이면서*(코드를 실행하지 않고 컴파일하는 도구로 사용할 수 있음), 인터프리터*이면서*(소스로부터 프로그램을 즉시 실행하도록 호출할 수 있음), 또한 컴파일러를 *가지고 있습니다*(인터프리터로 사용할 때 내부적으로 여전히 컴파일하고 있음).
 
 [go tool]: https://golang.org/cmd/go/
 
 </aside>
 
-<img src="image/a-map-of-the-territory/venn.png" alt="A Venn diagram of compilers and interpreters" />
+<img src="image/a-map-of-the-territory/venn.png" alt="컴파일러와 인터프리터의 벤 다이어그램" />
 
-그 중첩 영역이 우리의 두 번째 인터프리터가 사는 곳입니다, 왜냐하면 내부적으로 바이트코드로 컴파일하기 때문입니다. 그래서 이 책은 명목상 인터프리터에 관한 것이지만, 컴파일링도 다룰 것입니다.
+중앙의 겹치는 영역은 우리의 두 번째 인터프리터가 사는 곳이기도 합니다. 내부적으로 바이트코드로 컴파일하기 때문입니다. 따라서 이 책이 명목상으로는 인터프리터에 관한 것이지만, 일부 컴파일에 대해서도 다룰 것입니다.
 
 ## 우리의 여정
 
-그것은 한 번에 모두 받아들이기 많은 것입니다. 걱정 마세요. 이 챕터는 모든 조각을 *이해*해야 하는 챕터가 아닙니다. 그냥 그것들이 있고 대략 어떻게 맞는지 알기를 바랍니다.
+한꺼번에 받아들이기에는 많은 내용입니다. 걱정하지 마세요. 이 장은 이 모든 조각과 부분을 *이해*해야 하는 장이 아닙니다. 저는 단지 여러분이 그것들이 존재하고 대략적으로 어떻게 어우러지는지 알기를 바랍니다.
 
-이 지도는 이 책에서 안내하는 경로 너머의 영토를 탐구할 때 여러분을 잘 섬길 것입니다. 저는 여러분이 스스로 나서서 그 산 전체를 방황하기를 갈망하게 하고 싶습니다.
+이 지도는 이 책에서 우리가 가는 안내된 길을 넘어선 영역을 탐험할 때 여러분에게 큰 도움이 될 것입니다. 저는 여러분이 스스로 길을 개척하고 저 산을 온통 헤매고 다니고 싶어 하기를 바랍니다.
 
-하지만, 이제 우리의 여정이 시작될 때입니다. 부츠끈을 조이고, 배낭을 조이세요, 따라오세요. <span name="here">여기</span>부터, 여러분이 집중해야 할 것은 여러분 앞의 경로뿐입니다.
+하지만 지금은 우리 자신의 여정을 시작할 시간입니다. 신발 끈을 조이고, 배낭을 챙기고, 따라오세요. <span name="here">여기서부터</span>는 여러분 앞에 놓인 길에만 집중하면 됩니다.
 
 <aside name="here">
 
-이제부터, 산 비유 전체를 완화할 것을 약속합니다.
+이후로는 산 비유를 좀 자제하겠다고 약속합니다.
 
 </aside>
 
@@ -550,10 +345,10 @@ Matz의 Ruby의 표준 구현의 오래된 버전에서, 사용자는 소스에�
 
 ## 도전 과제
 
-1.  좋아하는 언어의 오픈 소스 구현을 선택하세요. 소스 코드를 다운로드하고 그것을 살펴보세요. 스캐너와 파서를 구현하는 코드를 찾아보세요. 그것들은 손으로 작성되었나요, 아니면 Lex와 Yacc 같은 도구로 생성되었나요? (`.l` 또는 `.y` 파일은 보통 후자를 암시합니다.)
+1.  좋아하는 언어의 오픈 소스 구현을 하나 선택하세요. 소스 코드를 다운로드하고 살펴보세요. 스캐너와 파서를 구현하는 코드를 찾아보세요. 직접 작성되었나요, 아니면 Lex나 Yacc과 같은 도구를 사용하여 생성되었나요? (`.l` 또는 `.y` 파일은 보통 후자를 의미합니다.)
 
-1.  Just-in-time compilation은 동적으로 타입된 언어를 구현하는 가장 빠른 방법이지만, 모든 것이 그것을 사용하지 않습니다. JIT를 *하지 않는* 이유는 무엇일까요?
+2.  JIT 컴파일은 동적 타입 언어를 구현하는 가장 빠른 방법인 경향이 있지만, 모든 언어가 그것을 사용하지는 않습니다. JIT를 *사용하지 않을* 이유는 무엇일까요?
 
-1.  C로 컴파일하는 대부분의 Lisp 구현은 Lisp 코드를 즉시 실행할 수 있게 하는 인터프리터도 포함합니다. 왜일까요?
+3.  C로 컴파일되는 대부분의 리스프 구현에는 즉석에서 리스프 코드를 실행할 수 있는 인터프리터도 포함되어 있습니다. 왜 그럴까요?
 
 </div>
