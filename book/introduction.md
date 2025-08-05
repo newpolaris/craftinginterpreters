@@ -1,251 +1,136 @@
-> Fairy tales are more than true: not because they tell us that dragons exist,
-> but because they tell us that dragons can be beaten.
->
-> <cite>G.K. Chesterton by way of Neil Gaiman, <em>Coraline</em></cite>
+> 동화는 단순한 진실 이상입니다: 용이 존재한다고 말하는 것이 아니라, 용을 이길 수 있다고 말하기 때문입니다.
 
-I'm really excited we're going on this journey together. This is a book on
-implementing interpreters for programming languages. It's also a book on how to
-design a language worth implementing. It's the book I wish I'd had when I first
-started getting into languages, and it's the book I've been writing in my <span
-name="head">head</span> for nearly a decade.
+> <cite>닐 게이먼의 코랄라인을 통해 G.K. 체스터턴</cite>
+
+이 여정을 함께하게 되어 정말 기쁩니다. 이 책은 프로그래밍 언어의 인터프리터를 구현하는 내용입니다. 또한 구현할 가치가 있는 언어를 설계하는 방법에 관한 책입니다. 언어를 처음 접할 때 제가 가졌으면 좋았을 책이고, 거의 10년 동안 제 머릿속에서 써온 책입니다.
 
 <aside name="head">
 
-To my friends and family, sorry I've been so absentminded!
+제 친구들과 가족에게, 제가 너무 정신이 없어서 죄송합니다!
 
 </aside>
 
-In these pages, we will walk step-by-step through two complete interpreters for
-a full-featured language. I assume this is your first foray into languages, so
-I'll cover each concept and line of code you need to build a complete, usable,
-fast language implementation.
+이 페이지들에서 우리는 완전한 기능을 갖춘 언어에 대한 두 개의 완전한 인터프리터를 단계별로 살펴볼 것입니다. 여러분이 언어를 처음 접한다고 가정하고, 완전하고 사용 가능하며 빠른 언어 구현을 구축하는 데 필요한 각 개념과 코드 줄을 다룰 것입니다.
 
-In order to cram two full implementations inside one book without it turning
-into a doorstop, this text is lighter on theory than others. As we build each
-piece of the system, I will introduce the history and concepts behind it. I'll
-try to get you familiar with the lingo so that if you ever find yourself at a
-<span name="party">cocktail party</span> full of PL (programming language)
-researchers, you'll fit in.
+두 개의 완전한 구현을 한 권의 책 안에 넣기 위해 책이 문지방이 되지 않도록 하기 위해, 이 텍스트는 다른 책들보다 이론이 가볍습니다. 시스템의 각 부분을 구축하면서 그 뒤에 있는 역사와 개념을 소개할 것입니다. PL(프로그래밍 언어) 연구자들이 가득한 칵테일 파티에 가게 된다면, 여러분이 잘 어울릴 수 있도록 용어를 익히도록 노력할 것입니다.
 
 <aside name="party">
 
-Strangely enough, a situation I have found myself in multiple times. You
-wouldn't believe how much some of them can drink.
+이상하게도, 제가 여러 번 겪었던 상황입니다. 그들 중 일부가 얼마나 많이 마실 수 있는지 믿지 못할 것입니다.
 
 </aside>
 
-But we're mostly going to spend our brain juice getting the language up and
-running. This is not to say theory isn't important. Being able to reason
-precisely and <span name="formal">formally</span> about syntax and semantics is
-a vital skill when working on a language. But, personally, I learn best by
-doing. It's hard for me to wade through paragraphs full of abstract concepts and
-really absorb them. But if I've coded something, run it, and debugged it, then I
-*get* it.
+우리는 주로 언어를 실행하고 작동시키는 데 우리의 두뇌를 사용할 것입니다. 이론이 중요하지 않다는 것은 아닙니다. 구문과 의미에 대해 정확하고 형식적으로 추론할 수 있는 것은 언어를 작업할 때 필수적인 기술입니다. 하지만 개인적으로 저는 실천을 통해 가장 잘 배웁니다. 추상적인 개념으로 가득 찬 단락을 헤치며 정말로 흡수하기 어렵습니다. 하지만 제가 무언가를 코딩하고, 실행하고, 디버깅했다면, 저는 그것을 *이해*합니다.
 
 <aside name="formal">
 
-Static type systems in particular require rigorous formal reasoning. Hacking on
-a type system has the same feel as proving a theorem in mathematics.
+특히 정적 타입 시스템은 엄격한 형식적 추론을 요구합니다. 타입 시스템을 해킹하는 것은 수학에서 정리를 증명하는 것과 같은 느낌입니다.
 
-It turns out this is no coincidence. In the early half of last century, Haskell
-Curry and William Alvin Howard showed that they are two sides of the same coin:
-[the Curry-Howard isomorphism][].
+지난 세기 초반에 Haskell Curry와 William Alvin Howard는 그것들이 동전의 양면이라는 것을 보여주었습니다: [Curry-Howard isomorphism][].
 
-[the curry-howard isomorphism]: https://en.wikipedia.org/wiki/Curry%E2%80%93Howard_correspondence
+[curry-howard isomorphism]: https://en.wikipedia.org/wiki/Curry%E2%80%93Howard_correspondence
 
 </aside>
 
-That's my goal for you. I want you to come away with a solid intuition of how a
-real language lives and breathes. My hope is that when you read other, more
-theoretical books later, the concepts there will firmly stick in your mind,
-adhered to this tangible substrate.
+그것이 여러분을 위한 제 목표입니다. 실제 언어가 어떻게 살아 숨 쉬는지에 대한 확고한 직관을 얻기를 바랍니다. 제 희망은 나중에 다른 더 이론적인 책을 읽을 때, 그 개념들이 이 구체적인 기초에 단단히 고정되어 여러분의 마음에 잘 붙어 있기를 바랍니다.
 
-## Why Learn This Stuff?
+## 이걸 왜 배워야 할까?
 
-Every introduction to every compiler book seems to have this section. I don't
-know what it is about programming languages that causes such existential doubt.
-I don't think ornithology books worry about justifying their existence. They
-assume the reader loves birds and start teaching.
+모든 컴파일러 책의 서론은 이 섹션을 가진 것 같습니다. 프로그래밍 언어가 존재의 의심을 불러일으키는 이유가 무엇인지 모르겠습니다. 조류학 책은 그들의 존재를 정당화하는 데 걱정하지 않습니다. 그들은 독자가 새를 사랑한다고 가정하고 가르치기 시작합니다.
 
-But programming languages are a little different. I suppose it is true that the
-odds of any of us creating a broadly successful, general-purpose programming
-language are slim. The designers of the world's widely used languages could fit
-in a Volkswagen bus, even without putting the pop-top camper up. If joining that
-elite group was the *only* reason to learn languages, it would be hard to
-justify. Fortunately, it isn't.
+하지만 프로그래밍 언어는 조금 다릅니다. 우리 중 누군가가 광범위하게 성공적인 범용 프로그래밍 언어를 만드는 확률은 희박하다는 것은 사실입니다. 세계적으로 널리 사용되는 언어의 디자이너들은 Volkswagen 버스에 들어갈 수 있으며, 팝탑 캠퍼를 올리지 않아도 됩니다. 그 엘리트 그룹에 합류하는 것이 언어를 배우는 유일한 이유라면, 그것을 정당화하기 어려울 것입니다. 다행히도 그렇지 않습니다.
 
-### Little languages are everywhere
+### 작은 언어는 어디에나 있습니다
 
-For every successful general-purpose language, there are a thousand successful
-niche ones. We used to call them "little languages", but inflation in the jargon
-economy led to the name "domain-specific languages". These are pidgins
-tailor-built to a specific task. Think application scripting languages, template
-engines, markup formats, and configuration files.
-
-<span name="little"></span><img src="image/introduction/little-languages.png" alt="A random selection of little languages." />
+성공적인 범용 언어마다, 수천 개의 성공적인 틈새 언어가 있습니다. 우리는 그것들을 "작은 언어"라고 불렀지만, 용어 경제의 인플레이션으로 인해 "도메인 특정 언어"라는 이름이 생겼습니다. 이는 특정 작업에 맞춤형으로 만들어진 피진어입니다. 애플리케이션 스크립팅 언어, 템플릿 엔진, 마크업 형식, 구성 파일을 생각해보세요.
 
 <aside name="little">
 
-A random selection of some little languages you might run into.
+여러분이 만날 수 있는 몇 가지 작은 언어의 무작위 선택.
 
 </aside>
 
-Almost every large software project needs a handful of these. When you can, it's
-good to reuse an existing one instead of rolling your own. Once you factor in
-documentation, debuggers, editor support, syntax highlighting, and all of the
-other trappings, doing it yourself becomes a tall order.
+거의 모든 대형 소프트웨어 프로젝트에는 이러한 것들이 필요합니다. 가능하다면 기존 것을 재사용하는 것이 좋습니다. 문서, 디버거, 편집기 지원, 구문 강조 등을 고려하면 직접 만드는 것은 큰일입니다.
 
-But there's still a good chance you'll find yourself needing to whip up a parser
-or other tool when there isn't an existing library that fits your needs. Even
-when you are reusing some existing implementation, you'll inevitably end up
-needing to debug and maintain it and poke around in its guts.
+하지만 필요에 맞는 기존 라이브러리가 없을 때 파서나 다른 도구를 만들어야 할 가능성은 여전히 큽니다. 기존 구현을 재사용할 때도, 결국 그것을 디버그하고 유지하며 내부를 살펴보아야 할 것입니다.
 
-### Languages are great exercise
+### 언어는 훌륭한 연습입니다
 
-Long distance runners sometimes train with weights strapped to their ankles or
-at high altitudes where the atmosphere is thin. When they later unburden
-themselves, the new relative ease of light limbs and oxygen-rich air enables
-them to run farther and faster.
+장거리 주자들은 때때로 발목에 무게를 달거나 고도가 높은 곳에서 훈련합니다. 나중에 부담을 덜 때, 가벼운 다리와 산소가 풍부한 공기의 상대적인 용이함으로 더 멀리, 더 빨리 달릴 수 있습니다.
 
-Implementing a language is a real test of programming skill. The code is complex
-and performance critical. You must master recursion, dynamic arrays, trees,
-graphs, and hash tables. You probably use hash tables at least in your
-day-to-day programming, but do you *really* understand them? Well, after we've
-crafted our own from scratch, I guarantee you will.
+언어를 구현하는 것은 프로그래밍 기술의 진정한 테스트입니다. 코드는 복잡하고 성능이 중요합니다. 재귀, 동적 배열, 트리, 그래프, 해시 테이블을 마스터해야 합니다. 일상적인 프로그래밍에서 적어도 해시 테이블은 사용하지만, 정말로 이해하나요? 음, 우리 스스로 처음부터 만들어 본 후에는, 제가 보장합니다, 이해할 것입니다.
 
-While I intend to show you that an interpreter isn't as daunting as you might
-believe, implementing one well is still a challenge. Rise to it, and you'll come
-away a stronger programmer, and smarter about how you use data structures and
-algorithms in your day job.
+제가 여러분에게 인터프리터가 여러분이 믿는 만큼 어렵지 않다는 것을 보여주려 하지만, 그것을 잘 구현하는 것은 여전히 도전입니다. 그것에 도전하세요, 그러면 더 강한 프로그래머가 되고, 일상 업무에서 데이터 구조와 알고리즘을 어떻게 사용하는지 더 똑똑해질 것입니다.
 
-### One more reason
+### 하나 더 이유
 
-This last reason is hard for me to admit, because it's so close to my heart.
-Ever since I learned to program as a kid, I felt there was something magical
-about languages. When I first tapped out BASIC programs one key at a time I
-couldn't conceive how BASIC *itself* was made.
+이 마지막 이유는 제 마음에 너무 가까워서 인정하기 어렵습니다. 어렸을 때 프로그래밍을 배운 이후로, 저는 언어에 마법 같은 것이 있다고 느꼈습니다. BASIC 프로그램을 한 번에 한 키씩 타이핑했을 때, BASIC *자체*가 어떻게 만들어졌는지 상상할 수 없었습니다.
 
-Later, the mixture of awe and terror on my college friends' faces when talking
-about their compilers class was enough to convince me language hackers were a
-different breed of human -- some sort of wizards granted privileged access to
-arcane arts.
+나중에, 대학 친구들이 컴파일러 수업에 대해 이야기할 때의 경외와 공포의 혼합은 언어 해커들이 다른 종류의 인간이라는 것을 확신하게 만들었습니다 -- 어떤 종류의 마법사들이 비밀스러운 예술에 특권적으로 접근할 수 있는.
 
-It's a charming <span name="image">image</span>, but it has a darker side. *I*
-didn't feel like a wizard, so I was left thinking I lacked some inborn quality
-necessary to join the cabal. Though I've been fascinated by languages ever since
-I doodled made-up keywords in my school notebook, it took me decades to muster
-the courage to try to really learn them. That "magical" quality, that sense of
-exclusivity, excluded *me*.
+그것은 매력적인 이미지이지만, 더 어두운 면이 있습니다. *저*는 마법사처럼 느껴지지 않았으므로, 제가 비밀 결사에 합류하기 위해 필요한 타고난 자질이 부족하다고 생각했습니다. 학교 노트에 가상의 키워드를 끼적이는 이후로 언어에 매료되었지만, 그것들을 정말로 배우는 용기를 내는 데 수십 년이 걸렸습니다. 그 "마법적인" 품질, 배타성의 감각이 *저*를 배제했습니다.
 
 <aside name="image">
 
-And its practitioners don't hesitate to play up this image. Two of the seminal
-texts on programming languages feature a [dragon][] and a [wizard][] on their
-covers.
+그리고 그 실천자들은 이 이미지를 강조하는 데 주저하지 않습니다. 프로그래밍 언어에 대한 두 개의 중요한 텍스트는 커버에 [용][]과 [마법사][]를 특징으로 합니다.
 
 [dragon]: https://en.wikipedia.org/wiki/Compilers:_Principles,_Techniques,_and_Tools
 [wizard]: https://mitpress.mit.edu/sites/default/files/sicp/index.html
 
 </aside>
 
-When I did finally start cobbling together my own little interpreters, I quickly
-learned that, of course, there is no magic at all. It's just code, and the
-people who hack on languages are just people.
+제가 마침내 제 작은 인터프리터를 엮기 시작했을 때, 물론 마법이 전혀 없다는 것을 빨리 배웠습니다. 그것은 단지 코드일 뿐이고, 언어를 해킹하는 사람들은 단지 사람들입니다.
 
-There *are* a few techniques you don't often encounter outside of languages, and
-some parts are a little difficult. But not more difficult than other obstacles
-you've overcome. My hope is that if you've felt intimidated by languages and
-this book helps you overcome that fear, maybe I'll leave you just a tiny bit
-braver than you were before.
+언어 밖에서 자주 마주치지 않는 몇 가지 기술이 있고, 일부 부분은 조금 어렵습니다. 하지만 여러분이 극복한 다른 장애물보다 어렵지 않습니다. 제 희망은 여러분이 언어에 위협을 느꼈고 이 책이 그 두려움을 극복하는 데 도움이 된다면, 제가 여러분을 이전보다 조금 더 용감하게 만들 수 있기를 바랍니다.
 
-And, who knows, maybe you *will* make the next great language. Someone has to.
+그리고, 누가 알겠습니까, 여러분이 다음의 위대한 언어를 만들 수 있습니다. 누군가는 해야 합니다.
 
-## How the Book Is Organized
+## 책의 구성
 
-This book is broken into three parts. You're reading the first one now. It's a
-couple of chapters to get you oriented, teach you some of the lingo that
-language hackers use, and introduce you to Lox, the language we'll be
-implementing.
+이 책은 세 부분으로 나뉩니다. 여러분은 지금 첫 번째 부분을 읽고 있습니다. 그것은 여러분을 방향짓고, 언어 해커들이 사용하는 용어를 가르치며, 우리가 구현할 언어인 Lox를 소개하는 몇 개의 챕터입니다.
 
-Each of the other two parts builds one complete Lox interpreter. Within those
-parts, each chapter is structured the same way. The chapter takes a single
-language feature, teaches you the concepts behind it, and walks you through an
-implementation.
+다른 두 부분은 각각 하나의 완전한 Lox 인터프리터를 구축합니다. 각 부분 내에서 각 챕터는 동일한 구조를 가집니다. 챕터는 하나의 언어 기능을 취하고, 그 뒤의 개념을 가르치며, 구현을 안내합니다.
 
-It took a good bit of trial and error on my part, but I managed to carve up the
-two interpreters into chapter-sized chunks that build on the previous chapters
-but require nothing from later ones. From the very first chapter, you'll have a
-working program you can run and play with. With each passing chapter, it grows
-increasingly full-featured until you eventually have a complete language.
+저는 꽤 많은 시행착오를 거쳐 두 인터프리터를 챕터 크기의 덩어리로 나누었습니다. 이전 챕터에 의존하지만 나중 챕터의 것은 요구하지 않습니다. 첫 번째 챕터부터, 여러분은 실행하고 놀 수 있는 작업 프로그램을 가질 것입니다. 각 챕터가 지나갈수록, 그것은 점점 더 완전한 기능을 갖추게 될 것입니다. 결국 완전한 언어를 가지게 될 것입니다.
 
-Aside from copious, scintillating English prose, chapters have a few other
-delightful facets:
+풍부하고 반짝이는 영어 산문 외에, 챕터에는 몇 가지 다른 매력적인 측면이 있습니다:
 
-### The code
+### 코드
 
-We're about *crafting* interpreters, so this book contains real code. Every
-single line of code needed is included, and each snippet tells you where to
-insert it in your ever-growing implementation.
+우리는 인터프리터를 *제작*하는 것이므로, 이 책에는 실제 코드가 포함되어 있습니다. 필요한 모든 코드 줄이 포함되어 있으며, 각 스니펫은 그것을 점점 커지는 구현에 어디에 삽입할지 알려줍니다.
 
-Many other language books and language implementations use tools like [Lex][]
-and <span name="yacc">[Yacc][]</span>, so-called **compiler-compilers**, that
-automatically generate some of the source files for an implementation from some
-higher-level description. There are pros and cons to tools like those, and
-strong opinions -- some might say religious convictions -- on both sides.
+다른 많은 언어 책과 언어 구현은 Lex와 <span name="yacc">[Yacc][]</span> 같은 도구를 사용합니다. 이는 구현의 일부 소스 파일을 더 높은 수준의 설명에서 자동으로 생성하는 **컴파일러-컴파일러**입니다. 그러한 도구에는 장단점이 있으며, 양쪽에 강한 의견 -- 일부는 종교적 신념이라고 할 수 있습니다 -- 이 있습니다.
 
 <aside name="yacc">
 
-Yacc is a tool that takes in a grammar file and produces a source file for a
-compiler, so it's sort of like a "compiler" that outputs a compiler, which is
-where we get the term "compiler-compiler".
+Yacc는 문법 파일을 입력으로 받아 컴파일러의 소스 파일을 생성하는 도구이므로, 컴파일러를 출력하는 일종의 "컴파일러"입니다. 그래서 "컴파일러-컴파일러"라는 용어가 생겼습니다.
 
-Yacc wasn't the first of its ilk, which is why it's named "Yacc" -- *Yet
-Another* Compiler-Compiler. A later similar tool is [Bison][], named as a pun on
-the pronunciation of Yacc like "yak".
+Yacc는 그 종류의 첫 번째가 아니었기 때문에 "Yacc"라는 이름이 붙었습니다 -- *Yet Another* Compiler-Compiler. 나중에 비슷한 도구는 [Bison][]으로, Yacc의 발음을 "yak"처럼 비틀어 명명되었습니다.
 
 <img src="image/introduction/yak.png" alt="A yak." />
 
 [bison]: https://en.wikipedia.org/wiki/GNU_bison
 
-If you find all of these little self-references and puns charming and fun,
-you'll fit right in here. If not, well, maybe the language nerd sense of humor
-is an acquired taste.
+이 모든 작은 자기 참조와 말장난이 매력적이고 재미있다고 생각한다면, 여러분은 여기에 잘 맞을 것입니다. 그렇지 않다면, 언어 너드의 유머 감각은 후천적인 취향일 수 있습니다.
 
 </aside>
 
-We will abstain from using them here. I want to ensure there are no dark corners
-where magic and confusion can hide, so we'll write everything by hand. As you'll
-see, it's not as bad as it sounds, and it means you really will understand each
-line of code and how both interpreters work.
+여기서는 그것들을 사용하지 않겠습니다. 마법과 혼란이 숨겨질 수 있는 어두운 구석이 없도록 하기 위해 모든 것을 손으로 작성할 것입니다. 보시다시피, 그것은 생각만큼 나쁘지 않으며, 여러분이 각 코드 줄과 두 인터프리터가 어떻게 작동하는지 정말로 이해할 것이라는 의미입니다.
 
 [lex]: https://en.wikipedia.org/wiki/Lex_(software)
 [yacc]: https://en.wikipedia.org/wiki/Yacc
 
-A book has different constraints from the "real world" and so the coding style
-here might not always reflect the best way to write maintainable production
-software. If I seem a little cavalier about, say, omitting `private` or
-declaring a global variable, understand I do so to keep the code easier on your
-eyes. The pages here aren't as wide as your IDE and every character counts.
+책은 "현실 세계"와 다른 제약을 가지므로, 여기의 코딩 스타일은 유지 가능한 생산 소프트웨어를 작성하는 최선의 방법이 아닐 수 있습니다. 만약 제가, 예를 들어 `private`를 생략하거나 전역 변수를 선언하는 데 무관심해 보인다면, 코드를 여러분의 눈에 더 쉽게 하기 위해서라는 것을 이해하세요. 여기 페이지들은 여러분의 IDE만큼 넓지 않으며, 모든 문자가 중요합니다.
 
-Also, the code doesn't have many comments. That's because each handful of lines
-is surrounded by several paragraphs of honest-to-God prose explaining it. When
-you write a book to accompany your program, you are welcome to omit comments
-too. Otherwise, you should probably use `//` a little more than I do.
+또한, 코드에는 많은 주석이 없습니다. 왜냐하면 각 몇 줄의 코드가 그것을 설명하는 몇 단락의 솔직한 산문으로 둘러싸여 있기 때문입니다. 프로그램에 동반하는 책을 쓴다면, 주석을 생략할 수 있습니다. 그렇지 않으면, 제가 하는 것보다 `//`를 조금 더 사용해야 할 것입니다.
 
-While the book contains every line of code and teaches what each means, it does
-not describe the machinery needed to compile and run the interpreter. I assume
-you can slap together a makefile or a project in your IDE of choice in order to
-get the code to run. Those kinds of instructions get out of date quickly, and
-I want this book to age like XO brandy, not backyard hooch.
+책에는 구현에 필요한 모든 코드 줄이 포함되어 있으며, 각 줄이 무엇을 의미하는지 가르칩니다. 하지만 컴파일하고 인터프리터를 실행하는 데 필요한 기계는 설명하지 않습니다. 메이크파일이나 선택한 IDE 프로젝트를 함께 붙여 그것을 작동시키는 것은 여러분이 할 수 있다고 가정합니다. 그러한 지침은 빨리 구식이 되며, 저는 이 책이 XO 브랜디처럼 숙성되기를 원합니다, 뒷마당 술처럼이 아니라.
 
-### Snippets
+### 스니펫
 
-Since the book contains literally every line of code needed for the
-implementations, the snippets are quite precise. Also, because I try to keep the
-program in a runnable state even when major features are missing, sometimes we
-add temporary code that gets replaced in later snippets.
+책에는 구현에 필요한 모든 코드 줄이 포함되어 있으므로, 스니펫은 매우 정확합니다. 또한, 주요 기능이 누락된 상태에서도 프로그램을 실행 가능한 상태로 유지하려 하기 때문에, 때때로 나중에 대체되는 임시 코드를 추가합니다.
 
-A snippet with all the bells and whistles looks like this:
+모든 종소리와 휘파람이 있는 스니펫은 다음과 같습니다:
 
 <div class="codehilite"><pre class="insert-before">
       default:
@@ -263,211 +148,117 @@ replace 1 line</div>
 </pre></div>
 <div class="source-file-narrow"><em>lox/Scanner.java</em>, in <em>scanToken</em>(), replace 1 line</div>
 
-In the center, you have the new code to add. It may have a few faded out lines
-above or below to show where it goes in the existing surrounding code. There is
-also a little blurb telling you in which file and where to place the snippet. If
-that blurb says "replace _ lines", there is some existing code between the faded
-lines that you need to remove and replace with the new snippet.
+가운데에 추가할 새로운 코드가 있습니다. 그것은 주변 코드에서 어디에 들어갈지 보여주기 위해 위나 아래에 희미한 줄이 있을 수 있습니다. 또한 스니펫을 어느 파일의 어디에 배치할지 알려주는 작은 블러브가 있습니다. 그 블러브가 "replace _ lines"라고 하면, 희미한 줄 사이에 제거하고 새로운 스니펫으로 대체해야 할 기존 코드가 있습니다.
 
-### Asides
+### Aside
 
-<span name="joke">Asides</span> contain biographical sketches, historical
-background, references to related topics, and suggestions of other areas to
-explore. There's nothing that you *need* to know in them to understand later
-parts of the book, so you can skip them if you want. I won't judge you, but I
-might be a little sad.
+<span name="joke">Aside</span>에는 전기 스케치, 역사적 배경, 관련 주제에 대한 참조, 다른 영역을 탐구할 제안이 포함되어 있습니다. 책의 나중 부분을 이해하는 데 필요한 것은 없으므로, 원하지 않으면 건너뛸 수 있습니다. 제가 판단하지 않을게요, 하지만 조금 슬플 수 있습니다.
 
 <aside name="joke">
 
-Well, some asides do, at least. Most of them are just dumb jokes and amateurish
-drawings.
+음, 적어도 일부 aside는 그렇습니다. 대부분은 그냥 바보 같은 농담과 아마추어적인 그림입니다.
 
 </aside>
 
-### Challenges
+### 도전 과제
 
-Each chapter ends with a few exercises. Unlike textbook problem sets, which tend
-to review material you already covered, these are to help you learn *more* than
-what's in the chapter. They force you to step off the guided path and explore on
-your own. They will make you research other languages, figure out how to
-implement features, or otherwise get you out of your comfort zone.
+각 챕터는 몇 가지 연습으로 끝납니다. 이미 다룬 자료를 검토하는 교과서 문제 세트와 달리, 이것들은 챕터에 있는 것보다 *더* 배우도록 돕기 위한 것입니다. 그것들은 안내 경로에서 벗어나 스스로 탐구하도록 강제합니다. 다른 언어를 연구하고, 기능을 구현하는 방법을 알아내거나, 다른 방식으로 편안한 영역에서 벗어나게 할 것입니다.
 
-<span name="warning">Vanquish</span> the challenges and you'll come away with a
-broader understanding and possibly a few bumps and scrapes. Or skip them if you
-want to stay inside the comfy confines of the tour bus. It's your book.
+<span name="warning">도전 과제를 정복</span>하면 더 넓은 이해와 아마도 몇 가지 찰과상으로 돌아올 것입니다. 또는 편안한 투어 버스 안에서 머물고 싶다면 건너뛰세요. 여러분의 책입니다.
 
 <aside name="warning">
 
-A word of warning: the challenges often ask you to make changes to the
-interpreter you're building. You'll want to implement those in a copy of your
-code. The later chapters assume your interpreter is in a pristine
-("unchallenged"?) state.
+경고의 말: 도전 과제는 종종 구축 중인 인터프리터에 변경을 요청합니다. 코드의 복사본에서 그것들을 구현하세요. 나중 챕터는 인터프리터가 깨끗한("도전되지 않은"?) 상태라고 가정합니다.
 
 </aside>
 
-### Design notes
+### 디자인 노트
 
-Most "programming language" books are strictly programming language
-*implementation* books. They rarely discuss how one might happen to *design* the
-language being implemented. Implementation is fun because it is so <span
-name="benchmark">precisely defined</span>. We programmers seem to have an
-affinity for things that are black and white, ones and zeroes.
+대부분의 "프로그래밍 언어" 책은 엄격히 프로그래밍 언어 *구현* 책입니다. 구현되는 언어를 *설계*하는 방법에 대해 논의하는 경우는 드뭅니다. 구현은 매우 정확하게 정의되어 있기 때문에 재미있습니다. 우리 프로그래머들은 흑백, 1과 0 같은 것을 좋아하는 것 같습니다.
 
 <aside name="benchmark">
 
-I know a lot of language hackers whose careers are based on this. You slide a
-language spec under their door, wait a few months, and code and benchmark
-results come out.
+많은 언어 해커들의 경력이 이에 기반합니다. 언어 사양을 문 아래로 밀어 넣고, 몇 달 기다리면 코드와 벤치마크 결과가 나옵니다.
 
 </aside>
 
-Personally, I think the world needs only so many implementations of <span
-name="fortran">FORTRAN 77</span>. At some point, you find yourself designing a
-*new* language. Once you start playing *that* game, then the softer, human side
-of the equation becomes paramount. Things like which features are easy to learn,
-how to balance innovation and familiarity, what syntax is more readable and to
-whom.
+개인적으로, FORTRAN 77 구현이 그렇게 많을 필요는 없다고 생각합니다. 어떤 시점에서, 여러분은 *새로운* 언어를 설계하게 됩니다. 그 게임을 시작하면, 방정식의 더 부드럽고 인간적인 측면이 가장 중요해집니다. 어떤 기능이 배우기 쉬운지, 혁신과 친숙함을 어떻게 균형 잡을지, 어떤 구문이 더 읽기 쉽고 누구에게 그런지 같은 것들.
 
 <aside name="fortran">
 
-Hopefully your new language doesn't hardcode assumptions about the width of a
-punched card into its grammar.
+여러분의 새로운 언어가 펀치 카드의 너비에 대한 가정을 문법에 하드코딩하지 않기를 바랍니다.
 
 </aside>
 
-All of that stuff profoundly affects the success of your new language. I want
-your language to succeed, so in some chapters I end with a "design note", a
-little essay on some corner of the human aspect of programming languages. I'm no
-expert on this -- I don't know if anyone really is -- so take these with a large
-pinch of salt. That should make them tastier food for thought, which is my main
-aim.
+그 모든 것이 새로운 언어의 성공에 깊이 영향을 미칩니다. 저는 여러분의 언어가 성공하기를 원하므로, 일부 챕터에서 "디자인 노트"로 끝납니다. 프로그래밍 언어의 인간적인 측면의 일부에 대한 작은 에세이입니다. 저는 이 분야의 전문가가 아닙니다 -- 정말로 전문가가 있는지 모르겠습니다 -- 그래서 이것들을 큰 소금 한 덩어리로 받아들이세요. 그것이 생각의 음식을 더 맛있게 만들 것입니다, 그것이 제 주요 목표입니다.
 
-## The First Interpreter
+## 첫 번째 인터프리터
 
-We'll write our first interpreter, jlox, in <span name="lang">Java</span>. The
-focus is on *concepts*. We'll write the simplest, cleanest code we can to
-correctly implement the semantics of the language. This will get us comfortable
-with the basic techniques and also hone our understanding of exactly how the
-language is supposed to behave.
+우리는 첫 번째 인터프리터, jlox를 <span name="lang">Java</span>로 작성할 것입니다. 초점은 *개념*에 있습니다. 언어의 의미를 올바르게 구현하기 위해 가장 간단하고 깨끗한 코드를 작성할 것입니다. 이는 기본 기술에 익숙해지게 하고, 언어가 어떻게 동작해야 하는지에 대한 이해를 다듬을 것입니다.
 
 <aside name="lang">
 
-The book uses Java and C, but readers have ported the code to [many other
-languages][port]. If the languages I picked aren't your bag, take a look at
-those.
+책은 Java와 C를 사용하지만, 독자들이 코드를 [많은 다른 언어][port]로 포팅했습니다. 제가 선택한 언어가 마음에 들지 않으면, 그것들을 살펴보세요.
 
 [port]: https://github.com/munificent/craftinginterpreters/wiki/Lox-implementations
 
 </aside>
 
-Java is a great language for this. It's high level enough that we don't get
-overwhelmed by fiddly implementation details, but it's still pretty explicit.
-Unlike in scripting languages, there tends to be less complex machinery hiding
-under the hood, and you've got static types to see what data structures you're
-working with.
+Java는 이에 훌륭한 언어입니다. 피곤한 구현 세부 사항에 압도되지 않을 만큼 높은 수준이지만, 여전히 꽤 명시적입니다. 스크립팅 언어와 달리, 후드 아래에 숨겨진 복잡한 기계가 적고, 작업 중인 데이터 구조를 볼 수 있는 정적 타입이 있습니다.
 
-I also chose Java specifically because it is an object-oriented language. That
-paradigm swept the programming world in the '90s and is now the dominant way of
-thinking for millions of programmers. Odds are good you're already used to
-organizing code into classes and methods, so we'll keep you in that comfort
-zone.
+저는 Java를 특별히 선택했습니다. 왜냐하면 그것은 객체 지향 언어이기 때문입니다. 그 패러다임은 90년대에 프로그래밍 세계를 휩쓸었고, 지금은 수백만 프로그래머들의 지배적인 사고 방식입니다. 여러분이 이미 클래스와 메서드로 코드를 구성하는 데 익숙할 가능성이 큽니다. 그래서 우리는 여러분을 그 편안한 영역에 유지할 것입니다.
 
-While academic language folks sometimes look down on object-oriented languages,
-the reality is that they are widely used even for language work. GCC and LLVM
-are written in C++, as are most JavaScript virtual machines. Object-oriented
-languages are ubiquitous, and the tools and compilers *for* a language are often
-written *in* the <span name="host">same language</span>.
+학술 언어 사람들은 때때로 객체 지향 언어를 무시하지만, 현실은 언어 작업에서도 널리 사용된다는 것입니다. GCC와 LLVM는 C++로 작성되었으며, 대부분의 JavaScript 가상 머신도 그렇습니다. 객체 지향 언어는 어디에나 있으며, 언어 *에 대한* 도구와 컴파일러는 종종 그 언어 *로* 작성됩니다.
 
 <aside name="host">
 
-A compiler reads files in one language, translates them, and outputs files in
-another language. You can implement a compiler in any language, including the
-same language it compiles, a process called **self-hosting**.
+컴파일러는 한 언어의 파일을 읽고, 번역하고, 다른 언어의 파일을 출력합니다. 컴파일러를 어떤 언어로도 구현할 수 있으며, 컴파일하는 동일한 언어를 포함합니다. 이를 **자체 호스팅**이라고 합니다.
 
-You can't compile your compiler using itself yet, but if you have another
-compiler for your language written in some other language, you use *that* one to
-compile your compiler once. Now you can use the compiled version of your own
-compiler to compile future versions of itself, and you can discard the original
-one compiled from the other compiler. This is called **bootstrapping**, from
-the image of pulling yourself up by your own bootstraps.
+아직 자체 컴파일러로 컴파일할 수 없지만, 다른 언어로 작성된 언어의 다른 컴파일러가 있다면, 그것을 사용해 컴파일러를 한 번 컴파일합니다. 이제 자체 컴파일러의 컴파일된 버전을 사용해 미래 버전을 컴파일할 수 있으며, 다른 컴파일러에서 컴파일된 원본을 버릴 수 있습니다. 이는 **부트스트래핑**이라고 하며, 자신의 부츠끈으로 자신을 끌어올리는 이미지에서 왔습니다.
 
 <img src="image/introduction/bootstrap.png" alt="Fact: This is the primary mode of transportation of the American cowboy." />
 
 </aside>
 
-And, finally, Java is hugely popular. That means there's a good chance you
-already know it, so there's less for you to learn to get going in the book. If
-you aren't that familiar with Java, don't freak out. I try to stick to a fairly
-minimal subset of it. I use the diamond operator from Java 7 to make things a
-little more terse, but that's about it as far as "advanced" features go. If you
-know another object-oriented language, like C# or C++, you can muddle through.
+그리고 마지막으로, Java는 엄청나게 인기 있습니다. 이것은 여러분이 이미 그것을 알고 있을 가능성이 크다는 의미이므로, 책에서 진행하기 위해 배울 것이 적습니다. Java에 익숙하지 않다면, 당황하지 마세요. 저는 꽤 최소한의 하위 집합을 고수하려 합니다. Java 7의 다이아몬드 연산자를 사용해 조금 더 간결하게 만들지만, "고급" 기능으로는 그게 거의 전부입니다. C#이나 C++ 같은 다른 객체 지향 언어를 안다면, 헤쳐나갈 수 있습니다.
 
-By the end of part II, we'll have a simple, readable implementation. It's not
-very fast, but it's correct. However, we are only able to accomplish that by
-building on the Java virtual machine's own runtime facilities. We want to learn
-how Java *itself* implements those things.
+2부 끝에서, 우리는 간단하고 읽기 쉬운 구현을 가질 것입니다. 그것은 빠르지 않지만 올바릅니다. 그러나 우리는 Java 가상 머신의 자체 런타임 기능을 구축함으로써 그것을 달성합니다. 우리는 Java *자체*가 그것들을 어떻게 구현하는지 배우고 싶습니다.
 
-## The Second Interpreter
+## 두 번째 인터프리터
 
-So in the next part, we start all over again, but this time in C. C is the
-perfect language for understanding how an implementation *really* works, all the
-way down to the bytes in memory and the code flowing through the CPU.
+그래서 다음 부분에서, 우리는 C로 다시 시작합니다. C는 구현이 *정말로* 어떻게 작동하는지, 메모리의 바이트와 CPU를 흐르는 코드까지 이해하기 위한 완벽한 언어입니다.
 
-A big reason that we're using C is so I can show you things C is particularly
-good at, but that *does* mean you'll need to be pretty comfortable with it. You
-don't have to be the reincarnation of Dennis Ritchie, but you shouldn't be
-spooked by pointers either.
+우리가 C를 사용하는 큰 이유는 C가 특히 잘하는 것들을 보여주기 위함입니다. 하지만 그것은 여러분이 C에 꽤 편안해야 한다는 의미입니다. Dennis Ritchie의 환생일 필요는 없지만, 포인터에 겁먹지 않아야 합니다.
 
-If you aren't there yet, pick up an introductory book on C and chew through it,
-then come back here when you're done. In return, you'll come away from this book
-an even stronger C programmer. That's useful given how many language
-implementations are written in C: Lua, CPython, and Ruby's MRI, to name a few.
+아직 거기에 도달하지 않았다면, C에 대한 입문서를 집어 들고 그것을 씹은 후, 끝나면 여기로 돌아오세요. 그 대가로, 여러분은 이 책에서 훨씬 더 강한 C 프로그래머가 될 것입니다. Lua, CPython, Ruby의 MRI 같은 많은 언어 구현이 C로 작성된 것을 고려하면 유용합니다.
 
-In our C interpreter, <span name="clox">clox</span>, we are forced to implement
-for ourselves all the things Java gave us for free. We'll write our own dynamic
-array and hash table. We'll decide how objects are represented in memory, and
-build a garbage collector to reclaim them.
+우리의 C 인터프리터, <span name="clox">clox</span>에서, 우리는 Java가 무료로 준 모든 것을 스스로 구현해야 합니다. 우리 자신의 동적 배열과 해시 테이블을 작성할 것입니다. 객체가 메모리에 어떻게 표현되는지 결정하고, 그것들을 회수하기 위한 가비지 컬렉터를 구축할 것입니다.
 
 <aside name="clox">
 
-I pronounce the name like "sea-locks", but you can say it "clocks" or even
-"cloch", where you pronounce the "x" like the Greeks do if it makes you happy.
+저는 이름을 "sea-locks"처럼 발음하지만, "clocks" 또는 "cloch"로 말할 수 있습니다. "x"를 그리스인처럼 발음하면 행복해질 것입니다.
 
 </aside>
 
-Our Java implementation was focused on being correct. Now that we have that
-down, we'll turn to also being *fast*. Our C interpreter will contain a <span
-name="compiler">compiler</span> that translates Lox to an efficient bytecode
-representation (don't worry, I'll get into what that means soon), which it then
-executes. This is the same technique used by implementations of Lua, Python,
-Ruby, PHP, and many other successful languages.
+우리의 Java 구현은 올바른 데 초점을 맞췄습니다. 이제 그것을 마쳤으니, *빠르게* 만드는 데도 전환할 것입니다. 우리의 C 인터프리터는 Lox를 효율적인 바이트코드 표현으로 컴파일하는 <span name="compiler">컴파일러</span>를 포함할 것입니다 (걱정 마세요, 곧 그게 무엇인지 설명할게요), 그리고 그것을 실행합니다. 이는 Lua, Python, Ruby, PHP 등의 많은 성공적인 언어 구현에서 사용되는 동일한 기술입니다.
 
 <aside name="compiler">
 
-Did you think this was just an interpreter book? It's a compiler book as well.
-Two for the price of one!
+이게 단지 인터프리터 책이라고 생각했나요? 컴파일러 책이기도 합니다. 하나 가격에 둘!
 
 </aside>
 
-We'll even try our hand at benchmarking and optimization. By the end, we'll have
-a robust, accurate, fast interpreter for our language, able to keep up with
-other professional caliber implementations out there. Not bad for one book and a
-few thousand lines of code.
+끝에서, 우리는 강력하고 정확하며 빠른 인터프리터를 가질 것입니다. 다른 전문 수준의 구현과 경쟁할 수 있습니다. 한 권의 책과 몇 천 줄의 코드로 나쁘지 않습니다.
 
 <div class="challenges">
 
-## Challenges
+## 도전 과제
 
-1.  There are at least six domain-specific languages used in the [little system
-    I cobbled together][repo] to write and publish this book. What are they?
+1.  제가 쓴 이 책을 작성하고 출판하기 위해 제가 엮은 [작은 시스템][repo]에는 적어도 여섯 개의 도메인 특정 언어가 사용됩니다. 그것들은 무엇일까요?
 
-1.  Get a "Hello, world!" program written and running in Java. Set up whatever
-    makefiles or IDE projects you need to get it working. If you have a
-    debugger, get comfortable with it and step through your program as it runs.
+1.  Java에서 "Hello, world!" 프로그램을 작성하고 실행하세요. 작동시키기 위해 필요한 메이크파일이나 IDE 프로젝트를 설정하세요. 디버거가 있다면, 그것에 익숙해지고 프로그램을 실행하면서 단계별로 진행하세요.
 
-1.  Do the same thing for C. To get some practice with pointers, define a
-    [doubly linked list][] of heap-allocated strings. Write functions to insert,
-    find, and delete items from it. Test them.
+1.  C에서도 같은 것을 하세요. 포인터 연습을 위해, 힙 할당된 문자열의 [이중 연결 리스트][]를 정의하세요. 삽입, 찾기, 삭제 함수를 작성하세요. 그것들을 테스트하세요.
 
 [repo]: https://github.com/munificent/craftinginterpreters
 [doubly linked list]: https://en.wikipedia.org/wiki/Doubly_linked_list
@@ -476,36 +267,18 @@ few thousand lines of code.
 
 <div class="design-note">
 
-## Design Note: What's in a Name?
+## 디자인 노트: 이름은 무엇일까?
 
-One of the hardest challenges in writing this book was coming up with a name for
-the language it implements. I went through *pages* of candidates before I found
-one that worked. As you'll discover on the first day you start building your own
-language, naming is deviously hard. A good name satisfies a few criteria:
+이 책을 쓰는 데 가장 어려운 도전 중 하나는 구현하는 언어의 이름을 짓는 것이었습니다. 후보 페이지들을 거친 후에야 작동하는 하나를 찾았습니다. 여러분의 언어를 구축하기 시작하는 첫째 날에 발견하듯이, 이름 짓기는 교활하게 어렵습니다. 좋은 이름은 몇 가지 기준을 만족시킵니다:
 
-1.  **It isn't in use.** You can run into all sorts of trouble, legal and
-    social, if you inadvertently step on someone else's name.
+1.  **사용되지 않습니다.** 의도치 않게 다른 사람의 이름을 밟으면 모든 종류의 법적, 사회적 문제가 발생할 수 있습니다.
 
-2.  **It's easy to pronounce.** If things go well, hordes of people will be
-    saying and writing your language's name. Anything longer than a couple of
-    syllables or a handful of letters will annoy them to no end.
+2.  **발음하기 쉽습니다.** 일이 잘 풀리면, 수많은 사람들이 여러분의 언어 이름을 말하고 쓸 것입니다. 두 음절 이상이나 몇 글자 이상은 그들을 짜증나게 할 것입니다.
 
-3.  **It's distinct enough to search for.** People will Google your language's
-    name to learn about it, so you want a word that's rare enough that most
-    results point to your docs. Though, with the amount of AI search engines are
-    packing today, that's less of an issue. Still, you won't be doing your users
-    any favors if you name your language "for".
+3.  **검색하기에 충분히 독특합니다.** 사람들이 여러분의 언어 이름을 구글링해서 배우려 할 테니, 대부분의 결과가 여러분의 문서를 가리키는 희귀한 단어가 좋습니다. 오늘날 검색 엔진이 AI를 많이 사용하더라도, 문제는 덜합니다. 그래도 "for"라는 이름을 지으면 사용자에게 호의를 베풀지 않을 것입니다.
 
-4.  **It doesn't have negative connotations across a number of cultures.** This
-    is hard to be on guard for, but it's worth considering. The designer of
-    Nimrod ended up renaming his language to "Nim" because too many people
-    remember that Bugs Bunny used "Nimrod" as an insult. (Bugs was using it
-    ironically.)
+4.  **여러 문화에서 부정적인 함축이 없습니다.** 이것을 경계하기 어렵지만, 고려할 가치가 있습니다. Nimrod의 디자이너는 너무 많은 사람들이 Bugs Bunny가 "Nimrod"를 모욕으로 사용한 것을 기억하기 때문에 그의 언어를 "Nim"으로 개명했습니다. (Bugs는 그것을 아이러니하게 사용했습니다.)
 
-If your potential name makes it through that gauntlet, keep it. Don't get hung
-up on trying to find an appellation that captures the quintessence of your
-language. If the names of the world's other successful languages teach us
-anything, it's that the name doesn't matter much. All you need is a reasonably
-unique token.
+잠재적 이름이 그 gauntlet을 통과하면, 그것을 유지하세요. 언어의 본질을 포착하는 이름을 찾으려고 매달리지 마세요. 세계의 다른 성공적인 언어들의 이름이 우리에게 가르쳐주는 것이 있다면, 이름은 그다지 중요하지 않다는 것입니다. 필요한 것은 합리적으로 독특한 토큰뿐입니다.
 
 </div>

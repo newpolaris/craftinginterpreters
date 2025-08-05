@@ -1,145 +1,72 @@
-> You must have a map, no matter how rough. Otherwise you wander all over the
-> place. In *The Lord of the Rings* I never made anyone go farther than he could
-> on a given day.
->
+> 지도, 아무리 대략적이라도 있어야 합니다. 그렇지 않으면 모든 곳을 방황하게 됩니다. *반지의 제왕*에서 나는 누구도 주어진 하루에 갈 수 있는 거리 이상으로 가게 하지 않았습니다.
+
 > <cite>J. R. R. Tolkien</cite>
 
-We don't want to wander all over the place, so before we set off, let's scan
-the territory charted by previous language implementers. It will help us
-understand where we are going and the alternate routes others have taken.
+우리는 모든 곳을 방황하고 싶지 않으므로, 출발하기 전에 이전 언어 구현자들이 그린 영토를 스캔해 보겠습니다. 그것은 우리가 어디로 가는지와 다른 사람들이 취한 대안 경로를 이해하는 데 도움이 될 것입니다.
 
-First, let me establish a shorthand. Much of this book is about a language's
-*implementation*, which is distinct from the *language itself* in some sort of
-Platonic ideal form. Things like "stack", "bytecode", and "recursive descent",
-are nuts and bolts one particular implementation might use. From the user's
-perspective, as long as the resulting contraption faithfully follows the
-language's specification, it's all implementation detail.
+먼저, 약어를 정하겠습니다. 이 책의 많은 부분은 언어의 *구현*에 관한 것이며, 이는 어떤 종류의 플라톤적 이상 형태에서 *언어 자체*와 구별됩니다. "스택", "바이트코드", "재귀 하강" 같은 것은 특정 구현이 사용할 수 있는 너트와 볼트입니다. 사용자의 관점에서, 결과 장치가 언어의 사양을 충실히 따르는 한, 그것은 모두 구현 세부 사항입니다.
 
-We're going to spend a lot of time on those details, so if I have to write
-"language *implementation*" every single time I mention them, I'll wear my
-fingers off. Instead, I'll use "language" to refer to either a language or an
-implementation of it, or both, unless the distinction matters.
+우리는 그 세부 사항에 많은 시간을 보낼 테니, 매번 "언어 *구현*"이라고 써야 한다면 제 손가락이 닳을 것입니다. 대신, 구별이 중요하지 않으면 "언어"를 사용하여 언어나 구현, 또는 둘 다를 가리킬 것입니다.
 
-## The Parts of a Language
+## 언어의 부분
 
-Engineers have been building programming languages since the Dark Ages of
-computing. As soon as we could talk to computers, we discovered doing so was too
-hard, and we enlisted their help. I find it fascinating that even though today's
-machines are literally a million times faster and have orders of magnitude more
-storage, the way we build programming languages is virtually unchanged.
+엔지니어들은 컴퓨팅의 암흑기부터 프로그래밍 언어를 구축해 왔습니다. 컴퓨터와 대화할 수 있게 되자마자, 우리는 그렇게 하는 것이 너무 어렵다는 것을 발견하고, 그들의 도움을 요청했습니다. 오늘날의 기계가 문자 그대로 백만 배 빠르고 저장 공간이 몇 배나 많음에도 불구하고, 프로그래밍 언어를 구축하는 방식이 거의 변하지 않았다는 것이 매력적입니다.
 
-Though the area explored by language designers is vast, the trails they've
-carved through it are <span name="dead">few</span>. Not every language takes the
-exact same path -- some take a shortcut or two -- but otherwise they are
-reassuringly similar, from Rear Admiral Grace Hopper's first COBOL compiler all
-the way to some hot, new, transpile-to-JavaScript language whose "documentation"
-consists entirely of a single, poorly edited README in a Git repository
-somewhere.
+언어 디자이너들이 탐구한 영역은 방대하지만, 그들이 새긴 길은 <span name="dead">적습니다</span>. 모든 언어가 정확히 같은 경로를 따르지는 않습니다 -- 일부는 지름길을 하나나 둘 취합니다 -- 하지만 그렇지 않으면, Grace Hopper 제독의 첫 COBOL 컴파일러부터 Git 저장소 어딘가에 제대로 편집되지 않은 단일 README으로 "문서"가 구성된 뜨거운 새로운 JavaScript로 트랜스파일되는 언어까지 안심할 만큼 비슷합니다.
 
 <aside name="dead">
 
-There are certainly dead ends, sad little cul-de-sacs of CS papers with zero
-citations and now-forgotten optimizations that only made sense when memory was
-measured in individual bytes.
+확실히 막다른 길이 있으며, 인용이 없는 CS 논문의 슬픈 작은 막다른 골목과 메모리가 개별 바이트로 측정될 때만 의미가 있었던 지금은 잊힌 최적화가 있습니다.
 
 </aside>
 
-I visualize the network of paths an implementation may choose as climbing a
-mountain. You start off at the bottom with the program as raw source text,
-literally just a string of characters. Each phase analyzes the program and
-transforms it to some higher-level representation where the semantics -- what
-the author wants the computer to do -- become more apparent.
+저는 구현이 선택할 수 있는 경로의 네트워크를 산을 오르는 것으로 시각화합니다. 프로그램의 원시 소스 텍스트, 문자 그대로 문자열로 시작합니다. 각 단계는 프로그램을 분석하고, 의미 -- 저자가 컴퓨터가 하기를 원하는 것 -- 가 더 분명해지는 더 높은 수준의 표현으로 변환합니다.
 
-Eventually we reach the peak. We have a bird's-eye view of the user's program
-and can see what their code *means*. We begin our descent down the other side of
-the mountain. We transform this highest-level representation down to
-successively lower-level forms to get closer and closer to something we know how
-to make the CPU actually execute.
+결국 우리는 정상에 도달합니다. 사용자의 프로그램에 대한 조감도를 가지며, 그들의 코드가 *의미하는 바*를 볼 수 있습니다. 우리는 산의 다른 쪽으로 하강을 시작합니다. 이 최고 수준의 표현을 점점 더 낮은 수준의 형태로 변환하여 CPU가 실제로 실행할 수 있는 것에 점점 더 가까워집니다.
 
 <img src="image/a-map-of-the-territory/mountain.png" alt="The branching paths a language may take over the mountain." class="wide" />
 
-Let's trace through each of those trails and points of interest. Our journey
-begins on the left with the bare text of the user's source code:
+각각의 그 길과 관심 지점을 추적해 보겠습니다. 우리의 여정은 사용자의 소스 코드의 맨 텍스트로 왼쪽에서 시작합니다:
 
 <img src="image/a-map-of-the-territory/string.png" alt="var average = (min + max) / 2;" />
 
-### Scanning
+### 스캐닝
 
-The first step is **scanning**, also known as **lexing**, or (if you're trying
-to impress someone) **lexical analysis**. They all mean pretty much the same
-thing. I like "lexing" because it sounds like something an evil supervillain
-would do, but I'll use "scanning" because it seems to be marginally more
-commonplace.
+첫 번째 단계는 **스캐닝**이며, **렉싱** 또는 (누군가를 감동시키려 한다면) **어휘 분석**이라고도 합니다. 모두 거의 같은 의미입니다. "렉싱"이 사악한 슈퍼빌런이 할 것 같은 소리라서 좋아하지만, 약간 더 흔한 것 같아서 "스캐닝"을 사용할 것입니다.
 
-A **scanner** (or **lexer**) takes in the linear stream of characters and chunks
-them together into a series of something more akin to <span
-name="word">"words"</span>. In programming languages, each of these words is
-called a **token**. Some tokens are single characters, like `(` and `,`. Others
-may be several characters long, like numbers (`123`), string literals (`"hi!"`),
-and identifiers (`min`).
+**스캐너** (또는 **렉서**)는 문자들의 선형 스트림을 받아서 <span name="word">"단어"</span>에 더 가까운 것으로 덩어리화합니다. 프로그래밍 언어에서, 이러한 단어 각각은 **토큰**이라고 불립니다. 일부 토큰은 단일 문자입니다, '('와 ','처럼. 다른 것들은 여러 문자일 수 있습니다, 숫자('123'), 문자열 리터럴('"hi!"'), 식별자('min')처럼.
 
 <aside name="word">
 
-"Lexical" comes from the Greek root "lex", meaning "word".
+"Lexical"은 그리스어 뿌리 "lex"에서 왔으며, "단어"를 의미합니다.
 
 </aside>
 
-Some characters in a source file don't actually mean anything. Whitespace is
-often insignificant, and comments, by definition, are ignored by the language.
-The scanner usually discards these, leaving a clean sequence of meaningful
-tokens.
+소스 파일의 일부 문자는 실제로 아무 의미가 없습니다. 공백은 종종 무의미하며, 주석은 정의상 언어에 의해 무시됩니다. 스캐너는 보통 이것들을 버리고, 의미 있는 토큰의 깨끗한 시퀀스를 남깁니다.
 
 <img src="image/a-map-of-the-territory/tokens.png" alt="[var] [average] [=] [(] [min] [+] [max] [)] [/] [2] [;]" />
 
-### Parsing
+### 파싱
 
-The next step is **parsing**. This is where our syntax gets a **grammar** -- the
-ability to compose larger expressions and statements out of smaller parts. Did
-you ever diagram sentences in English class? If so, you've done what a parser
-does, except that English has thousands and thousands of "keywords" and an
-overflowing cornucopia of ambiguity. Programming languages are much simpler.
+다음 단계는 **파싱**입니다. 여기서 우리의 구문이 **문법**을 얻습니다 -- 더 작은 부분으로부터 더 큰 표현과 문장을 구성하는 능력. 영어 수업에서 문장을 도표화한 적이 있나요? 그렇다면, 파서가 하는 일을 한 것입니다, 영어에는 수천 개의 "키워드"와 넘쳐나는 모호함의 풍요가 있다는 점을 제외하고. 프로그래밍 언어는 훨씬 간단합니다.
 
-A **parser** takes the flat sequence of tokens and builds a tree structure that
-mirrors the nested nature of the grammar. These trees have a couple of different
-names -- **parse tree** or **abstract syntax tree** -- depending on how
-close to the bare syntactic structure of the source language they are. In
-practice, language hackers usually call them **syntax trees**, **ASTs**, or
-often just **trees**.
+**파서**는 토큰의 평평한 시퀀스를 취하고 문법의 중첩된 성질을 반영하는 트리 구조를 구축합니다. 이러한 트리에는 몇 가지 다른 이름이 있습니다 -- **파스 트리** 또는 **추상 구문 트리** -- 원시 언어의 구문 구조에 얼마나 가까운지에 따라 다릅니다. 실제로, 언어 해커들은 보통 **구문 트리**, **AST**, 또는 종종 그냥 **트리**라고 부릅니다.
 
 <img src="image/a-map-of-the-territory/ast.png" alt="An abstract syntax tree." />
 
-Parsing has a long, rich history in computer science that is closely tied to the
-artificial intelligence community. Many of the techniques used today to parse
-programming languages were originally conceived to parse *human* languages by AI
-researchers who were trying to get computers to talk to us.
+파싱은 컴퓨터 과학에서 인공 지능 커뮤니티와 밀접하게 연결된 길고 풍부한 역사를 가지고 있습니다. 오늘날 프로그래밍 언어를 파싱하는 데 사용되는 많은 기술은 원래 AI 연구자들이 컴퓨터가 우리와 대화하게 하려고 *인간* 언어를 파싱하기 위해 고안되었습니다.
 
-It turns out human languages were too messy for the rigid grammars those parsers
-could handle, but they were a perfect fit for the simpler artificial grammars of
-programming languages. Alas, we flawed humans still manage to use those simple
-grammars incorrectly, so the parser's job also includes letting us know when we
-do by reporting **syntax errors**.
+인간 언어는 그 파서들이 처리할 수 있는 엄격한 문법에 너무 지저분하다는 것이 밝혀졌지만, 프로그래밍 언어의 더 간단한 인공 문법에는 완벽하게 맞았습니다. 아쉽게도, 우리 결함 있는 인간들은 여전히 그 단순한 문법을 잘못 사용하므로, 파서의 작업에는 **구문 오류**를 보고하는 것도 포함됩니다.
 
-### Static analysis
+### 정적 분석
 
-The first two stages are pretty similar across all implementations. Now, the
-individual characteristics of each language start coming into play. At this
-point, we know the syntactic structure of the code -- things like which
-expressions are nested in which -- but we don't know much more than that.
+첫 두 단계는 모든 구현에서 꽤 비슷합니다. 이제, 각 언어의 개별 특성이 작용하기 시작합니다. 이 시점에서, 우리는 코드의 구문 구조를 압니다 -- 어떤 표현이 어디에 중첩되어 있는지 같은 것 -- 하지만 그 이상은 알지 못합니다.
 
-In an expression like `a + b`, we know we are adding `a` and `b`, but we don't
-know what those names refer to. Are they local variables? Global? Where are they
-defined?
+'a + b' 같은 표현에서, 우리는 'a'와 'b'를 더한다는 것을 알지만, 그 이름들이 무엇을 가리키는지 모릅니다. 그것들은 지역 변수인가요? 전역인가요? 어디에 정의되었나요?
 
-The first bit of analysis that most languages do is called **binding** or
-**resolution**. For each **identifier**, we find out where that name is defined
-and wire the two together. This is where **scope** comes into play -- the region
-of source code where a certain name can be used to refer to a certain
-declaration.
+대부분의 언어가 하는 첫 번째 분석은 **바인딩** 또는 **해결**이라고 합니다. 각 **식별자**에 대해, 그 이름이 어디에 정의되었는지 찾고 둘을 연결합니다. 여기서 **스코프**가 작용합니다 -- 특정 이름이 특정 선언을 가리키는 데 사용될 수 있는 소스 코드의 영역입니다.
 
-If the language is <span name="type">statically typed</span>, this is when we
-type check. Once we know where `a` and `b` are declared, we can also figure out
-their types. Then if those types don't support being added to each other, we
-report a **type error**.
+언어가 <span name="type">정적으로 타입</span>이라면, 이것이 타입 체크를 하는 때입니다. 'a'와 'b'가 어디에 선언되었는지 알게 되면, 그들의 타입도 알아낼 수 있습니다. 그런 다음 그 타입들이 서로 더하는 것을 지원하지 않으면, **타입 오류**를 보고합니다.
 
 <aside name="type">
 
@@ -174,7 +101,7 @@ between the two halves. Rather than discard the old terms, William Wulf and
 company lumped those new phases into the charming but spatially paradoxical name
 **middle end**.
 
-### Intermediate representations
+### 중간 표현
 
 You can think of the compiler as a pipeline where each stage's job is to
 organize the data representing the user's code in a way that makes the next
@@ -222,7 +149,7 @@ like the one for 68k then take those IRs and produce native code.
 There's another big reason we might want to transform the code into a form that
 makes the semantics more apparent...
 
-### Optimization
+### 최적화
 
 Once we understand what the user's program means, we are free to swap it out
 with a different program that has the *same semantics* but implements them more
@@ -261,7 +188,7 @@ replacement of aggregates", "dead code elimination", and "loop unrolling".
 
 </aside>
 
-### Code generation
+### 코드 생성
 
 We have applied all of the optimizations we can think of to the user's program.
 The last step is converting it to a form the machine can actually run. In other
@@ -313,7 +240,7 @@ language's semantics, and not be so tied to the peculiarities of any one
 computer architecture and its accumulated historical cruft. You can think of it
 like a dense, binary encoding of the language's low-level operations.
 
-### Virtual machine
+### 가상 머신
 
 If your compiler produces bytecode, your work isn't over once that's done. Since
 there is no chip that speaks that bytecode, it's your job to translate. Again,
@@ -359,7 +286,7 @@ or **process virtual machines** if you want to be unambiguous.
 
 </aside>
 
-### Runtime
+### 런타임
 
 We have finally hammered the user's program into a form that we can execute. The
 last step is running it. If we compiled it to machine code, we simply tell the
@@ -383,13 +310,13 @@ JavaScript work.
 
 [go]: https://golang.org/
 
-## Shortcuts and Alternate Routes
+## 지름길과 대안 경로
 
 That's the long path covering every possible phase you might implement. Many
 languages do walk the entire route, but there are a few shortcuts and alternate
 paths.
 
-### Single-pass compilers
+### 싱글 패스 컴파일러
 
 Some simple compilers interleave parsing, analysis, and code generation so that
 they produce output code directly in the parser, without ever allocating any
@@ -419,7 +346,7 @@ function above the code that defines it unless you have an explicit forward
 declaration that tells the compiler what it needs to know to generate code for a
 call to the later function.
 
-### Tree-walk interpreters
+### 트리 워크 인터프리터
 
 Some programming languages begin executing code right after parsing it to an AST
 (with maybe a bit of static analysis applied). To run the program, the
@@ -442,7 +369,7 @@ bytecode virtual machine.
 
 </aside>
 
-### Transpilers
+### 트랜스파일러
 
 <span name="gary">Writing</span> a complete back end for a language can be a lot
 of work. If you have some existing generic IR to target, you could bolt your
@@ -546,7 +473,7 @@ This is, of course, exactly where the HotSpot JVM gets its name.
 
 </aside>
 
-## Compilers and Interpreters
+## 컴파일러와 인터프리터
 
 Now that I've stuffed your head with a dictionary's worth of programming
 language jargon, we can finally address a question that's plagued coders since
@@ -577,49 +504,25 @@ fruits nor vegetables. At least as far as I can tell.
 
 So, back to languages:
 
-* **Compiling** is an *implementation technique* that involves translating a
-  source language to some other -- usually lower-level -- form. When you
-  generate bytecode or machine code, you are compiling. When you transpile to
-  another high-level language, you are compiling too.
+* **컴파일링**은 소스 언어를 다른 -- 보통 더 낮은 수준의 -- 형태로 번역하는 *구현 기술*입니다. 바이트코드나 기계 코드를 생성할 때, 컴파일링하는 것입니다. 다른 고급 언어로 트랜스파일할 때도 컴파일링입니다.
 
-* When we say a language implementation "is a **compiler**", we mean it
-  translates source code to some other form but doesn't execute it. The user has
-  to take the resulting output and run it themselves.
+* 언어 구현이 "**컴파일러**"라고 할 때, 소스 코드를 다른 형태로 번역하지만 실행하지 않는다는 의미입니다. 사용자는 결과 출력을 스스로 실행해야 합니다.
 
-* Conversely, when we say an implementation "is an **interpreter**", we mean it
-  takes in source code and executes it immediately. It runs programs "from
-  source".
+* 반대로, 구현이 "**인터프리터**"라고 할 때, 소스 코드를 받아 즉시 실행한다는 의미입니다. 프로그램을 "소스에서" 실행합니다.
 
-Like apples and oranges, some implementations are clearly compilers and *not*
-interpreters. GCC and Clang take your C code and compile it to machine code. An
-end user runs that executable directly and may never even know which tool was
-used to compile it. So those are *compilers* for C.
+사과와 오렌지처럼, 일부 구현은 분명히 컴파일러이고 *인터프리터가 아닙니다*. GCC와 Clang은 C 코드를 기계 코드로 컴파일합니다. 최종 사용자는 그 실행 파일을 직접 실행하며, 어떤 도구가 그것을 컴파일했는지조차 모를 수 있습니다. 그래서 그것들은 C의 *컴파일러*입니다.
 
-In older versions of Matz's canonical implementation of Ruby, the user ran Ruby
-from source. The implementation parsed it and executed it directly by traversing
-the syntax tree. No other translation occurred, either internally or in any
-user-visible form. So this was definitely an *interpreter* for Ruby.
+Matz의 Ruby의 표준 구현의 오래된 버전에서, 사용자는 소스에서 Ruby를 실행했습니다. 구현은 그것을 파싱하고 구문 트리를 횡단하여 직접 실행했습니다. 내부나 사용자에게 보이는 형태로 다른 번역이 발생하지 않았습니다. 그래서 이것은 Ruby의 *인터프리터*였습니다.
 
-But what of CPython? When you run your Python program using it, the code is
-parsed and converted to an internal bytecode format, which is then executed
-inside the VM. From the user's perspective, this is clearly an interpreter --
-they run their program from source. But if you look under CPython's scaly skin,
-you'll see that there is definitely some compiling going on.
+하지만 CPython은 어떨까요? 그것을 사용하여 Python 프로그램을 실행할 때, 코드는 파싱되고 내부 바이트코드 형식으로 변환되며, VM 내부에서 실행됩니다. 사용자의 관점에서, 이것은 분명히 인터프리터입니다 -- 그들은 소스에서 프로그램을 실행합니다. 하지만 CPython의 비늘 같은 피부 아래를 보면, 확실히 컴파일링이 일어나고 있습니다.
 
-The answer is that it is <span name="go">both</span>. CPython *is* an
-interpreter, and it *has* a compiler. In practice, most scripting languages work
-this way, as you can see:
+답은 그것이 <span name="go">둘 다</span>라는 것입니다. CPython은 인터프리터 *이고*, 컴파일러를 *가집니다*. 실제로, 대부분의 스크립팅 언어가 이 방식으로 작동합니다, 보시다시피:
 
 <aside name="go">
 
-The [Go tool][go] is even more of a horticultural curiosity. If you run `go
-build`, it compiles your Go source code to machine code and stops. If you type
-`go run`, it does that, then immediately executes the generated executable.
+[Go 도구][go]는 훨씬 더 원예학적인 호기심입니다. `go build`를 실행하면, Go 소스 코드를 기계 코드로 컴파일하고 멈춥니다. `go run`을 입력하면, 그것을 하고, 생성된 실행 파일을 즉시 실행합니다.
 
-So `go` *is* a compiler (you can use it as a tool to compile code without
-running it), *is* an interpreter (you can invoke it to immediately run a program
-from source), and also *has* a compiler (when you use it as an interpreter, it
-is still compiling internally).
+그래서 `go`는 컴파일러 *입니다* (코드를 실행하지 않고 컴파일하는 도구로 사용할 수 있음), 인터프리터 *입니다* (소스에서 프로그램을 즉시 실행하도록 호출할 수 있음), 그리고 컴파일러를 *가집니다* (인터프리터로 사용할 때, 여전히 내부적으로 컴파일링함).
 
 [go tool]: https://golang.org/cmd/go/
 
@@ -627,44 +530,30 @@ is still compiling internally).
 
 <img src="image/a-map-of-the-territory/venn.png" alt="A Venn diagram of compilers and interpreters" />
 
-That overlapping region in the center is where our second interpreter lives too,
-since it internally compiles to bytecode. So while this book is nominally about
-interpreters, we'll cover some compilation too.
+그 중첩 영역이 우리의 두 번째 인터프리터가 사는 곳입니다, 왜냐하면 내부적으로 바이트코드로 컴파일하기 때문입니다. 그래서 이 책은 명목상 인터프리터에 관한 것이지만, 컴파일링도 다룰 것입니다.
 
-## Our Journey
+## 우리의 여정
 
-That's a lot to take in all at once. Don't worry. This isn't the chapter where
-you're expected to *understand* all of these pieces and parts. I just want you
-to know that they are out there and roughly how they fit together.
+그것은 한 번에 모두 받아들이기 많은 것입니다. 걱정 마세요. 이 챕터는 모든 조각을 *이해*해야 하는 챕터가 아닙니다. 그냥 그것들이 있고 대략 어떻게 맞는지 알기를 바랍니다.
 
-This map should serve you well as you explore the territory beyond the guided
-path we take in this book. I want to leave you yearning to strike out on your
-own and wander all over that mountain.
+이 지도는 이 책에서 안내하는 경로 너머의 영토를 탐구할 때 여러분을 잘 섬길 것입니다. 저는 여러분이 스스로 나서서 그 산 전체를 방황하기를 갈망하게 하고 싶습니다.
 
-But, for now, it's time for our own journey to begin. Tighten your bootlaces,
-cinch up your pack, and come along. From <span name="here">here</span> on out,
-all you need to focus on is the path in front of you.
+하지만, 이제 우리의 여정이 시작될 때입니다. 부츠끈을 조이고, 배낭을 조이세요, 따라오세요. <span name="here">여기</span>부터, 여러분이 집중해야 할 것은 여러분 앞의 경로뿐입니다.
 
 <aside name="here">
 
-Henceforth, I promise to tone down the whole mountain metaphor thing.
+이제부터, 산 비유 전체를 완화할 것을 약속합니다.
 
 </aside>
 
 <div class="challenges">
 
-## Challenges
+## 도전 과제
 
-1. Pick an open source implementation of a language you like. Download the
-   source code and poke around in it. Try to find the code that implements the
-   scanner and parser. Are they handwritten, or generated using tools like
-   Lex and Yacc? (`.l` or `.y` files usually imply the latter.)
+1.  좋아하는 언어의 오픈 소스 구현을 선택하세요. 소스 코드를 다운로드하고 그것을 살펴보세요. 스캐너와 파서를 구현하는 코드를 찾아보세요. 그것들은 손으로 작성되었나요, 아니면 Lex와 Yacc 같은 도구로 생성되었나요? (`.l` 또는 `.y` 파일은 보통 후자를 암시합니다.)
 
-1. Just-in-time compilation tends to be the fastest way to implement dynamically
-   typed languages, but not all of them use it. What reasons are there to *not*
-   JIT?
+1.  Just-in-time compilation은 동적으로 타입된 언어를 구현하는 가장 빠른 방법이지만, 모든 것이 그것을 사용하지 않습니다. JIT를 *하지 않는* 이유는 무엇일까요?
 
-1. Most Lisp implementations that compile to C also contain an interpreter that
-   lets them execute Lisp code on the fly as well. Why?
+1.  C로 컴파일하는 대부분의 Lisp 구현은 Lisp 코드를 즉시 실행할 수 있게 하는 인터프리터도 포함합니다. 왜일까요?
 
 </div>
