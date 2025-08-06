@@ -1,31 +1,17 @@
-> Once in a while you find yourself in an odd situation. You get into it by
-> degrees and in the most natural way but, when you are right in the midst of
-> it, you are suddenly astonished and ask yourself how in the world it all came
-> about.
+> 가끔 이상한 상황에 처하게 될 때가 있다. 가장 자연스러운 방식으로 점차 그 상황에 빠져들지만, 그 한가운데에 있을 때 갑자기 놀라서 이 모든 것이 어떻게 일어났는지 자문하게 된다.
 >
-> <cite>Thor Heyerdahl, <em>Kon-Tiki</em></cite>
+> <cite>토르 헤이에르달, <em>콘티키</em></cite>
 
-Oh, no! Our language implementation is taking on water! Way back when we [added
-variables and blocks][statements], we had scoping nice and tight. But when we
-[later added closures][functions], a hole opened in our formerly waterproof
-interpreter. Most real programs are unlikely to slip through this hole, but as
-language implementers, we take a sacred vow to care about correctness even in
-the deepest, dampest corners of the semantics.
+오, 안돼! 우리 언어 구현에 물이 새고 있어! 예전에 [변수와 블록을 추가했을 때][statements]는 범위가 멋지고 단단했다. 하지만 나중에 [클로저를 추가했을 때][functions], 이전에 방수였던 인터프리터에 구멍이 생겼다. 대부분의 실제 프로그램은 이 구멍을 통해 빠져나갈 가능성이 거의 없지만, 언어 구현자로서 우리는 의미론의 가장 깊고 축축한 구석에서도 정확성에 대해 신성한 서약을 한다.
 
 [statements]: statements-and-state.html
 [functions]: functions.html
 
-We will spend this entire chapter exploring that leak, and then carefully
-patching it up. In the process, we will gain a more rigorous understanding of
-lexical scoping as used by Lox and other languages in the C tradition. We'll
-also get a chance to learn about *semantic analysis* -- a powerful technique for
-extracting meaning from the user's source code without having to run it.
+이 장 전체를 그 누수를 탐색하고 조심스럽게 수리하는 데 할애할 것이다. 그 과정에서 우리는 Lox와 C 전통의 다른 언어에서 사용되는 어휘 범위에 대한 더 엄격한 이해를 얻게 될 것이다. 또한 사용자의 소스 코드를 실행하지 않고도 의미를 추출하는 강력한 기술인 *의미 분석*에 대해 배울 기회도 얻게 될 것이다.
 
-## Static Scope
+## 정적 범위
 
-A quick refresher: Lox, like most modern languages, uses *lexical* scoping. This
-means that you can figure out which declaration a variable name refers to just
-by reading the text of the program. For example:
+간단한 복습: Lox는 대부분의 현대 언어와 마찬가지로 *어휘적* 범위를 사용한다. 이것은 프로그램의 텍스트를 읽는 것만으로 변수 이름이 어떤 선언을 참조하는지 알 수 있다는 것을 의미한다. 예를 들어:
 
 ```lox
 var a = "outer";
@@ -35,38 +21,25 @@ var a = "outer";
 }
 ```
 
-Here, we know that the `a` being printed is the variable declared on the
-previous line, and not the global one. Running the program doesn't -- *can't* --
-affect this. The scope rules are part of the *static* semantics of the language,
-which is why they're also called *static scope*.
+여기서, 인쇄되는 `a`는 전역 변수가 아니라 이전 줄에 선언된 변수라는 것을 안다. 프로그램을 실행하는 것은 이것에 영향을 미치지 *않는다*. 범위 규칙은 언어의 *정적* 의미론의 일부이며, 그래서 *정적 범위*라고도 불린다.
 
-I haven't spelled out those scope rules, but now is the time for <span
-name="precise">precision</span>:
+나는 그 범위 규칙을 명시하지 않았지만, 이제는 <span name="precise">정밀함</span>을 기할 때이다:
 
 <aside name="precise">
 
-This is still nowhere near as precise as a real language specification. Those
-docs must be so explicit that even a Martian or an outright malicious programmer
-would be forced to implement the correct semantics provided they followed the
-letter of the spec.
+이것은 실제 언어 사양만큼 정밀하지는 않다. 해당 문서는 화성인이나 악의적인 프로그래머조차도 사양의 문자를 따르면 올바른 의미론을 구현하도록 강요할 만큼 명시적이어야 한다.
 
-That exactitude is important when a language may be implemented by competing
-companies who want their product to be incompatible with the others to lock
-customers onto their platform. For this book, we can thankfully ignore those
-kinds of shady shenanigans.
+언어가 고객을 플랫폼에 가두기 위해 제품을 다른 제품과 호환되지 않게 만들고 싶어하는 경쟁 회사에 의해 구현될 수 있을 때 그 정확성은 중요하다. 이 책에서는 다행히도 그런 종류의 수상한 장난을 무시할 수 있다.
 
 </aside>
 
-**A variable usage refers to the preceding declaration with the same name in the
-innermost scope that encloses the expression where the variable is used.**
+**변수 사용은 변수가 사용되는 표현식을 둘러싸는 가장 안쪽 범위에서 동일한 이름을 가진 이전 선언을 참조한다.**
 
-There's a lot to unpack in that:
+그 안에는 풀 것이 많다:
 
-*   I say "variable usage" instead of "variable expression" to cover both
-    variable expressions and assignments. Likewise with "expression where the
-    variable is used".
+*   변수 표현식과 할당을 모두 포함하기 위해 "변수 표현식" 대신 "변수 사용"이라고 말한다. 변수가 사용되는 표현식도 마찬가지이다.
 
-*   "Preceding" means appearing before *in the program text*.
+*   "이전"은 *프로그램 텍스트에서* 이전에 나타나는 것을 의미한다.
 
     ```lox
     var a = "outer";
@@ -76,19 +49,11 @@ There's a lot to unpack in that:
     }
     ```
 
-    Here, the `a` being printed is the outer one since it appears <span
-    name="hoisting">before</span> the `print` statement that uses it. In most
-    cases, in straight line code, the declaration preceding in *text* will also
-    precede the usage in *time*. But that's not always true. As we'll see,
-    functions may defer a chunk of code such that its *dynamic temporal*
-    execution no longer mirrors the *static textual* ordering.
+    여기서, 인쇄되는 `a`는 그것을 사용하는 `print` 문 <span name="hoisting">전에</span> 나타나기 때문에 외부 것이다. 대부분의 경우, 직선적인 코드에서는 *텍스트*에서 선행하는 선언이 *시간*에서도 사용보다 선행할 것이다. 하지만 항상 그런 것은 아니다. 보게 되겠지만, 함수는 코드 덩어리를 지연시켜 *동적 시간적* 실행이 더 이상 *정적 텍스트* 순서를 반영하지 않도록 할 수 있다.
 
     <aside name="hoisting">
 
-    In JavaScript, variables declared using `var` are implicitly "hoisted" to
-    the beginning of the block. Any use of that name in the block will refer to
-    that variable, even if the use appears before the declaration. When you
-    write this in JavaScript:
+    자바스크립트에서 `var`를 사용하여 선언된 변수는 암시적으로 블록의 시작 부분으로 "끌어올려진다". 블록에서 해당 이름의 모든 사용은 선언 전에 사용이 나타나더라도 해당 변수를 참조한다. 자바스크립트에서 이렇게 작성하면:
 
     ```js
     {
@@ -97,24 +62,21 @@ There's a lot to unpack in that:
     }
     ```
 
-    It behaves like:
+    다음과 같이 동작한다:
 
     ```js
     {
-      var a; // Hoist.
+      var a; // 끌어올리기.
       console.log(a);
       a = "value";
     }
     ```
 
-    That means that in some cases you can read a variable before its initializer
-    has run -- an annoying source of bugs. The alternate `let` syntax for
-    declaring variables was added later to address this problem.
+    즉, 어떤 경우에는 초기화자가 실행되기 전에 변수를 읽을 수 있다는 것을 의미하며, 이는 성가신 버그의 원인이 된다. 이 문제를 해결하기 위해 나중에 변수를 선언하는 대체 `let` 구문이 추가되었다.
 
     </aside>
 
-*   "Innermost" is there because of our good friend shadowing. There may be more
-    than one variable with the given name in enclosing scopes, as in:
+*   "가장 안쪽"은 우리의 좋은 친구 섀도잉 때문에 있다. 다음과 같이 둘러싸는 범위에 주어진 이름을 가진 변수가 두 개 이상 있을 수 있다:
 
     ```lox
     var a = "outer";
@@ -124,12 +86,9 @@ There's a lot to unpack in that:
     }
     ```
 
-    Our rule disambiguates this case by saying the innermost scope wins.
+    우리 규칙은 가장 안쪽 범위가 이긴다고 말함으로써 이 경우를 명확하게 구분한다.
 
-Since this rule makes no mention of any runtime behavior, it implies that a
-variable expression always refers to the same declaration through the entire
-execution of the program. Our interpreter so far *mostly* implements the rule
-correctly. But when we added closures, an error snuck in.
+이 규칙은 런타임 동작에 대한 언급이 없으므로, 변수 표현식은 프로그램의 전체 실행 동안 항상 동일한 선언을 참조한다는 것을 의미한다. 우리 인터프리터는 지금까지 *대부분* 규칙을 올바르게 구현했다. 하지만 클로저를 추가했을 때 오류가 발생했다.
 
 ```lox
 var a = "global";
@@ -144,98 +103,60 @@ var a = "global";
 }
 ```
 
-<span name="tricky">Before</span> you type this in and run it, decide what you
-think it *should* print.
+<span name="tricky">이것을</span> 입력하고 실행하기 전에, *무엇을* 인쇄해야 한다고 생각하는지 결정하십시오.
 
 <aside name="tricky">
 
-I know, it's a totally pathological, contrived program. It's just *weird*. No
-reasonable person would ever write code like this. Alas, more of your life than
-you'd expect will be spent dealing with bizarro snippets of code like this if
-you stay in the programming language game for long.
+알아요, 완전히 병적이고 부자연스러운 프로그램입니다. 그냥 *이상합니다*. 합리적인 사람은 아무도 이런 코드를 쓰지 않을 것입니다. 아아, 프로그래밍 언어 게임에 오래 머무르면 예상보다 더 많은 시간을 이런 기괴한 코드 조각을 다루는 데 보내게 될 것입니다.
 
 </aside>
 
-OK... got it? If you're familiar with closures in other languages, you'll expect
-it to print "global" twice. The first call to `showA()` should definitely print
-"global" since we haven't even reached the declaration of the inner `a` yet. And
-by our rule that a variable expression always resolves to the same variable,
-that implies the second call to `showA()` should print the same thing.
+좋아요... 알았나요? 다른 언어의 클로저에 익숙하다면 "global"을 두 번 인쇄할 것으로 예상할 것입니다. `showA()`의 첫 번째 호출은 내부 `a`의 선언에 아직 도달하지 않았으므로 확실히 "global"을 인쇄해야 합니다. 그리고 변수 표현식은 항상 동일한 변수로 확인된다는 우리 규칙에 따라, `showA()`의 두 번째 호출도 동일한 것을 인쇄해야 함을 의미합니다.
 
-Alas, it prints:
+아아, 그것은 다음을 인쇄합니다:
 
 ```text
 global
 block
 ```
 
-Let me stress that this program never reassigns any variable and contains only a
-single `print` statement. Yet, somehow, that `print` statement for a
-never-assigned variable prints two different values at different points in time.
-We definitely broke something somewhere.
+이 프로그램은 어떤 변수도 재할당하지 않으며 단일 `print` 문만 포함한다는 점을 강조하고 싶습니다. 그런데 어쩐지, 할당되지 않은 변수에 대한 해당 `print` 문은 다른 시점에서 두 개의 다른 값을 인쇄합니다. 우리는 확실히 어딘가에서 무언가를 망가뜨렸습니다.
 
-### Scopes and mutable environments
+### 범위와 가변 환경
 
-In our interpreter, environments are the dynamic manifestation of static scopes.
-The two mostly stay in sync with each other -- we create a new environment when
-we enter a new scope, and discard it when we leave the scope. There is one other
-operation we perform on environments: binding a variable in one. This is where
-our bug lies.
+우리 인터프리터에서 환경은 정적 범위의 동적 표현입니다. 둘은 대부분 서로 동기화됩니다. 새 범위에 들어갈 때 새 환경을 만들고 범위를 나갈 때 버립니다. 환경에 대해 수행하는 또 다른 작업이 있습니다: 변수를 하나에 바인딩하는 것입니다. 이것이 우리 버그가 있는 곳입니다.
 
-Let's walk through that problematic example and see what the environments look
-like at each step. First, we declare `a` in the global scope.
+문제가 있는 예제를 살펴보고 각 단계에서 환경이 어떻게 보이는지 봅시다. 먼저, 전역 범위에서 `a`를 선언합니다.
 
-<img src="image/resolving-and-binding/environment-1.png" alt="The global environment with 'a' defined in it." />
+<img src="image/resolving-and-binding/environment-1.png" alt="'a'가 정의된 전역 환경입니다." />
 
-That gives us a single environment with a single variable in it. Then we enter
-the block and execute the declaration of `showA()`.
+그러면 단일 변수가 있는 단일 환경이 생깁니다. 그런 다음 블록에 들어가 `showA()`의 선언을 실행합니다.
 
-<img src="image/resolving-and-binding/environment-2.png" alt="A block environment linking to the global one." />
+<img src="image/resolving-and-binding/environment-2.png" alt="전역 환경에 연결된 블록 환경입니다." />
 
-We get a new environment for the block. In that, we declare one name, `showA`,
-which is bound to the LoxFunction object we create to represent the function.
-That object has a `closure` field that captures the environment where the
-function was declared, so it has a reference back to the environment for the
-block.
+블록에 대한 새 환경을 얻습니다. 그 안에서, 우리는 함수를 나타내기 위해 만드는 LoxFunction 객체에 바인딩된 하나의 이름 `showA`를 선언합니다. 해당 객체에는 함수가 선언된 환경을 캡처하는 `closure` 필드가 있으므로 블록에 대한 환경에 대한 참조가 다시 있습니다.
 
-Now we call `showA()`.
+이제 `showA()`를 호출합니다.
 
-<img src="image/resolving-and-binding/environment-3.png" alt="An empty environment for showA()'s body linking to the previous two. 'a' is resolved in the global environment." />
+<img src="image/resolving-and-binding/environment-3.png" alt="이전 두 개에 연결된 showA()의 본문에 대한 빈 환경입니다. 'a'는 전역 환경에서 확인됩니다." />
 
-The interpreter dynamically creates a new environment for the function body of
-`showA()`. It's empty since that function doesn't declare any variables. The
-parent of that environment is the function's closure -- the outer block
-environment.
+인터프리터는 `showA()`의 함수 본문에 대한 새 환경을 동적으로 만듭니다. 해당 함수는 변수를 선언하지 않으므로 비어 있습니다. 해당 환경의 부모는 함수의 클로저, 즉 외부 블록 환경입니다.
 
-Inside the body of `showA()`, we print the value of `a`. The interpreter looks
-up this value by walking the chain of environments. It gets all the way
-to the global environment before finding it there and printing `"global"`.
-Great.
+`showA()`의 본문 내에서 `a`의 값을 인쇄합니다. 인터프리터는 환경 체인을 탐색하여 이 값을 조회합니다. 전역 환경에 도달하기 전에 거기서 찾아서 `"global"`을 인쇄합니다. 좋습니다.
 
-Next, we declare the second `a`, this time inside the block.
+다음으로, 이번에는 블록 내에서 두 번째 `a`를 선언합니다.
 
-<img src="image/resolving-and-binding/environment-4.png" alt="The block environment has both 'a' and 'showA' now." />
+<img src="image/resolving-and-binding/environment-4.png" alt="블록 환경에는 이제 'a'와 'showA'가 모두 있습니다." />
 
-It's in the same block -- the same scope -- as `showA()`, so it goes into the
-same environment, which is also the same environment `showA()`'s closure refers
-to. This is where it gets interesting. We call `showA()` again.
+`showA()`와 동일한 블록, 즉 동일한 범위에 있으므로 동일한 환경으로 이동하며, 이는 `showA()`의 클로저가 참조하는 동일한 환경이기도 합니다. 여기서 흥미로워집니다. `showA()`를 다시 호출합니다.
 
-<img src="image/resolving-and-binding/environment-5.png" alt="An empty environment for showA()'s body linking to the previous two. 'a' is resolved in the block environment." />
+<img src="image/resolving-and-binding/environment-5.png" alt="이전 두 개에 연결된 showA()의 본문에 대한 빈 환경입니다. 'a'는 블록 환경에서 확인됩니다." />
 
-We create a new empty environment for the body of `showA()` again, wire it up to
-that closure, and run the body. When the interpreter walks the chain of
-environments to find `a`, it now discovers the *new* `a` in the block
-environment. Boo.
+`showA()`의 본문에 대한 새 빈 환경을 다시 만들고, 해당 클로저에 연결하고, 본문을 실행합니다. 인터프리터가 `a`를 찾기 위해 환경 체인을 탐색할 때, 이제 블록 환경에서 *새로운* `a`를 발견합니다. 이런.
 
-I chose to implement environments in a way that I hoped would agree with your
-informal intuition around scopes. We tend to consider all of the code within a
-block as being within the same scope, so our interpreter uses a single
-environment to represent that. Each environment is a mutable hash table. When a
-new local variable is declared, it gets added to the existing environment for
-that scope.
+저는 범위에 대한 비공식적인 직관과 일치하기를 바라는 방식으로 환경을 구현하기로 선택했습니다. 우리는 블록 내의 모든 코드를 동일한 범위 내에 있는 것으로 간주하는 경향이 있으므로, 우리 인터프리터는 이를 나타내기 위해 단일 환경을 사용합니다. 각 환경은 가변 해시 테이블입니다. 새 지역 변수가 선언되면 해당 범위에 대한 기존 환경에 추가됩니다.
 
-That intuition, like many in life, isn't quite right. A block is not necessarily
-all the same scope. Consider:
+그 직관은 인생의 많은 것들과 마찬가지로 완전히 옳지는 않습니다. 블록이 반드시 모두 동일한 범위는 아닙니다. 다음을 고려하십시오:
 
 ```lox
 {
@@ -246,242 +167,139 @@ all the same scope. Consider:
 }
 ```
 
-At the first marked line, only `a` is in scope. At the second line, both `a` and
-`b` are. If you define a "scope" to be a set of declarations, then those are
-clearly not the same scope -- they don't contain the same declarations. It's
-like each `var` statement <span name="split">splits</span> the block into two
-separate scopes, the scope before the variable is declared and the one after,
-which includes the new variable.
+첫 번째 표시된 줄에서는 `a`만 범위 내에 있습니다. 두 번째 줄에서는 `a`와 `b`가 모두 있습니다. "범위"를 선언 집합으로 정의하면, 그것들은 분명히 동일한 범위가 아닙니다. 동일한 선언을 포함하지 않습니다. 각 `var` 문이 블록을 변수가 선언되기 전의 범위와 새 변수를 포함하는 선언 후의 범위라는 두 개의 별도 범위로 <span name="split">분할</span>하는 것과 같습니다.
 
 <aside name="split">
 
-Some languages make this split explicit. In Scheme and ML, when you declare a
-local variable using `let`, you also delineate the subsequent code where the new
-variable is in scope. There is no implicit "rest of the block".
+일부 언어는 이 분할을 명시적으로 만듭니다. 스킴과 ML에서는 `let`을 사용하여 지역 변수를 선언할 때, 새 변수가 범위 내에 있는 후속 코드도 구분합니다. 암시적인 "블록의 나머지"는 없습니다.
 
 </aside>
 
-But in our implementation, environments do act like the entire block is one
-scope, just a scope that changes over time. Closures do not like that. When a
-function is declared, it captures a reference to the current environment. The
-function *should* capture a frozen snapshot of the environment *as it existed at
-the moment the function was declared*. But instead, in the Java code, it has a
-reference to the actual mutable environment object. When a variable is later
-declared in the scope that environment corresponds to, the closure sees the new
-variable, even though the declaration does *not* precede the function.
+하지만 우리 구현에서 환경은 전체 블록이 하나의 범위인 것처럼 작동하지만, 시간이 지남에 따라 변경되는 범위입니다. 클로저는 그것을 좋아하지 않습니다. 함수가 선언될 때, 현재 환경에 대한 참조를 캡처합니다. 함수는 함수가 선언된 순간에 존재했던 환경의 고정된 스냅샷을 캡처해야 *합니다*. 하지만 대신, 자바 코드에서는 실제 가변 환경 객체에 대한 참조를 가집니다. 나중에 해당 환경이 해당하는 범위에 변수가 선언되면, 선언이 함수보다 *선행하지 않음*에도 불구하고 클로저는 새 변수를 봅니다.
 
-### Persistent environments
+### 영구 환경
 
-There is a style of programming that uses what are called **persistent data
-structures**. Unlike the squishy data structures you're familiar with in
-imperative programming, a persistent data structure can never be directly
-modified. Instead, any "modification" to an existing structure produces a <span
-name="copy">brand</span> new object that contains all of the original data and
-the new modification. The original is left unchanged.
+**영구 데이터 구조**라고 불리는 것을 사용하는 프로그래밍 스타일이 있습니다. 명령형 프로그래밍에서 익숙한 유연한 데이터 구조와 달리, 영구 데이터 구조는 직접 수정할 수 없습니다. 대신, 기존 구조에 대한 모든 "수정"은 모든 원본 데이터와 새로운 수정을 포함하는 <span name="copy">새로운</span> 객체를 생성합니다. 원본은 변경되지 않은 상태로 유지됩니다.
 
 <aside name="copy">
 
-This sounds like it might waste tons of memory and time copying the structure
-for each operation. In practice, persistent data structures share most of their
-data between the different "copies".
+이것은 각 작업에 대해 구조를 복사하는 데 많은 메모리와 시간을 낭비할 수 있는 것처럼 들립니다. 실제로, 영구 데이터 구조는 다른 "복사본" 간에 대부분의 데이터를 공유합니다.
 
 </aside>
 
-If we were to apply that technique to Environment, then every time you declared
-a variable it would return a *new* environment that contained all of the
-previously declared variables along with the one new name. Declaring a variable
-would do the implicit "split" where you have an environment before the variable
-is declared and one after:
+그 기술을 Environment에 적용한다면, 변수를 선언할 때마다 이전에 선언된 모든 변수와 새로운 이름 하나를 포함하는 *새로운* 환경을 반환할 것입니다. 변수를 선언하면 변수가 선언되기 전의 환경과 선언 후의 환경이 있는 암시적인 "분할"이 발생합니다:
 
-<img src="image/resolving-and-binding/split.png" alt="Separate environments before and after the variable is declared." />
+<img src="image/resolving-and-binding/split.png" alt="변수가 선언되기 전과 후의 별도 환경입니다." />
 
-A closure retains a reference to the Environment instance in play when the
-function was declared. Since any later declarations in that block would produce
-new Environment objects, the closure wouldn't see the new variables and our bug
-would be fixed.
+클로저는 함수가 선언될 때 사용 중인 Environment 인스턴스에 대한 참조를 유지합니다. 해당 블록의 나중 선언은 새로운 Environment 객체를 생성하므로 클로저는 새 변수를 보지 못하고 버그가 수정됩니다.
 
-This is a legit way to solve the problem, and it's the classic way to implement
-environments in Scheme interpreters. We could do that for Lox, but it would mean
-going back and changing a pile of existing code.
+이것은 문제를 해결하는 합법적인 방법이며, 스킴 인터프리터에서 환경을 구현하는 고전적인 방법입니다. Lox에 대해 그렇게 할 수도 있지만, 기존 코드 더미를 변경해야 합니다.
 
-I won't drag you through that. We'll keep the way we represent environments the
-same. Instead of making the data more statically structured, we'll bake the
-static resolution into the access *operation* itself.
+그렇게 하지는 않겠습니다. 환경을 나타내는 방식은 그대로 유지할 것입니다. 데이터를 더 정적으로 구조화하는 대신, 정적 확인을 액세스 *작업* 자체에 포함시킬 것입니다.
 
-## Semantic Analysis
+## 의미 분석
 
-Our interpreter **resolves** a variable -- tracks down which declaration it
-refers to -- each and every time the variable expression is evaluated. If that
-variable is swaddled inside a loop that runs a thousand times, that variable
-gets re-resolved a thousand times.
+우리 인터프리터는 변수 표현식이 평가될 때마다 변수를 **확인**합니다. 즉, 어떤 선언을 참조하는지 추적합니다. 해당 변수가 천 번 실행되는 루프 내에 싸여 있으면 해당 변수는 천 번 다시 확인됩니다.
 
-We know static scope means that a variable usage always resolves to the same
-declaration, which can be determined just by looking at the text. Given that,
-why are we doing it dynamically every time? Doing so doesn't just open the hole
-that leads to our annoying bug, it's also needlessly slow.
+정적 범위는 변수 사용이 항상 동일한 선언으로 확인된다는 것을 의미하며, 이는 텍스트를 보는 것만으로 결정할 수 있다는 것을 알고 있습니다. 그렇다면 왜 매번 동적으로 수행하고 있습니까? 그렇게 하면 성가신 버그로 이어지는 구멍이 열릴 뿐만 아니라 불필요하게 느립니다.
 
-A better solution is to resolve each variable use *once*. Write a chunk of code
-that inspects the user's program, finds every variable mentioned, and figures
-out which declaration each refers to. This process is an example of a **semantic
-analysis**. Where a parser tells only if a program is grammatically correct (a
-*syntactic* analysis), semantic analysis goes farther and starts to figure out
-what pieces of the program actually mean. In this case, our analysis will
-resolve variable bindings. We'll know not just that an expression *is* a
-variable, but *which* variable it is.
+더 나은 해결책은 각 변수 사용을 *한 번* 확인하는 것입니다. 사용자의 프로그램을 검사하고, 언급된 모든 변수를 찾고, 각각이 어떤 선언을 참조하는지 알아내는 코드 덩어리를 작성하십시오. 이 프로세스는 **의미 분석**의 예입니다. 파서가 프로그램이 문법적으로 올바른지(*구문* 분석)만 알려주는 반면, 의미 분석은 더 나아가 프로그램의 각 부분이 실제로 무엇을 의미하는지 파악하기 시작합니다. 이 경우, 우리 분석은 변수 바인딩을 확인할 것입니다. 표현식이 변수라는 것뿐만 아니라 *어떤* 변수인지 알게 될 것입니다.
 
-There are a lot of ways we could store the binding between a variable and its
-declaration. When we get to the C interpreter for Lox, we'll have a *much* more
-efficient way of storing and accessing local variables. But for jlox, I want to
-minimize the collateral damage we inflict on our existing codebase. I'd hate to
-throw out a bunch of mostly fine code.
+변수와 선언 간의 바인딩을 저장하는 방법은 여러 가지가 있습니다. Lox용 C 인터프리터에 도달하면 지역 변수를 저장하고 액세스하는 *훨씬* 더 효율적인 방법이 있을 것입니다. 하지만 jlox의 경우, 기존 코드베이스에 가하는 부수적인 피해를 최소화하고 싶습니다. 대부분 괜찮은 코드를 버리는 것은 싫습니다.
 
-Instead, we'll store the resolution in a way that makes the most out of our
-existing Environment class. Recall how the accesses of `a` are interpreted in
-the problematic example.
+대신, 기존 Environment 클래스를 최대한 활용하는 방식으로 확인 정보를 저장할 것입니다. 문제가 있는 예제에서 `a`의 액세스가 어떻게 해석되는지 기억해 보십시오.
 
-<img src="image/resolving-and-binding/environment-3.png" alt="An empty environment for showA()'s body linking to the previous two. 'a' is resolved in the global environment." />
+<img src="image/resolving-and-binding/environment-3.png" alt="이전 두 개에 연결된 showA()의 본문에 대한 빈 환경입니다. 'a'는 전역 환경에서 확인됩니다." />
 
-In the first (correct) evaluation, we look at three environments in the chain
-before finding the global declaration of `a`. Then, when the inner `a` is later
-declared in a block scope, it shadows the global one.
+첫 번째 (올바른) 평가에서는 `a`의 전역 선언을 찾기 전에 체인의 세 환경을 살펴봅니다. 그런 다음, 내부 `a`가 나중에 블록 범위에 선언되면 전역 변수를 가립니다.
 
-<img src="image/resolving-and-binding/environment-5.png" alt="An empty environment for showA()'s body linking to the previous two. 'a' is resolved in the block environment." />
+<img src="image/resolving-and-binding/environment-5.png" alt="이전 두 개에 연결된 showA()의 본문에 대한 빈 환경입니다. 'a'는 블록 환경에서 확인됩니다." />
 
-The next lookup walks the chain, finds `a` in the *second* environment and
-stops there. Each environment corresponds to a single lexical scope where
-variables are declared. If we could ensure a variable lookup always walked the
-*same* number of links in the environment chain, that would ensure that it
-found the same variable in the same scope every time.
+다음 조회는 체인을 탐색하여 *두 번째* 환경에서 `a`를 찾고 거기서 멈춥니다. 각 환경은 변수가 선언된 단일 어휘 범위에 해당합니다. 변수 조회가 항상 환경 체인에서 *동일한* 수의 링크를 탐색하도록 보장할 수 있다면, 매번 동일한 범위에서 동일한 변수를 찾도록 보장할 수 있습니다.
 
-To "resolve" a variable usage, we only need to calculate how many "hops" away
-the declared variable will be in the environment chain. The interesting question
-is *when* to do this calculation -- or, put differently, where in our
-interpreter's implementation do we stuff the code for it?
+변수 사용을 "확인"하려면, 선언된 변수가 환경 체인에서 몇 "홉" 떨어져 있는지 계산하기만 하면 됩니다. 흥미로운 질문은 이 계산을 *언제* 수행할 것인가, 또는 다르게 말하면, 인터프리터 구현의 어디에 해당 코드를 넣을 것인가입니다.
 
-Since we're calculating a static property based on the structure of the source
-code, the obvious answer is in the parser. That is the traditional home, and is
-where we'll put it later in clox. It would work here too, but I want an excuse to
-show you another technique. We'll write our resolver as a separate pass.
+소스 코드의 구조를 기반으로 정적 속성을 계산하고 있으므로, 명백한 답은 파서입니다. 그것이 전통적인 장소이며, 나중에 clox에서 거기에 넣을 것입니다. 여기서도 작동하겠지만, 다른 기술을 보여줄 변명을 원합니다. 우리는 확인자를 별도의 패스로 작성할 것입니다.
 
-### A variable resolution pass
+### 변수 확인 패스
 
-After the parser produces the syntax tree, but before the interpreter starts
-executing it, we'll do a single walk over the tree to resolve all of the
-variables it contains. Additional passes between parsing and execution are
-common. If Lox had static types, we could slide a type checker in there.
-Optimizations are often implemented in separate passes like this too. Basically,
-any work that doesn't rely on state that's only available at runtime can be done
-in this way.
+파서가 구문 트리를 생성한 후, 인터프리터가 실행을 시작하기 전에, 트리를 한 번 탐색하여 포함된 모든 변수를 확인할 것입니다. 구문 분석과 실행 사이에 추가 패스가 일반적입니다. Lox에 정적 유형이 있었다면 유형 검사기를 거기에 넣을 수 있었습니다. 최적화도 종종 이와 같은 별도의 패스에서 구현됩니다. 기본적으로, 런타임에만 사용할 수 있는 상태에 의존하지 않는 모든 작업은 이러한 방식으로 수행할 수 있습니다.
 
-Our variable resolution pass works like a sort of mini-interpreter. It walks the
-tree, visiting each node, but a static analysis is different from a dynamic
-execution:
+변수 확인 패스는 일종의 미니 인터프리터처럼 작동합니다. 트리를 탐색하고 각 노드를 방문하지만, 정적 분석은 동적 실행과 다릅니다:
 
-*   **There are no side effects.** When the static analysis visits a print
-    statement, it doesn't actually print anything. Calls to native functions or
-    other operations that reach out to the outside world are stubbed out and
-    have no effect.
+*   **부작용이 없습니다.** 정적 분석이 인쇄 문을 방문할 때, 실제로 아무것도 인쇄하지 않습니다. 네이티브 함수 호출이나 외부 세계에 도달하는 다른 작업은 스텁 처리되고 아무런 효과가 없습니다.
 
-*   **There is no control flow.** Loops are visited only <span
-    name="fix">once</span>. Both branches are visited in `if` statements. Logic
-    operators are not short-circuited.
+*   **제어 흐름이 없습니다.** 루프는 <span name="fix">한 번만</span> 방문합니다. `if` 문에서는 두 분기가 모두 방문됩니다. 논리 연산자는 단락되지 않습니다.
 
 <aside name="fix">
 
-Variable resolution touches each node once, so its performance is *O(n)* where
-*n* is the number of syntax tree nodes. More sophisticated analyses may have
-greater complexity, but most are carefully designed to be linear or not far from
-it. It's an embarrassing faux pas if your compiler gets exponentially slower as
-the user's program grows.
+변수 확인은 각 노드를 한 번씩 터치하므로, 성능은 *n*이 구문 트리 노드의 수인 *O(n)*입니다. 더 정교한 분석은 더 큰 복잡성을 가질 수 있지만, 대부분은 선형이거나 그에 가깝도록 신중하게 설계되었습니다. 사용자의 프로그램이 커짐에 따라 컴파일러가 기하급수적으로 느려지면 당황스러운 실수입니다.
 
 </aside>
 
-## A Resolver Class
+## 확인자 클래스
 
-Like everything in Java, our variable resolution pass is embodied in a class.
+자바의 모든 것과 마찬가지로, 변수 확인 패스는 클래스로 구현됩니다.
 
 ^code resolver
 
-Since the resolver needs to visit every node in the syntax tree, it implements
-the visitor abstraction we already have in place. Only a few kinds of nodes are
-interesting when it comes to resolving variables:
+확인자는 구문 트리의 모든 노드를 방문해야 하므로, 이미 있는 방문자 추상화를 구현합니다. 변수를 확인할 때 흥미로운 노드 종류는 몇 가지뿐입니다:
 
-*   A block statement introduces a new scope for the statements it contains.
+*   블록 문은 포함된 문장에 대한 새 범위를 도입합니다.
 
-*   A function declaration introduces a new scope for its body and binds its
-    parameters in that scope.
+*   함수 선언은 본문에 대한 새 범위를 도입하고 해당 범위에 매개변수를 바인딩합니다.
 
-*   A variable declaration adds a new variable to the current scope.
+*   변수 선언은 현재 범위에 새 변수를 추가합니다.
 
-*   Variable and assignment expressions need to have their variables resolved.
+*   변수 및 할당 표현식은 변수를 확인해야 합니다.
 
-The rest of the nodes don't do anything special, but we still need to implement
-visit methods for them that traverse into their subtrees. Even though a `+`
-expression doesn't *itself* have any variables to resolve, either of its
-operands might.
+나머지 노드는 특별한 작업을 수행하지 않지만, 하위 트리로 순회하기 위해 방문 메소드를 구현해야 합니다. `+` 표현식 자체에는 확인할 변수가 없더라도, 피연산자 중 하나에 있을 수 있습니다.
 
-### Resolving blocks
+### 블록 확인
 
-We start with blocks since they create the local scopes where all the magic
-happens.
+모든 마법이 일어나는 지역 범위를 생성하므로 블록부터 시작하겠습니다.
 
 ^code visit-block-stmt
 
-This begins a new scope, traverses into the statements inside the block, and
-then discards the scope. The fun stuff lives in those helper methods. We start
-with the simple one.
+새 범위를 시작하고, 블록 내의 문장으로 순회한 다음, 범위를 버립니다. 재미있는 것은 해당 도우미 메소드에 있습니다. 간단한 것부터 시작하겠습니다.
 
 ^code resolve-statements
 
-This walks a list of statements and resolves each one. It in turn calls:
+문장 목록을 탐색하고 각각을 확인합니다. 차례로 다음을 호출합니다:
 
 ^code resolve-stmt
 
-While we're at it, let's add another overload that we'll need later for
-resolving an expression.
+그 김에, 나중에 표현식을 확인하는 데 필요한 다른 오버로드를 추가하겠습니다.
 
 ^code resolve-expr
 
-These methods are similar to the `evaluate()` and `execute()` methods in
-Interpreter -- they turn around and apply the Visitor pattern to the given
-syntax tree node.
+이러한 메소드는 Interpreter의 `evaluate()` 및 `execute()` 메소드와 유사합니다. 주어진 구문 트리 노드에 방문자 패턴을 적용합니다.
 
-The real interesting behavior is around scopes. A new block scope is created
-like so:
+실제 흥미로운 동작은 범위와 관련이 있습니다. 다음과 같이 새 블록 범위가 생성됩니다:
 
 ^code begin-scope
 
-Lexical scopes nest in both the interpreter and the resolver. They behave like a
-stack. The interpreter implements that stack using a linked list -- the chain of
-Environment objects. In the resolver, we use an actual Java Stack.
+어휘 범위는 인터프리터와 확인자 모두에서 중첩됩니다. 스택처럼 작동합니다. 인터프리터는 해당 스택을 연결 리스트, 즉 Environment 객체 체인을 사용하여 구현합니다. 확인자에서는 실제 자바 스택을 사용합니다.
 
 ^code scopes-field (1 before, 2 after)
 
-This field keeps track of the stack of scopes currently, uh, in scope. Each
-element in the stack is a Map representing a single block scope. Keys, as in
-Environment, are variable names. The values are Booleans, for a reason I'll
-explain soon.
+이 필드는 현재 범위 내에 있는 범위 스택을 추적합니다. 스택의 각 요소는 단일 블록 범위를 나타내는 맵입니다. Environment에서와 같이 키는 변수 이름입니다. 값은 불리언이며, 그 이유는 곧 설명하겠습니다.
 
-The scope stack is only used for local block scopes. Variables declared at the
-top level in the global scope are not tracked by the resolver since they are
-more dynamic in Lox. When resolving a variable, if we can't find it in the stack
-of local scopes, we assume it must be global.
+범위 스택은 지역 블록 범위에만 사용됩니다. 최상위 수준의 전역 범위에 선언된 변수는 Lox에서 더 동적이므로 확인자가 추적하지 않습니다. 변수를 확인할 때, 지역 범위 스택에서 찾을 수 없으면 전역이라고 가정합니다.
 
-Since scopes are stored in an explicit stack, exiting one is straightforward.
+범위가 명시적인 스택에 저장되므로, 하나를 종료하는 것은 간단합니다.
 
 ^code end-scope
 
-Now we can push and pop a stack of empty scopes. Let's put some things in them.
+이제 빈 범위의 스택을 푸시하고 팝할 수 있습니다. 그 안에 몇 가지를 넣어 보겠습니다.
 
-### Resolving variable declarations
+### 변수 선언 확인
 
-Resolving a variable declaration adds a new entry to the current innermost
-scope's map. That seems simple, but there's a little dance we need to do.
+변수 선언을 확인하면 현재 가장 안쪽 범위의 맵에 새 항목이 추가됩니다. 간단해 보이지만, 우리가 해야 할 작은 춤이 있습니다.
 
 ^code visit-var-stmt
 
-We split binding into two steps, declaring then defining, in order to handle
-funny edge cases like this:
+다음과 같은 재미있는 엣지 케이스를 처리하기 위해 바인딩을 선언과 정의의 두 단계로 나눕니다:
 
 ```lox
 var a = "outer";
@@ -490,363 +308,232 @@ var a = "outer";
 }
 ```
 
-What happens when the initializer for a local variable refers to a variable with
-the same name as the variable being declared? We have a few options:
+지역 변수의 초기화자가 선언되는 변수와 이름이 같은 변수를 참조하면 어떻게 될까요? 몇 가지 옵션이 있습니다:
 
-1.  **Run the initializer, then put the new variable in scope.** Here, the new
-    local `a` would be initialized with "outer", the value of the *global* one.
-    In other words, the previous declaration would desugar to:
+1.  **초기화자를 실행한 다음, 새 변수를 범위에 넣습니다.** 여기서, 새 지역 `a`는 *전역* 변수의 값인 "outer"로 초기화됩니다. 즉, 이전 선언은 다음과 같이 디슈가링됩니다:
 
     ```lox
-    var temp = a; // Run the initializer.
-    var a;        // Declare the variable.
-    a = temp;     // Initialize it.
+    var temp = a; // 초기화자를 실행합니다.
+    var a;        // 변수를 선언합니다.
+    a = temp;     // 초기화합니다.
     ```
 
-2.  **Put the new variable in scope, then run the initializer.** This means you
-    could observe a variable before it's initialized, so we would need to figure
-    out what value it would have then. Probably `nil`. That means the new local
-    `a` would be re-initialized to its own implicitly initialized value, `nil`.
-    Now the desugaring would look like:
+2.  **새 변수를 범위에 넣은 다음, 초기화자를 실행합니다.** 이것은 초기화되기 전에 변수를 관찰할 수 있다는 것을 의미하므로, 그때 어떤 값을 가질지 알아내야 합니다. 아마도 `nil`일 것입니다. 즉, 새 지역 `a`는 암시적으로 초기화된 값인 `nil`로 다시 초기화됩니다. 이제 디슈가링은 다음과 같이 보일 것입니다:
 
     ```lox
-    var a; // Define the variable.
-    a = a; // Run the initializer.
+    var a; // 변수를 정의합니다.
+    a = a; // 초기화자를 실행합니다.
     ```
 
-3.  **Make it an error to reference a variable in its initializer.** Have the
-    interpreter fail either at compile time or runtime if an initializer
-    mentions the variable being initialized.
+3.  **초기화자에서 변수를 참조하는 것을 오류로 만듭니다.** 초기화자가 초기화되는 변수를 언급하면 인터프리터가 컴파일 타임이나 런타임에 실패하도록 합니다.
 
-Do either of those first two options look like something a user actually
-*wants*? Shadowing is rare and often an error, so initializing a shadowing
-variable based on the value of the shadowed one seems unlikely to be deliberate.
+처음 두 옵션 중 어느 것이든 사용자가 실제로 *원하는* 것처럼 보입니까? 섀도잉은 드물고 종종 오류이므로, 섀도잉된 변수의 값을 기반으로 섀도잉 변수를 초기화하는 것은 의도적인 것으로 보이지 않습니다.
 
-The second option is even less useful. The new variable will *always* have the
-value `nil`. There is never any point in mentioning it by name. You could use an
-explicit `nil` instead.
+두 번째 옵션은 훨씬 덜 유용합니다. 새 변수는 *항상* `nil` 값을 가질 것입니다. 이름으로 언급할 이유가 전혀 없습니다. 대신 명시적인 `nil`을 사용할 수 있습니다.
 
-Since the first two options are likely to mask user errors, we'll take the
-third. Further, we'll make it a compile error instead of a runtime one. That
-way, the user is alerted to the problem before any code is run.
+처음 두 옵션은 사용자 오류를 가릴 가능성이 높으므로 세 번째 옵션을 선택하겠습니다. 또한 런타임 오류 대신 컴파일 오류로 만들겠습니다. 그렇게 하면 코드가 실행되기 전에 사용자에게 문제가 알려집니다.
 
-In order to do that, as we visit expressions, we need to know if we're inside
-the initializer for some variable. We do that by splitting binding into two
-steps. The first is **declaring** it.
+그렇게 하려면, 표현식을 방문할 때, 일부 변수의 초기화자 내에 있는지 여부를 알아야 합니다. 바인딩을 두 단계로 나누어 그렇게 합니다. 첫 번째는 **선언**하는 것입니다.
 
 ^code declare
 
-Declaration adds the variable to the innermost scope so that it shadows any
-outer one and so that we know the variable exists. We mark it as "not ready yet"
-by binding its name to `false` in the scope map. The value associated with a key
-in the scope map represents whether or not we have finished resolving that
-variable's initializer.
+선언은 변수를 가장 안쪽 범위에 추가하여 외부 변수를 가리고 변수가 존재한다는 것을 알 수 있도록 합니다. 범위 맵에서 이름을 `false`에 바인딩하여 "아직 준비되지 않음"으로 표시합니다. 범위 맵의 키와 관련된 값은 해당 변수의 초기화자 확인을 마쳤는지 여부를 나타냅니다.
 
-After declaring the variable, we resolve its initializer expression in that same
-scope where the new variable now exists but is unavailable. Once the initializer
-expression is done, the variable is ready for prime time. We do that by
-**defining** it.
+변수를 선언한 후, 새 변수가 이제 존재하지만 사용할 수 없는 동일한 범위에서 초기화 표현식을 확인합니다. 초기화 표현식이 끝나면 변수는 사용할 준비가 된 것입니다. **정의**하여 그렇게 합니다.
 
 ^code define
 
-We set the variable's value in the scope map to `true` to mark it as fully
-initialized and available for use. It's alive! 
+범위 맵에서 변수의 값을 `true`로 설정하여 완전히 초기화되고 사용할 수 있음을 표시합니다. 살아났습니다!
 
-### Resolving variable expressions
+### 변수 표현식 확인
 
-Variable declarations -- and function declarations, which we'll get to -- write
-to the scope maps. Those maps are read when we resolve variable expressions.
+변수 선언과 나중에 다룰 함수 선언은 범위 맵에 씁니다. 변수 표현식을 확인할 때 해당 맵을 읽습니다.
 
 ^code visit-variable-expr
 
-First, we check to see if the variable is being accessed inside its own
-initializer. This is where the values in the scope map come into play. If the
-variable exists in the current scope but its value is `false`, that means we
-have declared it but not yet defined it. We report that error.
+먼저, 변수가 자체 초기화자 내에서 액세스되고 있는지 확인합니다. 이것이 범위 맵의 값이 사용되는 곳입니다. 변수가 현재 범위에 존재하지만 그 값이 `false`이면, 선언했지만 아직 정의하지 않았다는 의미입니다. 해당 오류를 보고합니다.
 
-After that check, we actually resolve the variable itself using this helper:
+해당 확인 후, 이 도우미를 사용하여 변수 자체를 실제로 확인합니다:
 
 ^code resolve-local
 
-This looks, for good reason, a lot like the code in Environment for evaluating a
-variable. We start at the innermost scope and work outwards, looking in each map
-for a matching name. If we find the variable, we resolve it, passing in the
-number of scopes between the current innermost scope and the scope where the
-variable was found. So, if the variable was found in the current scope, we
-pass in 0. If it's in the immediately enclosing scope, 1. You get the idea.
+이것은 좋은 이유로 Environment에서 변수를 평가하는 코드와 매우 유사해 보입니다. 가장 안쪽 범위에서 시작하여 바깥쪽으로 작업하면서 각 맵에서 일치하는 이름을 찾습니다. 변수를 찾으면, 현재 가장 안쪽 범위와 변수가 발견된 범위 사이의 범위 수를 전달하여 확인합니다. 따라서 변수가 현재 범위에서 발견되면 0을 전달합니다. 바로 둘러싸는 범위에 있으면 1을 전달합니다. 아시겠죠.
 
-If we walk through all of the block scopes and never find the variable, we leave
-it unresolved and assume it's global. We'll get to the implementation of that
-`resolve()` method a little later. For now, let's keep on cranking through the
-other syntax nodes.
+모든 블록 범위를 탐색하고 변수를 찾지 못하면, 확인되지 않은 상태로 두고 전역이라고 가정합니다. 나중에 해당 `resolve()` 메소드의 구현에 도달할 것입니다. 지금은 다른 구문 노드를 계속해서 처리하겠습니다.
 
-### Resolving assignment expressions
+### 할당 표현식 확인
 
-The other expression that references a variable is assignment. Resolving one
-looks like this:
+변수를 참조하는 다른 표현식은 할당입니다. 하나를 확인하는 것은 다음과 같습니다:
 
 ^code visit-assign-expr
 
-First, we resolve the expression for the assigned value in case it also contains
-references to other variables. Then we use our existing `resolveLocal()` method
-to resolve the variable that's being assigned to.
+먼저, 할당된 값에 대한 표현식을 확인하여 다른 변수에 대한 참조도 포함되어 있는지 확인합니다. 그런 다음 기존 `resolveLocal()` 메소드를 사용하여 할당되는 변수를 확인합니다.
 
-### Resolving function declarations
+### 함수 선언 확인
 
-Finally, functions. Functions both bind names and introduce a scope. The name of
-the function itself is bound in the surrounding scope where the function is
-declared. When we step into the function's body, we also bind its parameters
-into that inner function scope.
+마지막으로, 함수입니다. 함수는 이름을 바인딩하고 범위를 도입합니다. 함수 자체의 이름은 함수가 선언된 주변 범위에 바인딩됩니다. 함수의 본문으로 들어갈 때, 매개변수를 해당 내부 함수 범위에 바인딩합니다.
 
 ^code visit-function-stmt
 
-Similar to `visitVariableStmt()`, we declare and define the name of the function
-in the current scope. Unlike variables, though, we define the name eagerly,
-before resolving the function's body. This lets a function recursively refer to
-itself inside its own body.
+`visitVariableStmt()`와 유사하게, 현재 범위에서 함수의 이름을 선언하고 정의합니다. 하지만 변수와 달리, 함수의 본문을 확인하기 전에 이름을 즉시 정의합니다. 이렇게 하면 함수가 자신의 본문 내에서 재귀적으로 자신을 참조할 수 있습니다.
 
-Then we resolve the function's body using this:
+그런 다음 다음을 사용하여 함수의 본문을 확인합니다:
 
 ^code resolve-function
 
-It's a separate method since we will also use it for resolving Lox methods when
-we add classes later. It creates a new scope for the body and then binds
-variables for each of the function's parameters.
+나중에 클래스를 추가할 때 Lox 메소드를 확인하는 데에도 사용할 것이므로 별도의 메소드입니다. 본문에 대한 새 범위를 만들고 함수의 각 매개변수에 대한 변수를 바인딩합니다.
 
-Once that's ready, it resolves the function body in that scope. This is
-different from how the interpreter handles function declarations. At *runtime*,
-declaring a function doesn't do anything with the function's body. The body
-doesn't get touched until later when the function is called. In a *static*
-analysis, we immediately traverse into the body right then and there.
+준비가 되면 해당 범위에서 함수 본문을 확인합니다. 이것은 인터프리터가 함수 선언을 처리하는 방식과 다릅니다. *런타임*에 함수를 선언하는 것은 함수의 본문과 아무 관련이 없습니다. 본문은 나중에 함수가 호출될 때까지 건드리지 않습니다. *정적* 분석에서는 즉시 본문으로 순회합니다.
 
-### Resolving the other syntax tree nodes
+### 다른 구문 트리 노드 확인
 
-That covers the interesting corners of the grammars. We handle every place where
-a variable is declared, read, or written, and every place where a scope is
-created or destroyed. Even though they aren't affected by variable resolution,
-we also need visit methods for all of the other syntax tree nodes in order to
-recurse into their subtrees. <span name="boring">Sorry</span> this bit is
-boring, but bear with me. We'll go kind of "top down" and start with statements.
+이것으로 문법의 흥미로운 부분을 다룹니다. 변수가 선언, 읽기 또는 쓰기되는 모든 곳과 범위가 생성되거나 소멸되는 모든 곳을 처리합니다. 변수 확인의 영향을 받지 않더라도, 하위 트리로 재귀하기 위해 다른 모든 구문 트리 노드에 대한 방문 메소드도 필요합니다. <span name="boring">이</span> 부분이 지루해서 죄송하지만, 잠시만 참아주세요. 문장부터 "하향식"으로 진행하겠습니다.
 
 <aside name="boring">
 
-I did say the book would have every single line of code for these interpreters.
-I didn't say they'd all be exciting.
+이 책에는 이러한 인터프리터에 대한 모든 코드 한 줄 한 줄이 있다고 말했습니다. 모두 흥미로울 것이라고는 말하지 않았습니다.
 
 </aside>
 
-An expression statement contains a single expression to traverse.
+표현식 문에는 순회할 단일 표현식이 포함됩니다.
 
 ^code visit-expression-stmt
 
-An if statement has an expression for its condition and one or two statements
-for the branches.
+if 문에는 조건에 대한 표현식과 분기에 대한 하나 또는 두 개의 문장이 있습니다.
 
 ^code visit-if-stmt
 
-Here, we see how resolution is different from interpretation. When we resolve an
-`if` statement, there is no control flow. We resolve the condition and *both*
-branches. Where a dynamic execution steps only into the branch that *is* run, a
-static analysis is conservative -- it analyzes any branch that *could* be run.
-Since either one could be reached at runtime, we resolve both.
+여기서, 확인이 해석과 어떻게 다른지 알 수 있습니다. `if` 문을 확인할 때, 제어 흐름이 없습니다. 조건과 *두* 분기를 모두 확인합니다. 동적 실행은 *실행되는* 분기로만 들어가는 반면, 정적 분석은 보수적입니다. *실행될 수 있는* 모든 분기를 분석합니다. 둘 중 하나에 도달할 수 있으므로 둘 다 확인합니다.
 
-Like expression statements, a `print` statement contains a single subexpression.
+표현식 문과 마찬가지로, `print` 문에는 단일 하위 표현식이 포함됩니다.
 
 ^code visit-print-stmt
 
-Same deal for return.
+반환도 마찬가지입니다.
 
 ^code visit-return-stmt
 
-As in `if` statements, with a `while` statement, we resolve its condition and
-resolve the body exactly once.
+`if` 문에서와 마찬가지로, `while` 문에서는 조건을 확인하고 본문을 정확히 한 번 확인합니다.
 
 ^code visit-while-stmt
 
-That covers all the statements. On to expressions...
+이것으로 모든 문장을 다룹니다. 표현식으로 넘어갑니다...
 
-Our old friend the binary expression. We traverse into and resolve both
-operands.
+우리의 오랜 친구인 이항 표현식입니다. 두 피연산자를 모두 순회하고 확인합니다.
 
 ^code visit-binary-expr
 
-Calls are similar -- we walk the argument list and resolve them all. The thing
-being called is also an expression (usually a variable expression), so that gets
-resolved too.
+호출도 비슷합니다. 인수 목록을 탐색하고 모두 확인합니다. 호출되는 것도 표현식(보통 변수 표현식)이므로 그것도 확인됩니다.
 
 ^code visit-call-expr
 
-Parentheses are easy.
+괄호는 쉽습니다.
 
 ^code visit-grouping-expr
 
-Literals are easiest of all.
+리터럴이 가장 쉽습니다.
 
 ^code visit-literal-expr
 
-A literal expression doesn't mention any variables and doesn't contain any
-subexpressions so there is no work to do.
+리터럴 표현식은 어떤 변수도 언급하지 않으며 하위 표현식도 포함하지 않으므로 할 일이 없습니다.
 
-Since a static analysis does no control flow or short-circuiting, logical
-expressions are exactly the same as other binary operators.
+정적 분석은 제어 흐름이나 단락을 수행하지 않으므로, 논리 표현식은 다른 이항 연산자와 정확히 동일합니다.
 
 ^code visit-logical-expr
 
-And, finally, the last node. We resolve its one operand.
+그리고 마지막으로, 마지막 노드입니다. 하나의 피연산자를 확인합니다.
 
 ^code visit-unary-expr
 
-With all of these visit methods, the Java compiler should be satisfied that
-Resolver fully implements Stmt.Visitor and Expr.Visitor. Now is a good time to
-take a break, have a snack, maybe a little nap.
+이 모든 방문 메소드를 사용하면 자바 컴파일러는 Resolver가 Stmt.Visitor 및 Expr.Visitor를 완전히 구현한다는 것을 만족해야 합니다. 이제 잠시 쉬고, 간식을 먹고, 아마도 약간의 낮잠을 잘 시간입니다.
 
-## Interpreting Resolved Variables
+## 확인된 변수 해석
 
-Let's see what our resolver is good for. Each time it visits a variable, it
-tells the interpreter how many scopes there are between the current scope and
-the scope where the variable is defined. At runtime, this corresponds exactly to
-the number of *environments* between the current one and the enclosing one where
-the interpreter can find the variable's value. The resolver hands that number to
-the interpreter by calling this:
+우리 확인자가 무엇에 좋은지 봅시다. 변수를 방문할 때마다, 현재 범위와 변수가 정의된 범위 사이에 몇 개의 범위가 있는지 인터프리터에 알려줍니다. 런타임에, 이것은 현재 환경과 인터프리터가 변수의 값을 찾을 수 있는 둘러싸는 환경 사이의 *환경* 수와 정확히 일치합니다. 확인자는 다음을 호출하여 해당 번호를 인터프리터에 전달합니다:
 
 ^code resolve
 
-We want to store the resolution information somewhere so we can use it when the
-variable or assignment expression is later executed, but where? One obvious
-place is right in the syntax tree node itself. That's a fine approach, and
-that's where many compilers store the results of analyses like this.
+나중에 변수나 할당 표현식이 실행될 때 사용할 수 있도록 확인 정보를 어딘가에 저장하고 싶지만, 어디에 저장할까요? 한 가지 명백한 장소는 구문 트리 노드 자체입니다. 그것은 좋은 접근 방식이며, 많은 컴파일러가 이와 같은 분석 결과를 저장하는 곳입니다.
 
-We could do that, but it would require mucking around with our syntax tree
-generator. Instead, we'll take another common approach and store it off to the
-<span name="side">side</span> in a map that associates each syntax tree node
-with its resolved data.
+그렇게 할 수도 있지만, 구문 트리 생성기를 수정해야 합니다. 대신, 다른 일반적인 접근 방식을 취하고 각 구문 트리 노드를 확인된 데이터와 연관시키는 맵에 <span name="side">옆에</span> 저장할 것입니다.
 
 <aside name="side">
 
-I *think* I've heard this map called a "side table" since it's a tabular data
-structure that stores data separately from the objects it relates to. But
-whenever I try to Google for that term, I get pages about furniture.
+이 맵을 "사이드 테이블"이라고 부르는 것을 들어본 것 같습니다. 관련 객체와 별도로 데이터를 저장하는 표 형식의 데이터 구조이기 때문입니다. 하지만 그 용어를 구글링하려고 할 때마다 가구에 대한 페이지만 나옵니다.
 
 </aside>
 
-Interactive tools like IDEs often incrementally reparse and re-resolve parts of
-the user's program. It may be hard to find all of the bits of state that need
-recalculating when they're hiding in the foliage of the syntax tree. A benefit
-of storing this data outside of the nodes is that it makes it easy to *discard*
-it -- simply clear the map.
+IDE와 같은 대화형 도구는 종종 사용자의 프로그램 일부를 점진적으로 다시 구문 분석하고 다시 확인합니다. 구문 트리의 잎사귀에 숨어 있을 때 다시 계산해야 하는 모든 상태 비트를 찾기가 어려울 수 있습니다. 이 데이터를 노드 외부에 저장하는 것의 이점은 *버리기*가 쉽다는 것입니다. 단순히 맵을 지우면 됩니다.
 
 ^code locals-field (1 before, 2 after)
 
-You might think we'd need some sort of nested tree structure to avoid getting
-confused when there are multiple expressions that reference the same variable,
-but each expression node is its own Java object with its own unique identity. A
-single monolithic map doesn't have any trouble keeping them separated.
+동일한 변수를 참조하는 여러 표현식이 있을 때 혼동을 피하기 위해 어떤 종류의 중첩된 트리 구조가 필요하다고 생각할 수도 있지만, 각 표현식 노드는 고유한 ID를 가진 자체 자바 객체입니다. 단일 모놀리식 맵은 그것들을 분리하는 데 아무런 문제가 없습니다.
 
-As usual, using a collection requires us to import a couple of names.
+언제나처럼, 컬렉션을 사용하려면 몇 가지 이름을 가져와야 합니다.
 
 ^code import-hash-map (1 before, 1 after)
 
-And:
+그리고:
 
 ^code import-map (1 before, 2 after)
 
-### Accessing a resolved variable
+### 확인된 변수 액세스
 
-Our interpreter now has access to each variable's resolved location. Finally, we
-get to make use of that. We replace the visit method for variable expressions
-with this:
+이제 우리 인터프리터는 각 변수의 확인된 위치에 액세스할 수 있습니다. 드디어 그것을 활용할 수 있게 되었습니다. 변수 표현식에 대한 방문 메소드를 다음으로 바꿉니다:
 
 ^code call-look-up-variable (1 before, 1 after)
 
-That delegates to:
+그것은 다음으로 위임합니다:
 
 ^code look-up-variable
 
-There are a couple of things going on here. First, we look up the resolved
-distance in the map. Remember that we resolved only *local* variables. Globals
-are treated specially and don't end up in the map (hence the name `locals`). So,
-if we don't find a distance in the map, it must be global. In that case, we
-look it up, dynamically, directly in the global environment. That throws a
-runtime error if the variable isn't defined.
+여기에는 몇 가지 일이 진행 중입니다. 먼저, 맵에서 확인된 거리를 조회합니다. *지역* 변수만 확인했다는 것을 기억하십시오. 전역 변수는 특별하게 처리되며 맵에 포함되지 않습니다(따라서 `locals`라는 이름). 따라서 맵에서 거리를 찾지 못하면 전역이어야 합니다. 이 경우, 전역 환경에서 직접 동적으로 조회합니다. 변수가 정의되지 않은 경우 런타임 오류가 발생합니다.
 
-If we *do* get a distance, we have a local variable, and we get to take
-advantage of the results of our static analysis. Instead of calling `get()`, we
-call this new method on Environment:
+거리를 *얻으면*, 지역 변수가 있고 정적 분석 결과를 활용할 수 있습니다. `get()`을 호출하는 대신, Environment에서 이 새로운 메소드를 호출합니다:
 
 ^code get-at
 
-The old `get()` method dynamically walks the chain of enclosing environments,
-scouring each one to see if the variable might be hiding in there somewhere. But
-now we know exactly which environment in the chain will have the variable. We
-reach it using this helper method:
+이전 `get()` 메소드는 둘러싸는 환경의 체인을 동적으로 탐색하여 변수가 어딘가에 숨어 있는지 확인합니다. 하지만 이제 우리는 체인의 어떤 환경에 변수가 있는지 정확히 알고 있습니다. 이 도우미 메소드를 사용하여 도달합니다:
 
 ^code ancestor
 
-This walks a fixed number of hops up the parent chain and returns the
-environment there. Once we have that, `getAt()` simply returns the value of the
-variable in that environment's map. It doesn't even have to check to see if the
-variable is there -- we know it will be because the resolver already found it
-before.
+이것은 부모 체인을 고정된 수의 홉만큼 올라가서 거기서 환경을 반환합니다. 그것을 얻으면, `getAt()`은 단순히 해당 환경의 맵에서 변수의 값을 반환합니다. 변수가 거기에 있는지 확인할 필요조차 없습니다. 확인자가 이미 이전에 찾았기 때문입니다.
 
 <aside name="coupled">
 
-The way the interpreter assumes the variable is in that map feels like flying
-blind. The interpreter code trusts that the resolver did its job and resolved
-the variable correctly. This implies a deep coupling between these two classes.
-In the resolver, each line of code that touches a scope must have its exact
-match in the interpreter for modifying an environment.
+인터프리터가 변수가 해당 맵에 있다고 가정하는 방식은 맹목적으로 비행하는 것처럼 느껴집니다. 인터프리터 코드는 확인자가 작업을 수행하고 변수를 올바르게 확인했다고 신뢰합니다. 이것은 이 두 클래스 간의 깊은 결합을 의미합니다. 확인자에서, 범위를 건드리는 각 코드 줄은 환경을 수정하기 위해 인터프리터에서 정확히 일치해야 합니다.
 
-I felt that coupling firsthand because as I wrote the code for the book, I
-ran into a couple of subtle bugs where the resolver and interpreter code were
-slightly out of sync. Tracking those down was difficult. One tool to make that
-easier is to have the interpreter explicitly assert -- using Java's assert
-statements or some other validation tool -- the contract it expects the resolver
-to have already upheld.
+책의 코드를 작성하면서 확인자와 인터프리터 코드가 약간 동기화되지 않은 몇 가지 미묘한 버그에 부딪혔기 때문에 그 결합을 직접 느꼈습니다. 그것들을 추적하는 것은 어려웠습니다. 그것을 더 쉽게 만드는 한 가지 도구는 인터프리터가 확인자가 이미 지켰을 것으로 예상하는 계약을 자바의 assert 문이나 다른 유효성 검사 도구를 사용하여 명시적으로 주장하도록 하는 것입니다.
 
 </aside>
 
-### Assigning to a resolved variable
+### 확인된 변수에 할당
 
-We can also use a variable by assigning to it. The changes to visiting an
-assignment expression are similar.
+변수를 할당하여 사용할 수도 있습니다. 할당 표현식을 방문하는 변경 사항은 유사합니다.
 
 ^code resolved-assign (2 before, 1 after)
 
-Again, we look up the variable's scope distance. If not found, we assume it's
-global and handle it the same way as before. Otherwise, we call this new method:
+다시, 변수의 범위 거리를 조회합니다. 찾지 못하면 전역이라고 가정하고 이전과 동일한 방식으로 처리합니다. 그렇지 않으면 이 새로운 메소드를 호출합니다:
 
 ^code assign-at
 
-As `getAt()` is to `get()`, `assignAt()` is to `assign()`. It walks a fixed
-number of environments, and then stuffs the new value in that map.
+`getAt()`이 `get()`에 대한 것이듯이, `assignAt()`은 `assign()`에 대한 것입니다. 고정된 수의 환경을 탐색한 다음 해당 맵에 새 값을 넣습니다.
 
-Those are the only changes to Interpreter. This is why I chose a representation
-for our resolved data that was minimally invasive. All of the rest of the nodes
-continue working as they did before. Even the code for modifying environments is
-unchanged.
+이것들은 Interpreter에 대한 유일한 변경 사항입니다. 이것이 제가 최소한의 침습적인 확인된 데이터 표현을 선택한 이유입니다. 나머지 모든 노드는 이전과 같이 계속 작동합니다. 환경을 수정하는 코드조차도 변경되지 않습니다.
 
-### Running the resolver
+### 확인자 실행
 
-We do need to actually *run* the resolver, though. We insert the new pass after
-the parser does its magic.
+하지만 실제로 확인자를 *실행*해야 합니다. 파서가 마법을 부린 후 새 패스를 삽입합니다.
 
 ^code create-resolver (3 before, 1 after)
 
-We don't run the resolver if there are any parse errors. If the code has a
-syntax error, it's never going to run, so there's little value in resolving it.
-If the syntax is clean, we tell the resolver to do its thing. The resolver has a
-reference to the interpreter and pokes the resolution data directly into it as
-it walks over variables. When the interpreter runs next, it has everything it
-needs.
+구문 분석 오류가 있으면 확인자를 실행하지 않습니다. 코드에 구문 오류가 있으면 절대 실행되지 않으므로 확인할 가치가 거의 없습니다. 구문이 깨끗하면 확인자에게 작업을 수행하도록 지시합니다. 확인자는 인터프리터에 대한 참조를 가지고 있으며 변수를 탐색하면서 확인 데이터를 직접 인터프리터에 넣습니다. 다음에 인터프리터가 실행될 때, 필요한 모든 것을 갖추고 있습니다.
 
-At least, that's true if the resolver *succeeds*. But what about errors during
-resolution?
+적어도, 확인자가 *성공*하면 그렇습니다. 하지만 확인 중 오류는 어떻습니까?
 
-## Resolution Errors
+## 확인 오류
 
-Since we are doing a semantic analysis pass, we have an opportunity to make
-Lox's semantics more precise, and to help users catch bugs early before running
-their code. Take a look at this bad boy:
+의미 분석 패스를 수행하고 있으므로, Lox의 의미를 더 정확하게 만들고 사용자가 코드를 실행하기 전에 버그를 조기에 발견하도록 도울 기회가 있습니다. 이 나쁜 녀석을 보십시오:
 
 ```lox
 fun bad() {
@@ -855,116 +542,77 @@ fun bad() {
 }
 ```
 
-We do allow declaring multiple variables with the same name in the *global*
-scope, but doing so in a local scope is probably a mistake. If they knew the
-variable already existed, they would have assigned to it instead of using `var`.
-And if they *didn't* know it existed, they probably didn't intend to overwrite
-the previous one.
+*전역* 범위에서 동일한 이름으로 여러 변수를 선언하는 것은 허용하지만, 지역 범위에서 그렇게 하는 것은 아마도 실수일 것입니다. 변수가 이미 존재한다는 것을 알았다면 `var`를 사용하는 대신 할당했을 것입니다. 그리고 존재한다는 것을 *몰랐다면*, 이전 것을 덮어쓸 의도가 없었을 것입니다.
 
-We can detect this mistake statically while resolving.
+확인하는 동안 이 실수를 정적으로 감지할 수 있습니다.
 
 ^code duplicate-variable (1 before, 1 after)
 
-When we declare a variable in a local scope, we already know the names of every
-variable previously declared in that same scope. If we see a collision, we
-report an error.
+지역 범위에서 변수를 선언할 때, 동일한 범위에서 이전에 선언된 모든 변수의 이름을 이미 알고 있습니다. 충돌이 발생하면 오류를 보고합니다.
 
-### Invalid return errors
+### 유효하지 않은 반환 오류
 
-Here's another nasty little script:
+여기 또 다른 지독한 작은 스크립트가 있습니다:
 
 ```lox
 return "at top level";
 ```
 
-This executes a `return` statement, but it's not even inside a function at all.
-It's top-level code. I don't know what the user *thinks* is going to happen, but
-I don't think we want Lox to allow this.
+이것은 `return` 문을 실행하지만, 함수 내부에 있지도 않습니다. 최상위 코드입니다. 사용자가 *무엇을* 생각하는지 모르겠지만, Lox가 이것을 허용하기를 원하지 않는다고 생각합니다.
 
-We can extend the resolver to detect this statically. Much like we track scopes
-as we walk the tree, we can track whether or not the code we are currently
-visiting is inside a function declaration.
+확인자를 확장하여 이것을 정적으로 감지할 수 있습니다. 트리를 탐색하면서 범위를 추적하는 것과 마찬가지로, 현재 방문 중인 코드가 함수 선언 내에 있는지 여부를 추적할 수 있습니다.
 
 ^code function-type-field (1 before, 2 after)
 
-Instead of a bare Boolean, we use this funny enum:
+단순한 불리언 대신, 이 재미있는 열거형을 사용합니다:
 
 ^code function-type
 
-It seems kind of dumb now, but we'll add a couple more cases to it later and
-then it will make more sense. When we resolve a function declaration, we pass
-that in.
+지금은 좀 바보 같아 보이지만, 나중에 몇 가지 케이스를 더 추가하면 더 의미가 있을 것입니다. 함수 선언을 확인할 때, 그것을 전달합니다.
 
 ^code pass-function-type (2 before, 1 after)
 
-Over in `resolveFunction()`, we take that parameter and store it in the field
-before resolving the body.
+`resolveFunction()`에서 해당 매개변수를 가져와 본문을 확인하기 전에 필드에 저장합니다.
 
 ^code set-current-function (1 after)
 
-We stash the previous value of the field in a local variable first. Remember,
-Lox has local functions, so you can nest function declarations arbitrarily
-deeply. We need to track not just that we're in a function, but *how many* we're
-in.
+필드의 이전 값을 지역 변수에 먼저 저장합니다. Lox에는 지역 함수가 있으므로 함수 선언을 임의로 깊게 중첩할 수 있다는 것을 기억하십시오. 함수 내에 있다는 것뿐만 아니라 *몇 개*인지도 추적해야 합니다.
 
-We could use an explicit stack of FunctionType values for that, but instead
-we'll piggyback on the JVM. We store the previous value in a local on the Java
-stack. When we're done resolving the function body, we restore the field to that
-value.
+이를 위해 FunctionType 값의 명시적인 스택을 사용할 수 있지만, 대신 JVM에 편승할 것입니다. 이전 값을 자바 스택의 지역 변수에 저장합니다. 함수 본문 확인을 마치면 필드를 해당 값으로 복원합니다.
 
 ^code restore-current-function (1 before, 1 after)
 
-Now that we can always tell whether or not we're inside a function declaration,
-we check that when resolving a `return` statement.
+이제 함수 선언 내에 있는지 여부를 항상 알 수 있으므로, `return` 문을 확인할 때 그것을 확인합니다.
 
 ^code return-from-top (1 before, 1 after)
 
-Neat, right?
+멋지죠?
 
-There's one more piece. Back in the main Lox class that stitches everything
-together, we are careful to not run the interpreter if any parse errors are
-encountered. That check runs *before* the resolver so that we don't try to
-resolve syntactically invalid code.
+한 가지 더 있습니다. 모든 것을 하나로 묶는 주 Lox 클래스에서, 구문 분석 오류가 발생하면 인터프리터를 실행하지 않도록 주의합니다. 해당 검사는 확인자 *전에* 실행되므로 구문적으로 유효하지 않은 코드를 확인하려고 시도하지 않습니다.
 
-But we also need to skip the interpreter if there are resolution errors, so we
-add *another* check.
+하지만 확인 오류가 있는 경우에도 인터프리터를 건너뛰어야 하므로 *또 다른* 검사를 추가합니다.
 
 ^code resolution-error (1 before, 2 after)
 
-You could imagine doing lots of other analysis in here. For example, if we added
-`break` statements to Lox, we would probably want to ensure they are only used
-inside loops.
+여기서 다른 많은 분석을 수행하는 것을 상상할 수 있습니다. 예를 들어, Lox에 `break` 문을 추가했다면, 루프 내에서만 사용되도록 보장하고 싶을 것입니다.
 
-We could go farther and report warnings for code that isn't necessarily *wrong*
-but probably isn't useful. For example, many IDEs will warn if you have
-unreachable code after a `return` statement, or a local variable whose value is
-never read. All of that would be pretty easy to add to our static visiting pass,
-or as <span name="separate">separate</span> passes.
+*잘못된* 것은 아니지만 아마도 유용하지 않은 코드에 대한 경고를 보고하는 것까지 더 나아갈 수 있습니다. 예를 들어, 많은 IDE는 `return` 문 뒤에 도달할 수 없는 코드가 있거나, 값이 절대 읽히지 않는 지역 변수가 있으면 경고합니다. 이 모든 것은 정적 방문 패스에 추가하거나 <span name="separate">별도의</span> 패스로 추가하기가 매우 쉬울 것입니다.
 
 <aside name="separate">
 
-The choice of how many different analyses to lump into a single pass is
-difficult. Many small isolated passes, each with their own responsibility, are
-simpler to implement and maintain. However, there is a real runtime cost to
-traversing the syntax tree itself, so bundling multiple analyses into a single
-pass is usually faster.
+단일 패스에 몇 개의 다른 분석을 묶을지 선택하는 것은 어렵습니다. 각각 고유한 책임이 있는 많은 작고 격리된 패스는 구현하고 유지 관리하기가 더 간단합니다. 그러나 구문 트리 자체를 순회하는 데는 실제 런타임 비용이 있으므로, 여러 분석을 단일 패스로 묶는 것이 일반적으로 더 빠릅니다.
 
 </aside>
 
-But, for now, we'll stick with that limited amount of analysis. The important
-part is that we fixed that one weird annoying edge case bug, though it might be
-surprising that it took this much work to do it.
+하지만 지금은 제한된 양의 분석만 고수할 것입니다. 중요한 부분은 그 이상하고 성가신 엣지 케이스 버그를 수정했다는 것입니다. 비록 그것을 하는 데 이렇게 많은 작업이 필요했다는 것이 놀라울 수도 있지만요.
 
 <div class="challenges">
 
-## Challenges
+## 도전 과제
 
-1.  Why is it safe to eagerly define the variable bound to a function's name
-    when other variables must wait until after they are initialized before they
-    can be used?
+1.  다른 변수는 초기화된 후에야 사용할 수 있는데, 함수의 이름에 바인딩된 변수를 즉시 정의하는 것이 안전한 이유는 무엇입니까?
 
-1.  How do other languages you know handle local variables that refer to the
-    same name in their initializer, like:
+1.  다음과 같이 초기화자에서 동일한 이름을 참조하는 지역 변수를 다른 언어에서는 어떻게 처리합니까?
 
     ```lox
     var a = "outer";
@@ -973,19 +621,13 @@ surprising that it took this much work to do it.
     }
     ```
 
-    Is it a runtime error? Compile error? Allowed? Do they treat global
-    variables differently? Do you agree with their choices? Justify your answer.
+    런타임 오류입니까? 컴파일 오류입니까? 허용됩니까? 전역 변수를 다르게 처리합니까? 그들의 선택에 동의하십니까? 답을 정당화하십시오.
 
-1.  Extend the resolver to report an error if a local variable is never used.
+1.  지역 변수가 전혀 사용되지 않으면 오류를 보고하도록 확인자를 확장하십시오.
 
-1.  Our resolver calculates *which* environment the variable is found in, but
-    it's still looked up by name in that map. A more efficient environment
-    representation would store local variables in an array and look them up by
-    index.
+1.  우리 확인자는 변수가 *어떤* 환경에서 발견되는지 계산하지만, 여전히 해당 맵에서 이름으로 조회됩니다. 더 효율적인 환경 표현은 지역 변수를 배열에 저장하고 인덱스로 조회하는 것입니다.
 
-    Extend the resolver to associate a unique index for each local variable
-    declared in a scope. When resolving a variable access, look up both the
-    scope the variable is in and its index and store that. In the interpreter,
-    use that to quickly access a variable by its index instead of using a map.
+    범위에 선언된 각 지역 변수에 대해 고유한 인덱스를 연결하도록 확인자를 확장하십시오. 변수 액세스를 확인할 때, 변수가 있는 범위와 해당 인덱스를 모두 조회하고 저장하십시오. 인터프리터에서는 맵 대신 인덱스로 변수에 빠르게 액세스하는 데 사용하십시오.
 
 </div>
+

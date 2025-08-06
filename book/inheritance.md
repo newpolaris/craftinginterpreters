@@ -1,163 +1,100 @@
-> Once we were blobs in the sea, and then fishes, and then lizards and rats and
-> then monkeys, and hundreds of things in between. This hand was once a fin,
-> this hand once had claws! In my human mouth I have the pointy teeth of a wolf
-> and the chisel teeth of a rabbit and the grinding teeth of a cow! Our blood is
-> as salty as the sea we used to live in! When we're frightened, the hair on our
-> skin stands up, just like it did when we had fur. We are history! Everything
-> we've ever been on the way to becoming us, we still are.
+> 한때 우리는 바다의 덩어리였고, 그 다음엔 물고기, 그 다음엔 도마뱀과 쥐, 그 다음엔 원숭이, 그리고 그 사이에 수백 가지가 있었습니다. 이 손은 한때 지느러미였고, 이 손은 한때 발톱이 있었습니다! 내 인간의 입에는 늑대의 뾰족한 이빨과 토끼의 끌 이빨과 소의 가는 이빨이 있습니다! 우리 피는 우리가 살았던 바다만큼 짭니다! 우리가 겁을 먹으면, 우리 피부의 털이 곤두서는데, 마치 우리가 털을 가졌을 때처럼 말입니다. 우리는 역사입니다! 우리가 되기까지의 모든 것, 우리는 여전히 그렇습니다.
 >
-> <cite>Terry Pratchett, <em>A Hat Full of Sky</em></cite>
+> <cite>테리 프래쳇, <em>하늘 가득한 모자</em></cite>
 
-Can you believe it? We've reached the last chapter of [Part II][]. We're almost
-done with our first Lox interpreter. The [previous chapter][] was a big ball of
-intertwined object-orientation features. I couldn't separate those from each
-other, but I did manage to untangle one piece. In this chapter, we'll finish
-off Lox's class support by adding inheritance.
+믿을 수 있습니까? [2부][]의 마지막 장에 도달했습니다. 첫 번째 Lox 인터프리터를 거의 다 만들었습니다. [이전 장][previous chapter]은 서로 얽힌 객체 지향 기능의 큰 덩어리였습니다. 그것들을 서로 분리할 수 없었지만, 한 조각을 풀 수는 있었습니다. 이 장에서는 상속을 추가하여 Lox의 클래스 지원을 마무리할 것입니다.
 
 [part ii]: a-tree-walk-interpreter.html
 [previous chapter]: classes.html
 
-Inheritance appears in object-oriented languages all the way back to the <span
-name="inherited">first</span> one, [Simula][]. Early on, Kristen Nygaard and
-Ole-Johan Dahl noticed commonalities across classes in the simulation programs
-they wrote. Inheritance gave them a way to reuse the code for those similar
-parts.
+상속은 <span
+name="inherited">첫 번째</span> 객체 지향 언어인 [Simula][]까지 거슬러 올라가 나타납니다. 초기에 Kristen Nygaard와 Ole-Johan Dahl은 그들이 작성한 시뮬레이션 프로그램의 클래스들 사이에서 공통점을 발견했습니다. 상속은 그들에게 유사한 부분에 대한 코드를 재사용할 수 있는 방법을 제공했습니다.
 
 [simula]: https://en.wikipedia.org/wiki/Simula
 
 <aside name="inherited">
 
-You could say all those other languages *inherited* it from Simula. Hey-ooo!
-I'll, uh, see myself out.
+다른 모든 언어는 Simula에서 그것을 *상속*했다고 말할 수 있습니다. 헤이-오! 저는, 음, 제 갈 길을 가겠습니다.
 
 </aside>
 
-## Superclasses and Subclasses
+## 슈퍼클래스와 서브클래스
 
-Given that the concept is "inheritance", you would hope they would pick a
-consistent metaphor and call them "parent" and "child" classes, but that would
-be too easy. Way back when, C. A. R. Hoare coined the term "<span
-name="subclass">subclass</span>" to refer to a record type that refines another
-type. Simula borrowed that term to refer to a *class* that inherits from
-another. I don't think it was until Smalltalk came along that someone flipped
-the Latin prefix to get "superclass" to refer to the other side of the
-relationship. From C++, you also hear "base" and "derived" classes. I'll mostly
-stick with "superclass" and "subclass".
+개념이 "상속"이라는 점을 감안할 때, 그들이 일관된 비유를 선택하고 "부모"와 "자식" 클래스라고 부르기를 바랄 것입니다. 하지만 그것은 너무 쉬울 것입니다. 오래 전에, C. A. R. Hoare는 다른 유형을 구체화하는 레코드 유형을 지칭하기 위해 "<span
+name="subclass">서브클래스</span>"라는 용어를 만들었습니다. Simula는 다른 클래스에서 상속하는 *클래스*를 지칭하기 위해 해당 용어를 빌렸습니다. 관계의 다른 쪽을 지칭하기 위해 "슈퍼클래스"를 얻기 위해 누군가가 라틴어 접두사를 뒤집은 것은 스몰토크가 등장할 때까지라고 생각하지 않습니다. C++에서는 "기본" 및 "파생" 클래스라는 말도 듣습니다. 저는 주로 "슈퍼클래스"와 "서브클래스"를 사용할 것입니다.
 
 <aside name="subclass">
 
-"Super-" and "sub-" mean "above" and "below" in Latin, respectively. Picture an
-inheritance tree like a family tree with the root at the top -- subclasses are
-below their superclasses on the diagram. More generally, "sub-" refers to things
-that refine or are contained by some more general concept. In zoology, a
-subclass is a finer categorization of a larger class of living things.
+"Super-"와 "sub-"는 각각 라틴어로 "위"와 "아래"를 의미합니다. 상속 트리를 맨 위에 루트가 있는 가계도처럼 상상해 보십시오. 서브클래스는 다이어그램에서 슈퍼클래스 아래에 있습니다. 더 일반적으로, "sub-"는 더 일반적인 개념에 의해 구체화되거나 포함되는 것을 지칭합니다. 동물학에서, 서브클래스는 더 큰 생물 클래스의 더 미세한 분류입니다.
 
-In set theory, a subset is contained by a larger superset which has all of the
-elements of the subset and possibly more. Set theory and programming languages
-meet each other in type theory. There, you have "supertypes" and "subtypes".
+집합론에서, 부분집합은 부분집합의 모든 요소와 아마도 더 많은 것을 가진 더 큰 상위집합에 포함됩니다. 집합론과 프로그래밍 언어는 타입 이론에서 만납니다. 거기에는 "슈퍼타입"과 "서브타입"이 있습니다.
 
-In statically typed object-oriented languages, a subclass is also often a
-subtype of its superclass. Say we have a Doughnut superclass and a BostonCream
-subclass. Every BostonCream is also an instance of Doughnut, but there may be
-doughnut objects that are not BostonCreams (like Crullers).
+정적으로 타입이 지정된 객체 지향 언어에서, 서브클래스는 종종 슈퍼클래스의 서브타입이기도 합니다. 도넛 슈퍼클래스와 보스턴크림 서브클래스가 있다고 가정해 봅시다. 모든 보스턴크림은 또한 도넛의 인스턴스이지만, 보스턴크림이 아닌 도넛 객체(예: 크룰러)가 있을 수 있습니다.
 
-Think of a type as the set of all values of that type. The set of all Doughnut
-instances contains the set of all BostonCream instances since every BostonCream
-is also a Doughnut. So BostonCream is a subclass, and a subtype, and its
-instances are a subset. It all lines up.
+타입을 해당 타입의 모든 값의 집합으로 생각하십시오. 모든 도넛 인스턴스의 집합은 모든 보스턴크림이 또한 도넛이기 때문에 모든 보스턴크림 인스턴스의 집합을 포함합니다. 따라서 보스턴크림은 서브클래스이고, 서브타입이며, 그 인스턴스는 부분집합입니다. 모든 것이 일치합니다.
 
-<img src="image/inheritance/doughnuts.png" alt="Boston cream &lt;: doughnut." />
+<img src="image/inheritance/doughnuts.png" alt="보스턴 크림 &lt;: 도넛." />
 
 </aside>
 
-Our first step towards supporting inheritance in Lox is a way to specify a
-superclass when declaring a class. There's a lot of variety in syntax for this.
-C++ and C# place a `:` after the subclass's name, followed by the superclass
-name. Java uses `extends` instead of the colon. Python puts the superclass(es)
-in parentheses after the class name. Simula puts the superclass's name *before*
-the `class` keyword.
+Lox에서 상속을 지원하는 첫 번째 단계는 클래스를 선언할 때 슈퍼클래스를 지정하는 방법입니다. 이에 대한 구문에는 많은 다양성이 있습니다. C++와 C#은 서브클래스 이름 뒤에 `:`를 놓고, 그 뒤에 슈퍼클래스 이름을 둡니다. 자바는 콜론 대신 `extends`를 사용합니다. 파이썬은 클래스 이름 뒤에 괄호 안에 슈퍼클래스를 넣습니다. Simula는 `class` 키워드 *앞에* 슈퍼클래스 이름을 둡니다.
 
-This late in the game, I'd rather not add a new reserved word or token to the
-lexer. We don't have `extends` or even `:`, so we'll follow Ruby and use a
-less-than sign (`<`).
+게임의 이 늦은 단계에서, 저는 렉서에 새로운 예약어나 토큰을 추가하고 싶지 않습니다. `extends`나 `:`도 없으므로, 루비를 따라 보다 작음 기호(`<`)를 사용할 것입니다.
 
 ```lox
 class Doughnut {
-  // General doughnut stuff...
+  // 일반적인 도넛 내용...
 }
 
 class BostonCream < Doughnut {
-  // Boston Cream-specific stuff...
+  // 보스턴 크림 관련 내용...
 }
 ```
 
-To work this into the grammar, we add a new optional clause in our existing
-`classDecl` rule.
+이것을 문법에 적용하기 위해, 기존 `classDecl` 규칙에 새로운 선택적 절을 추가합니다.
 
 ```ebnf
 classDecl      → "class" IDENTIFIER ( "<" IDENTIFIER )?
                  "{" function* "}" ;
 ```
 
-After the class name, you can have a `<` followed by the superclass's name. The
-superclass clause is optional because you don't *have* to have a superclass.
-Unlike some other object-oriented languages like Java, Lox has no root "Object"
-class that everything inherits from, so when you omit the superclass clause, the
-class has *no* superclass, not even an implicit one.
+클래스 이름 뒤에, `<`와 슈퍼클래스 이름이 올 수 있습니다. 슈퍼클래스 절은 선택 사항입니다. 슈퍼클래스가 *없어도* 되기 때문입니다. 자바와 같은 다른 객체 지향 언어와 달리, Lox에는 모든 것이 상속하는 루트 "Object" 클래스가 없으므로, 슈퍼클래스 절을 생략하면 클래스는 *슈퍼클래스가 없습니다*. 암시적인 것조차도 없습니다.
 
-We want to capture this new syntax in the class declaration's AST node.
+이 새로운 구문을 클래스 선언의 AST 노드에 캡처하고 싶습니다.
 
 ^code superclass-ast (1 before, 1 after)
 
-You might be surprised that we store the superclass name as an Expr.Variable,
-not a Token. The grammar restricts the superclass clause to a single identifier,
-but at runtime, that identifier is evaluated as a variable access. Wrapping the
-name in an Expr.Variable early on in the parser gives us an object that the
-resolver can hang the resolution information off of.
+슈퍼클래스 이름을 Token이 아닌 Expr.Variable로 저장하는 것에 놀랄 수도 있습니다. 문법은 슈퍼클래스 절을 단일 식별자로 제한하지만, 런타임에 해당 식별자는 변수 액세스로 평가됩니다. 파서 초기에 이름을 Expr.Variable로 래핑하면 확인자가 확인 정보를 걸 수 있는 객체를 제공합니다.
 
-The new parser code follows the grammar directly.
+새로운 파서 코드는 문법을 직접 따릅니다.
 
 ^code parse-superclass (1 before, 1 after)
 
-Once we've (possibly) parsed a superclass declaration, we store it in the AST.
+슈퍼클래스 선언을 (아마도) 구문 분석한 후, AST에 저장합니다.
 
 ^code construct-class-ast (2 before, 1 after)
 
-If we didn't parse a superclass clause, the superclass expression will be
-`null`. We'll have to make sure the later passes check for that. The first of
-those is the resolver.
+슈퍼클래스 절을 구문 분석하지 않으면, 슈퍼클래스 표현식은 `null`이 됩니다. 나중 패스에서 그것을 확인해야 합니다. 그 중 첫 번째는 확인자입니다.
 
 ^code resolve-superclass (1 before, 2 after)
 
-The class declaration AST node has a new subexpression, so we traverse into and
-resolve that. Since classes are usually declared at the top level, the
-superclass name will most likely be a global variable, so this doesn't usually
-do anything useful. However, Lox allows class declarations even inside blocks,
-so it's possible the superclass name refers to a local variable. In that case,
-we need to make sure it's resolved.
+클래스 선언 AST 노드에는 새로운 하위 표현식이 있으므로, 그것으로 순회하고 확인합니다. 클래스는 보통 최상위 수준에서 선언되므로, 슈퍼클래스 이름은 대부분 전역 변수가 될 것이므로, 이것은 보통 유용한 일을 하지 않습니다. 그러나 Lox는 블록 내에서도 클래스 선언을 허용하므로, 슈퍼클래스 이름이 지역 변수를 참조할 가능성이 있습니다. 그 경우, 확인되었는지 확인해야 합니다.
 
-Because even well-intentioned programmers sometimes write weird code, there's a
-silly edge case we need to worry about while we're in here. Take a look at this:
+선의의 프로그래머조차도 때때로 이상한 코드를 작성하기 때문에, 여기에 있는 동안 걱정해야 할 어리석은 엣지 케이스가 있습니다. 이것을 보십시오:
 
 ```lox
 class Oops < Oops {}
 ```
 
-There's no way this will do anything useful, and if we let the runtime try to
-run this, it will break the expectation the interpreter has about there not
-being cycles in the inheritance chain. The safest thing is to detect this case
-statically and report it as an error.
+이것이 유용한 일을 할 방법은 없으며, 런타임이 이것을 실행하도록 허용하면, 상속 체인에 주기가 없다는 인터프리터의 기대를 깨뜨릴 것입니다. 가장 안전한 것은 이 경우를 정적으로 감지하고 오류로 보고하는 것입니다.
 
 ^code inherit-self (2 before, 1 after)
 
-Assuming the code resolves without error, the AST travels to the interpreter.
+코드가 오류 없이 확인된다고 가정하면, AST는 인터프리터로 이동합니다.
 
 ^code interpret-superclass (1 before, 1 after)
 
-If the class has a superclass expression, we evaluate it. Since that could
-potentially evaluate to some other kind of object, we have to check at runtime
-that the thing we want to be the superclass is actually a class. Bad things
-would happen if we allowed code like:
+클래스에 슈퍼클래스 표현식이 있으면, 평가합니다. 그것이 잠재적으로 다른 종류의 객체로 평가될 수 있으므로, 슈퍼클래스가 되기를 원하는 것이 실제로 클래스인지 런타임에 확인해야 합니다. 다음과 같은 코드를 허용하면 나쁜 일이 발생할 것입니다:
 
 ```lox
 var NotAClass = "I am totally not a class";
@@ -165,57 +102,40 @@ var NotAClass = "I am totally not a class";
 class Subclass < NotAClass {} // ?!
 ```
 
-Assuming that check passes, we continue on. Executing a class declaration turns
-the syntactic representation of a class -- its AST node -- into its runtime
-representation, a LoxClass object. We need to plumb the superclass through to
-that too. We pass the superclass to the constructor.
+해당 확인이 통과한다고 가정하면, 계속 진행합니다. 클래스 선언을 실행하면 클래스의 구문적 표현(AST 노드)이 런타임 표현인 LoxClass 객체로 바뀝니다. 슈퍼클래스도 그것으로 연결해야 합니다. 슈퍼클래스를 생성자에 전달합니다.
 
 ^code interpreter-construct-class (3 before, 1 after)
 
-The constructor stores it in a field.
+생성자는 그것을 필드에 저장합니다.
 
 ^code lox-class-constructor (1 after)
 
-Which we declare here:
+여기서 선언합니다:
 
 ^code lox-class-superclass-field (1 before, 1 after)
 
-With that, we can define classes that are subclasses of other classes. Now, what
-does having a superclass actually *do?*
+그것으로, 다른 클래스의 서브클래스인 클래스를 정의할 수 있습니다. 이제, 슈퍼클래스를 갖는 것이 실제로 *무엇을* 합니까?
 
-## Inheriting Methods
+## 메소드 상속
 
-Inheriting from another class means that everything that's <span
-name="liskov">true</span> of the superclass should be true, more or less, of the
-subclass. In statically typed languages, that carries a lot of implications. The
-sub*class* must also be a sub*type*, and the memory layout is controlled so that
-you can pass an instance of a subclass to a function expecting a superclass and
-it can still access the inherited fields correctly.
+다른 클래스에서 상속한다는 것은 슈퍼클래스에 대해 <span
+name="liskov">참</span>인 모든 것이 서브클래스에 대해서도 어느 정도 참이어야 함을 의미합니다. 정적으로 타입이 지정된 언어에서는, 그것은 많은 의미를 내포합니다. 서브*클래스*는 또한 서브*타입*이어야 하며, 메모리 레이아웃은 서브클래스의 인스턴스를 슈퍼클래스를 기대하는 함수에 전달할 수 있고 상속된 필드에 올바르게 액세스할 수 있도록 제어됩니다.
 
 <aside name="liskov">
 
-A fancier name for this hand-wavey guideline is the [*Liskov substitution
-principle*][liskov]. Barbara Liskov introduced it in a keynote during the
-formative period of object-oriented programming.
+이 손짓하는 지침에 대한 더 멋진 이름은 [*리스코프 대체 원칙*][liskov]입니다. 바바라 리스코프는 객체 지향 프로그래밍의 형성기에 기조 연설에서 그것을 소개했습니다.
 
 [liskov]: https://en.wikipedia.org/wiki/Liskov_substitution_principle
 
 </aside>
 
-Lox is a dynamically typed language, so our requirements are much simpler.
-Basically, it means that if you can call some method on an instance of the
-superclass, you should be able to call that method when given an instance of the
-subclass. In other words, methods are inherited from the superclass.
+Lox는 동적으로 타입이 지정된 언어이므로, 우리 요구 사항은 훨씬 간단합니다. 기본적으로, 슈퍼클래스의 인스턴스에서 어떤 메소드를 호출할 수 있다면, 서브클래스의 인스턴스가 주어졌을 때 해당 메소드를 호출할 수 있어야 함을 의미합니다. 즉, 메소드는 슈퍼클래스에서 상속됩니다.
 
-This lines up with one of the goals of inheritance -- to give users a way to
-reuse code across classes. Implementing this in our interpreter is
-astonishingly easy.
+이것은 상속의 목표 중 하나인 클래스 간에 코드를 재사용할 수 있는 방법을 사용자에게 제공하는 것과 일치합니다. 인터프리터에서 이것을 구현하는 것은 놀라울 정도로 쉽습니다.
 
 ^code find-method-recurse-superclass (3 before, 1 after)
 
-That's literally all there is to it. When we are looking up a method on an
-instance, if we don't find it on the instance's class, we recurse up through the
-superclass chain and look there. Give it a try:
+말 그대로 그것이 전부입니다. 인스턴스에서 메소드를 찾을 때, 인스턴스의 클래스에서 찾지 못하면, 슈퍼클래스 체인을 재귀적으로 탐색하여 거기서 찾습니다. 시도해 보십시오:
 
 ```lox
 class Doughnut {
@@ -229,26 +149,15 @@ class BostonCream < Doughnut {}
 BostonCream().cook();
 ```
 
-There we go, half of our inheritance features are complete with only three lines
-of Java code.
+됐습니다, 상속 기능의 절반이 단 세 줄의 자바 코드로 완료되었습니다.
 
-## Calling Superclass Methods
+## 슈퍼클래스 메소드 호출
 
-In `findMethod()` we look for a method on the current class *before* walking up
-the superclass chain. If a method with the same name exists in both the subclass
-and the superclass, the subclass one takes precedence or **overrides** the
-superclass method. Sort of like how variables in inner scopes shadow outer ones.
+`findMethod()`에서, 슈퍼클래스 체인을 걷기 *전에* 현재 클래스에서 메소드를 찾습니다. 동일한 이름의 메소드가 서브클래스와 슈퍼클래스 모두에 존재하면, 서브클래스 것이 우선하거나 슈퍼클래스 메소드를 **재정의**합니다. 내부 범위의 변수가 외부 변수를 가리는 것과 같습니다.
 
-That's great if the subclass wants to *replace* some superclass behavior
-completely. But, in practice, subclasses often want to *refine* the superclass's
-behavior. They want to do a little work specific to the subclass, but also
-execute the original superclass behavior too.
+서브클래스가 일부 슈퍼클래스 동작을 완전히 *대체*하고 싶다면 좋습니다. 하지만, 실제로는 서브클래스가 종종 슈퍼클래스의 동작을 *구체화*하고 싶어합니다. 서브클래스에 특정한 약간의 작업을 수행하고, 원래 슈퍼클래스 동작도 실행하고 싶어합니다.
 
-However, since the subclass has overridden the method, there's no way to refer
-to the original one. If the subclass method tries to call it by name, it will
-just recursively hit its own override. We need a way to say "Call this method,
-but look for it directly on my superclass and ignore my override". Java uses
-`super` for this, and we'll use that same syntax in Lox. Here is an example:
+그러나, 서브클래스가 메소드를 재정의했기 때문에, 원래 것을 참조할 방법이 없습니다. 서브클래스 메소드가 이름으로 호출하려고 하면, 자신의 재정의를 재귀적으로 호출하게 됩니다. "이 메소드를 호출하되, 내 슈퍼클래스에서 직접 찾고 내 재정의는 무시하라"고 말할 방법이 필요합니다. 자바는 이를 위해 `super`를 사용하며, Lox에서도 동일한 구문을 사용할 것입니다. 예는 다음과 같습니다:
 
 ```lox
 class Doughnut {
@@ -267,30 +176,24 @@ class BostonCream < Doughnut {
 BostonCream().cook();
 ```
 
-If you run this, it should print:
+이것을 실행하면 다음과 같이 인쇄되어야 합니다:
 
 ```text
 Fry until golden brown.
 Pipe full of custard and coat with chocolate.
 ```
 
-We have a new expression form. The `super` keyword, followed by a dot and an
-identifier, looks for a method with that name. Unlike calls on `this`, the search
-starts at the superclass.
+새로운 표현식 형식이 있습니다. `super` 키워드, 점, 식별자가 뒤따르는 것은 해당 이름의 메소드를 찾습니다. `this`에 대한 호출과 달리, 검색은 슈퍼클래스에서 시작됩니다.
 
-### Syntax
+### 구문
 
-With `this`, the keyword works sort of like a magic variable, and the expression
-is that one lone token. But with `super`, the subsequent `.` and property name
-are inseparable parts of the `super` expression. You can't have a bare `super`
-token all by itself.
+`this`의 경우, 키워드는 마법 변수처럼 작동하며, 표현식은 해당 단일 토큰입니다. 하지만 `super`의 경우, 후속 `.`와 속성 이름은 `super` 표현식의 분리할 수 없는 부분입니다. 맨 `super` 토큰만으로는 가질 수 없습니다.
 
 ```lox
-print super; // Syntax error.
+print super; // 구문 오류.
 ```
 
-So the new clause we add to the `primary` rule in our grammar includes the
-property access as well.
+따라서 `primary` 규칙에 추가하는 새로운 절에는 속성 액세스도 포함됩니다.
 
 ```ebnf
 primary        → "true" | "false" | "nil" | "this"
@@ -298,45 +201,35 @@ primary        → "true" | "false" | "nil" | "this"
                | "super" "." IDENTIFIER ;
 ```
 
-Typically, a `super` expression is used for a method call, but, as with regular
-methods, the argument list is *not* part of the expression. Instead, a super
-*call* is a super *access* followed by a function call. Like other method calls,
-you can get a handle to a superclass method and invoke it separately.
+일반적으로, `super` 표현식은 메소드 호출에 사용되지만, 일반 메소드와 마찬가지로, 인수 목록은 표현식의 *일부가 아닙니다*. 대신, 슈퍼 *호출*은 슈퍼 *액세스* 뒤에 함수 호출이 오는 것입니다. 다른 메소드 호출과 마찬가지로, 슈퍼클래스 메소드에 대한 핸들을 가져와 별도로 호출할 수 있습니다.
 
 ```lox
 var method = super.cook;
 method();
 ```
 
-So the `super` expression itself contains only the token for the `super` keyword
-and the name of the method being looked up. The corresponding <span
-name="super-ast">syntax tree node</span> is thus:
+따라서 `super` 표현식 자체에는 `super` 키워드에 대한 토큰과 조회되는 메소드의 이름만 포함됩니다. 해당 <span
+name="super-ast">구문 트리 노드</span>는 다음과 같습니다:
 
 ^code super-expr (1 before, 1 after)
 
 <aside name="super-ast">
 
-The generated code for the new node is in [Appendix II][appendix-super].
+새 노드에 대한 생성된 코드는 [부록 II][appendix-super]에 있습니다.
 
 [appendix-super]: appendix-ii.html#super-expression
 
 </aside>
 
-Following the grammar, the new parsing code goes inside our existing `primary()`
-method.
+문법에 따라, 새로운 구문 분석 코드는 기존 `primary()` 메소드 내부에 들어갑니다.
 
 ^code parse-super (2 before, 2 after)
 
-A leading `super` keyword tells us we've hit a `super` expression. After that we
-consume the expected `.` and method name.
+선행 `super` 키워드는 `super` 표현식에 도달했음을 알려줍니다. 그 후 예상되는 `.`와 메소드 이름을 소비합니다.
 
-### Semantics
+### 의미론
 
-Earlier, I said a `super` expression starts the method lookup from "the
-superclass", but *which* superclass? The naïve answer is the superclass of
-`this`, the object the surrounding method was called on. That coincidentally
-produces the right behavior in a lot of cases, but that's not actually correct.
-Gaze upon:
+이전에, `super` 표현식은 "슈퍼클래스"에서 메소드 조회를 시작한다고 말했지만, *어떤* 슈퍼클래스일까요? 순진한 대답은 `this`의 슈퍼클래스, 즉 주변 메소드가 호출된 객체입니다. 그것은 우연히 많은 경우에 올바른 동작을 생성하지만, 실제로는 올바르지 않습니다. 다음을 보십시오:
 
 ```lox
 class A {
@@ -359,172 +252,110 @@ class C < B {}
 
 C().test();
 ```
-Translate this program to Java, C#, or C++ and it will print "A method", which
-is what we want Lox to do too. When this program runs, inside the body of
-`test()`, `this` is an instance of C. The superclass of C is B, but that is
-*not* where the lookup should start. If it did, we would hit B's `method()`.
+이 프로그램을 자바, C# 또는 C++로 번역하면 "A method"를 인쇄하며, 이것이 우리가 Lox에서도 원하는 것입니다. 이 프로그램이 실행될 때, `test()`의 본문 내에서, `this`는 C의 인스턴스입니다. C의 슈퍼클래스는 B이지만, 그것이 조회가 시작되어야 하는 곳은 *아닙니다*. 만약 그랬다면, B의 `method()`를 호출하게 될 것입니다.
 
-Instead, lookup should start on the superclass of *the class containing the
-`super` expression*. In this case, since `test()` is defined inside B, the
-`super` expression inside it should start the lookup on *B*&rsquo;s superclass
--- A.
+대신, 조회는 *`super` 표현식을 포함하는 클래스*의 슈퍼클래스에서 시작해야 합니다. 이 경우, `test()`가 B 내에 정의되어 있으므로, 그 안의 `super` 표현식은 *B*의 슈퍼클래스인 A에서 조회를 시작해야 합니다.
 
 <span name="flow"></span>
 
-<img src="image/inheritance/classes.png" alt="The call chain flowing through the classes." />
+<img src="image/inheritance/classes.png" alt="클래스를 통해 흐르는 호출 체인입니다." />
 
 <aside name="flow">
 
-The execution flow looks something like this:
+실행 흐름은 다음과 같습니다:
 
-1. We call `test()` on an instance of C.
+1. C의 인스턴스에서 `test()`를 호출합니다.
 
-2. That enters the `test()` method inherited from B. That calls
-   `super.method()`.
+2. B에서 상속된 `test()` 메소드로 들어갑니다. 그것은 `super.method()`를 호출합니다.
 
-3. The superclass of B is A, so that chains to `method()` on A, and the program
-   prints "A method".
+3. B의 슈퍼클래스는 A이므로, A의 `method()`로 연결되고, 프로그램은 "A method"를 인쇄합니다.
 
 </aside>
 
-Thus, in order to evaluate a `super` expression, we need access to the
-superclass of the class definition surrounding the call. Alack and alas, at the
-point in the interpreter where we are executing a `super` expression, we don't
-have that easily available.
+따라서, `super` 표현식을 평가하려면, 호출을 둘러싸는 클래스 정의의 슈퍼클래스에 액세스해야 합니다. 아아, 인터프리터에서 `super` 표현식을 실행하는 지점에서는 그것을 쉽게 사용할 수 없습니다.
 
-We *could* add a field to LoxFunction to store a reference to the LoxClass that
-owns that method. The interpreter would keep a reference to the
-currently executing LoxFunction so that we could look it up later when we hit a
-`super` expression. From there, we'd get the LoxClass of the method, then its
-superclass.
+LoxFunction에 해당 메소드를 소유하는 LoxClass에 대한 참조를 저장하는 필드를 *추가*할 수 있습니다. 인터프리터는 현재 실행 중인 LoxFunction에 대한 참조를 유지하여 나중에 `super` 표현식을 만났을 때 조회할 수 있도록 합니다. 거기서부터, 메소드의 LoxClass를 얻은 다음, 그 슈퍼클래스를 얻습니다.
 
-That's a lot of plumbing. In the [last chapter][], we had a similar problem when
-we needed to add support for `this`. In that case, we used our existing
-environment and closure mechanism to store a reference to the current object.
-Could we do something similar for storing the superclass<span
-name="rhetorical">?</span> Well, I probably wouldn't be talking about it if the
-answer was no, so... yes.
+그것은 많은 배관 작업입니다. [지난 장][last chapter]에서, `this`에 대한 지원을 추가해야 할 때 비슷한 문제가 있었습니다. 그 경우, 기존 환경 및 클로저 메커니즘을 사용하여 현재 객체에 대한 참조를 저장했습니다. 슈퍼클래스를 저장하기 위해 비슷한 작업을 할 수 있을까요<span
+name="rhetorical">?</span> 음, 대답이 아니었다면 그것에 대해 이야기하지 않았을 것이므로... 네.
 
 <aside name="rhetorical">
 
-Does anyone even like rhetorical questions?
+수사적 질문을 좋아하는 사람이 있습니까?
 
 </aside>
 
 [last chapter]: classes.html
 
-One important difference is that we bound `this` when the method was *accessed*.
-The same method can be called on different instances and each needs its own
-`this`. With `super` expressions, the superclass is a fixed property of the
-*class declaration itself*. Every time you evaluate some `super` expression, the
-superclass is always the same.
+한 가지 중요한 차이점은 메소드가 *액세스*될 때 `this`를 바인딩했다는 것입니다. 동일한 메소드를 다른 인스턴스에서 호출할 수 있으며, 각각은 자체 `this`가 필요합니다. `super` 표현식의 경우, 슈퍼클래스는 *클래스 선언 자체*의 고정된 속성입니다. `super` 표현식을 평가할 때마다, 슈퍼클래스는 항상 동일합니다.
 
-That means we can create the environment for the superclass once, when the class
-definition is executed. Immediately before we define the methods, we make a new
-environment to bind the class's superclass to the name `super`.
+즉, 클래스 정의가 실행될 때 슈퍼클래스에 대한 환경을 한 번 만들 수 있습니다. 메소드를 정의하기 직전에, 클래스의 슈퍼클래스를 `super`라는 이름에 바인딩하기 위해 새로운 환경을 만듭니다.
 
-<img src="image/inheritance/superclass.png" alt="The superclass environment." />
+<img src="image/inheritance/superclass.png" alt="슈퍼클래스 환경입니다." />
 
-When we create the LoxFunction runtime representation for each method, that is
-the environment they will capture in their closure. Later, when a method is
-invoked and `this` is bound, the superclass environment becomes the parent for
-the method's environment, like so:
+각 메소드에 대한 LoxFunction 런타임 표현을 만들 때, 그것이 클로저에 캡처할 환경입니다. 나중에, 메소드가 호출되고 `this`가 바인딩될 때, 슈퍼클래스 환경은 메소드의 환경에 대한 부모가 됩니다. 다음과 같이:
 
-<img src="image/inheritance/environments.png" alt="The environment chain including the superclass environment." />
+<img src="image/inheritance/environments.png" alt="슈퍼클래스 환경을 포함한 환경 체인입니다." />
 
-That's a lot of machinery, but we'll get through it a step at a time. Before we
-can get to creating the environment at runtime, we need to handle the
-corresponding scope chain in the resolver.
+그것은 많은 기계 장치이지만, 한 번에 한 단계씩 해낼 것입니다. 런타임에 환경을 생성하기 전에, 확인자에서 해당 범위 체인을 처리해야 합니다.
 
 ^code begin-super-scope (2 before, 2 after)
 
-If the class declaration has a superclass, then we create a new scope
-surrounding all of its methods. In that scope, we define the name "super". Once
-we're done resolving the class's methods, we discard that scope.
+클래스 선언에 슈퍼클래스가 있으면, 모든 메소드를 둘러싸는 새로운 범위를 만듭니다. 해당 범위에서, "super"라는 이름을 정의합니다. 클래스의 메소드 확인을 마치면, 해당 범위를 버립니다.
 
 ^code end-super-scope (2 before, 1 after)
 
-It's a minor optimization, but we only create the superclass environment if the
-class actually *has* a superclass. There's no point creating it when there isn't
-a superclass since there'd be no superclass to store in it anyway.
+사소한 최적화이지만, 클래스에 실제로 슈퍼클래스가 *있는* 경우에만 슈퍼클래스 환경을 만듭니다. 슈퍼클래스가 없으면 어쨌든 저장할 슈퍼클래스가 없으므로 만들 이유가 없습니다.
 
-With "super" defined in a scope chain, we are able to resolve the `super`
-expression itself.
+범위 체인에 "super"가 정의되어 있으므로, `super` 표현식 자체를 확인할 수 있습니다.
 
 ^code resolve-super-expr
 
-We resolve the `super` token exactly as if it were a variable. The resolution
-stores the number of hops along the environment chain that the interpreter needs
-to walk to find the environment where the superclass is stored.
+`super` 토큰을 변수인 것처럼 정확하게 확인합니다. 확인은 인터프리터가 슈퍼클래스가 저장된 환경을 찾기 위해 걸어야 하는 환경 체인을 따라 홉 수를 저장합니다.
 
-This code is mirrored in the interpreter. When we evaluate a subclass
-definition, we create a new environment.
+이 코드는 인터프리터에서 미러링됩니다. 서브클래스 정의를 평가할 때, 새로운 환경을 만듭니다.
 
 ^code begin-superclass-environment (6 before, 2 after)
 
-Inside that environment, we store a reference to the superclass -- the actual
-LoxClass object for the superclass which we have now that we are in the runtime.
-Then we create the LoxFunctions for each method. Those will capture the current
-environment -- the one where we just bound "super" -- as their closure, holding
-on to the superclass like we need. Once that's done, we pop the environment.
+해당 환경 내에서, 슈퍼클래스에 대한 참조를 저장합니다. 즉, 이제 런타임에 있는 슈퍼클래스에 대한 실제 LoxClass 객체입니다. 그런 다음 각 메소드에 대한 LoxFunctions를 만듭니다. 그것들은 현재 환경, 즉 "super"를 방금 바인딩한 환경을 클로저로 캡처하여 필요한 대로 슈퍼클래스를 유지합니다. 그것이 끝나면, 환경을 팝합니다.
 
 ^code end-superclass-environment (2 before, 2 after)
 
-We're ready to interpret `super` expressions themselves. There are a few moving
-parts, so we'll build this method up in pieces.
+`super` 표현식 자체를 해석할 준비가 되었습니다. 몇 가지 움직이는 부분이 있으므로, 이 메소드를 조각으로 만들 것입니다.
 
 ^code interpreter-visit-super
 
-First, the work we've been leading up to. We look up the surrounding class's
-superclass by looking up "super" in the proper environment.
+먼저, 우리가 이끌어온 작업입니다. 적절한 환경에서 "super"를 조회하여 둘러싸는 클래스의 슈퍼클래스를 조회합니다.
 
-When we access a method, we also need to bind `this` to the object the method is
-accessed from. In an expression like `doughnut.cook`, the object is whatever we
-get from evaluating `doughnut`. In a `super` expression like `super.cook`, the
-current object is implicitly the *same* current object that we're using. In
-other words, `this`. Even though we are looking up the *method* on the
-superclass, the *instance* is still `this`.
+메소드를 액세스할 때, `this`를 메소드가 액세스된 객체에 바인딩해야 합니다. `doughnut.cook`와 같은 표현식에서, 객체는 `doughnut`을 평가하여 얻는 것입니다. `super.cook`와 같은 `super` 표현식에서, 현재 객체는 암시적으로 우리가 사용하는 *동일한* 현재 객체입니다. 즉, `this`입니다. *메소드*를 슈퍼클래스에서 조회하더라도, *인스턴스*는 여전히 `this`입니다.
 
-Unfortunately, inside the `super` expression, we don't have a convenient node
-for the resolver to hang the number of hops to `this` on. Fortunately, we do
-control the layout of the environment chains. The environment where "this" is
-bound is always right inside the environment where we store "super".
+불행히도, `super` 표현식 내에서, 확인자가 `this`에 대한 홉 수를 걸 수 있는 편리한 노드가 없습니다. 다행히도, 우리는 환경 체인의 레이아웃을 제어합니다. "this"가 바인딩된 환경은 항상 "super"를 저장하는 환경 바로 안에 있습니다.
 
 ^code super-find-this (2 before, 1 after)
 
-Offsetting the distance by one looks up "this" in that inner environment. I
-admit this isn't the most <span name="elegant">elegant</span> code, but it
-works.
+거리를 1만큼 오프셋하면 해당 내부 환경에서 "this"를 조회합니다. 이것이 가장 <span name="elegant">우아한</span> 코드는 아니라는 것을 인정하지만, 작동합니다.
 
 <aside name="elegant">
 
-Writing a book that includes every single line of code for a program means I
-can't hide the hacks by leaving them as an "exercise for the reader".
+프로그램에 대한 모든 단일 코드 줄을 포함하는 책을 쓰는 것은 해킹을 "독자를 위한 연습"으로 남겨두어 숨길 수 없다는 것을 의미합니다.
 
 </aside>
 
-Now we're ready to look up and bind the method, starting at the superclass.
+이제 슈퍼클래스에서 시작하여 메소드를 조회하고 바인딩할 준비가 되었습니다.
 
 ^code super-find-method (2 before, 1 after)
 
-This is almost exactly like the code for looking up a method of a get
-expression, except that we call `findMethod()` on the superclass instead of on
-the class of the current object.
+이것은 get 표현식의 메소드를 조회하는 코드와 거의 정확히 동일하지만, 현재 객체의 클래스 대신 슈퍼클래스에서 `findMethod()`를 호출한다는 점만 다릅니다.
 
-That's basically it. Except, of course, that we might *fail* to find the method.
-So we check for that too.
+기본적으로 그것이 전부입니다. 물론, 메소드를 *찾지 못할* 수도 있다는 점을 제외하고는 말입니다. 그래서 그것도 확인합니다.
 
 ^code super-no-method (2 before, 2 after)
 
-There you have it! Take that BostonCream example earlier and give it a try.
-Assuming you and I did everything right, it should fry it first, then stuff it
-with cream.
+됐습니다! 이전에 보스턴크림 예제를 가져와 시도해 보십시오. 당신과 내가 모든 것을 올바르게 했다면, 먼저 튀긴 다음 크림으로 채워야 합니다.
 
-### Invalid uses of super
+### super의 잘못된 사용
 
-As with previous language features, our implementation does the right thing when
-the user writes correct code, but we haven't bulletproofed the intepreter
-against bad code. In particular, consider:
+이전 언어 기능과 마찬가지로, 우리 구현은 사용자가 올바른 코드를 작성할 때 올바른 작업을 수행하지만, 잘못된 코드에 대해 인터프리터를 방탄 처리하지는 않았습니다. 특히, 다음을 고려하십시오:
 
 ```lox
 class Eclair {
@@ -535,72 +366,54 @@ class Eclair {
 }
 ```
 
-This class has a `super` expression, but no superclass. At runtime, the code for
-evaluating `super` expressions assumes that "super" was successfully resolved
-and will be found in the environment. That's going to fail here because there is
-no surrounding environment for the superclass since there is no superclass. The
-JVM will throw an exception and bring our interpreter to its knees.
+이 클래스에는 `super` 표현식이 있지만, 슈퍼클래스는 없습니다. 런타임에, `super` 표현식을 평가하는 코드는 "super"가 성공적으로 확인되었고 환경에서 발견될 것이라고 가정합니다. 슈퍼클래스가 없으므로 슈퍼클래스에 대한 주변 환경이 없기 때문에 여기서 실패할 것입니다. JVM은 예외를 던지고 우리 인터프리터를 무릎 꿇게 할 것입니다.
 
-Heck, there are even simpler broken uses of super:
+이런, 더 간단한 깨진 super 사용법도 있습니다:
 
 ```lox
 super.notEvenInAClass();
 ```
 
-We could handle errors like these at runtime by checking to see if the lookup
-of "super" succeeded. But we can tell statically -- just by looking at the
-source code -- that Eclair has no superclass and thus no `super` expression will
-work inside it. Likewise, in the second example, we know that the `super`
-expression is not even inside a method body.
+"super" 조회가 성공했는지 확인하여 런타임에 이러한 오류를 처리할 수 있습니다. 하지만 Eclair에 슈퍼클래스가 없으므로 그 안의 `super` 표현식이 작동하지 않을 것이라는 것을 정적으로, 즉 소스 코드를 보는 것만으로 알 수 있습니다. 마찬가지로, 두 번째 예에서, `super` 표현식이 메소드 본문 내에 있지도 않다는 것을 알고 있습니다.
 
-Even though Lox is dynamically typed, that doesn't mean we want to defer
-*everything* to runtime. If the user made a mistake, we'd like to help them find
-it sooner rather than later. So we'll report these errors statically, in the
-resolver.
+Lox는 동적으로 타입이 지정되었지만, *모든 것*을 런타임으로 미루고 싶다는 의미는 아닙니다. 사용자가 실수를 했다면, 가능한 한 빨리 그것을 찾는 데 도움을 주고 싶습니다. 그래서 이러한 오류를 정적으로, 확인자에서 보고할 것입니다.
 
-First, we add a new case to the enum we use to keep track of what kind of class
-is surrounding the current code being visited.
+먼저, 현재 방문 중인 코드를 둘러싸는 클래스의 종류를 추적하는 데 사용하는 열거형에 새로운 케이스를 추가합니다.
 
 ^code class-type-subclass (1 before, 1 after)
 
-We'll use that to distinguish when we're inside a class that has a superclass
-versus one that doesn't. When we resolve a class declaration, we set that if the
-class is a subclass.
+슈퍼클래스가 있는 클래스와 그렇지 않은 클래스 내에 있을 때를 구별하는 데 사용할 것입니다. 클래스 선언을 확인할 때, 클래스가 서브클래스이면 그것을 설정합니다.
 
 ^code set-current-subclass (1 before, 1 after)
 
-Then, when we resolve a `super` expression, we check to see that we are
-currently inside a scope where that's allowed.
+그런 다음, `super` 표현식을 확인할 때, 현재 허용되는 범위 내에 있는지 확인합니다.
 
 ^code invalid-super (1 before, 1 after)
 
-If not -- oopsie! -- the user made a mistake.
+그렇지 않으면, 이런! 사용자가 실수를 했습니다.
 
-## Conclusion
+## 결론
 
-We made it! That final bit of error handling is the last chunk of code needed to
-complete our Java implementation of Lox. This is a real <span
-name="superhero">accomplishment</span> and one you should be proud of. In the
-past dozen chapters and a thousand or so lines of code, we have learned and
-implemented...
+해냈습니다! 해당 마지막 오류 처리 비트는 Lox의 자바 구현을 완료하는 데 필요한 마지막 코드 덩어리입니다. 이것은 진정한 <span
+name="superhero">성취</span>이며, 자랑스러워해야 할 일입니다. 지난 12개의 챕터와 천 줄 정도의 코드에서, 우리는 다음을 배우고 구현했습니다...
 
-* [tokens and lexing][4],
-* [abstract syntax trees][5],
-* [recursive descent parsing][6],
-* prefix and infix expressions,
-* runtime representation of objects,
-* [interpreting code using the Visitor pattern][7],
-* [lexical scope][8],
-* environment chains for storing variables,
-* [control flow][9],
-* [functions with parameters][10],
-* closures,
-* [static variable resolution and error detection][11],
-* [classes][12],
-* constructors,
-* fields,
-* methods, and finally,
-* inheritance.
+* [토큰 및 어휘 분석][4],
+* [추상 구문 트리][5],
+* [재귀 하강 구문 분석][6],
+* 접두사 및 중위 표현식,
+* 객체의 런타임 표현,
+* [방문자 패턴을 사용한 코드 해석][7],
+* [어휘 범위][8],
+* 변수 저장을 위한 환경 체인,
+* [제어 흐름][9],
+* [매개변수가 있는 함수][10],
+* 클로저,
+* [정적 변수 확인 및 오류 감지][11],
+* [클래스][12],
+* 생성자,
+* 필드,
+* 메소드, 그리고 마지막으로,
+* 상속.
 
 [4]: scanning.html
 [5]: representing-code.html
@@ -614,64 +427,37 @@ implemented...
 
 <aside name="superhero">
 
-<img src="image/inheritance/superhero.png" alt="You, being your bad self." />
+<img src="image/inheritance/superhero.png" alt="당신, 당신의 나쁜 자신." />
 
 </aside>
 
-We did all of that from scratch, with no external dependencies or magic tools.
-Just you and I, our respective text editors, a couple of collection classes in
-the Java standard library, and the JVM runtime.
+외부 종속성이나 마법 도구 없이, 처음부터 모든 것을 했습니다. 당신과 나, 각자의 텍스트 편집기, 자바 표준 라이브러리의 몇 가지 컬렉션 클래스, 그리고 JVM 런타임만으로.
 
-This marks the end of Part II, but not the end of the book. Take a break. Maybe
-write a few fun Lox programs and run them in your interpreter. (You may want to
-add a few more native methods for things like reading user input.) When you're
-refreshed and ready, we'll embark on our [next adventure][].
+이것으로 2부가 끝나지만, 책이 끝나는 것은 아닙니다. 휴식을 취하십시오. 아마도 몇 가지 재미있는 Lox 프로그램을 작성하고 인터프리터에서 실행해 보십시오. (사용자 입력을 읽는 것과 같은 몇 가지 네이티브 메소드를 추가하고 싶을 수도 있습니다.) 기운을 차리고 준비가 되면, [다음 모험][next adventure]을 시작할 것입니다.
 
 [next adventure]: a-bytecode-virtual-machine.html
 
 <div class="challenges">
 
-## Challenges
+## 도전 과제
 
-1.  Lox supports only *single inheritance* -- a class may have a single
-    superclass and that's the only way to reuse methods across classes. Other
-    languages have explored a variety of ways to more freely reuse and share
-    capabilities across classes: mixins, traits, multiple inheritance, virtual
-    inheritance, extension methods, etc.
+1.  Lox는 *단일 상속*만 지원합니다. 클래스는 단일 슈퍼클래스를 가질 수 있으며, 그것이 클래스 간에 메소드를 재사용하는 유일한 방법입니다. 다른 언어는 믹스인, 트레이트, 다중 상속, 가상 상속, 확장 메소드 등 클래스 간에 기능을 더 자유롭게 재사용하고 공유하는 다양한 방법을 탐구했습니다.
 
-    If you were to add some feature along these lines to Lox, which would you
-    pick and why? If you're feeling courageous (and you should be at this
-    point), go ahead and add it.
+    이러한 기능 중 하나를 Lox에 추가한다면, 어떤 것을 선택하고 왜 그렇게 하시겠습니까? 용기가 있다면(그리고 이 시점에서는 그래야 합니다), 추가해 보십시오.
 
-1.  In Lox, as in most other object-oriented languages, when looking up a
-    method, we start at the bottom of the class hierarchy and work our way up --
-    a subclass's method is preferred over a superclass's. In order to get to the
-    superclass method from within an overriding method, you use `super`.
+1.  Lox에서는 대부분의 다른 객체 지향 언어와 마찬가지로, 메소드를 조회할 때 클래스 계층의 맨 아래에서 시작하여 위로 올라갑니다. 서브클래스의 메소드가 슈퍼클래스의 메소드보다 우선합니다. 재정의하는 메소드 내에서 슈퍼클래스 메소드에 액세스하려면 `super`를 사용합니다.
 
-    The language [BETA][] takes the [opposite approach][inner]. When you call a
-    method, it starts at the *top* of the class hierarchy and works *down*. A
-    superclass method wins over a subclass method. In order to get to the
-    subclass method, the superclass method can call `inner`, which is sort of
-    like the inverse of `super`. It chains to the next method down the
-    hierarchy.
+    [BETA][] 언어는 [반대 접근 방식][inner]을 취합니다. 메소드를 호출하면 클래스 계층의 *맨 위*에서 시작하여 *아래로* 내려갑니다. 슈퍼클래스 메소드가 서브클래스 메소드보다 우선합니다. 서브클래스 메소드에 액세스하려면 슈퍼클래스 메소드가 `inner`를 호출할 수 있는데, 이는 `super`의 역과 같습니다. `inner`를 포함하는 클래스와 `this`의 클래스 사이의 상속 체인을 따라 가장 가까운 서브클래스에서 동일한 이름의 메소드를 찾습니다. 일치하는 메소드가 없으면 `inner` 호출은 아무것도 하지 않습니다.
 
-    The superclass method controls when and where the subclass is allowed to
-    refine its behavior. If the superclass method doesn't call `inner` at all,
-    then the subclass has no way of overriding or modifying the superclass's
-    behavior.
+    슈퍼클래스 메소드는 서브클래스가 동작을 구체화할 수 있는 시기와 장소를 제어합니다. 슈퍼클래스 메소드가 `inner`를 전혀 호출하지 않으면 서브클래스는 슈퍼클래스의 동작을 재정의하거나 수정할 방법이 없습니다.
 
-    Take out Lox's current overriding and `super` behavior and replace it with
-    BETA's semantics. In short:
+    Lox의 현재 재정의 및 `super` 동작을 제거하고 BETA의 의미 체계로 바꾸세요. 요약하면:
 
-    *   When calling a method on a class, prefer the method *highest* on the
-        class's inheritance chain.
+    *   클래스에서 메소드를 호출할 때, 클래스의 상속 체인에서 *가장 높은* 메소드가 우선합니다.
 
-    *   Inside the body of a method, a call to `inner` looks for a method with
-        the same name in the nearest subclass along the inheritance chain
-        between the class containing the `inner` and the class of `this`. If
-        there is no matching method, the `inner` call does nothing.
+    *   메소드 본문 내에서 `inner` 호출은 `inner`를 포함하는 클래스와 `this`의 클래스 사이의 상속 체인을 따라 가장 가까운 서브클래스에서 동일한 이름의 메소드를 찾습니다. 일치하는 메소드가 없으면 `inner` 호출은 아무것도 하지 않습니다.
 
-    For example:
+    예를 들어:
 
     ```lox
     class Doughnut {
@@ -691,7 +477,7 @@ refreshed and ready, we'll embark on our [next adventure][].
     BostonCream().cook();
     ```
 
-    This should print:
+    이것은 다음을 인쇄해야 합니다:
 
     ```text
     Fry until golden brown.
@@ -699,9 +485,7 @@ refreshed and ready, we'll embark on our [next adventure][].
     Place in a nice box.
     ```
 
-1.  In the chapter where I introduced Lox, [I challenged you][challenge] to
-    come up with a couple of features you think the language is missing. Now
-    that you know how to build an interpreter, implement one of those features.
+1.  Lox를 소개한 장에서, [저는 당신에게 도전했습니다][challenge] 언어에 빠졌다고 생각하는 몇 가지 기능을 생각해 내도록. 이제 인터프리터를 만드는 방법을 알았으니, 해당 기능 중 하나를 구현하십시오.
 
 [challenge]: the-lox-language.html#challenges
 [inner]: http://journal.stuffwithstuff.com/2012/12/19/the-impoliteness-of-overriding-methods/

@@ -1,31 +1,16 @@
-> If you find that you're spending almost all your time on theory, start turning
-> some attention to practical things; it will improve your theories. If you find
-> that you're spending almost all your time on practice, start turning some
-> attention to theoretical things; it will improve your practice.
+> 이론에 거의 모든 시간을 보내고 있다면, 실용적인 것에 약간의 주의를 기울이기 시작하세요. 그것이 당신의 이론을 향상시킬 것입니다. 실천에 거의 모든 시간을 보내고 있다면, 이론적인 것에 약간의 주의를 기울이기 시작하세요. 그것이 당신의 실천을 향상시킬 것입니다.
 >
-> <cite>Donald Knuth</cite>
+> <cite>도널드 커누스</cite>
 
-We already have ourselves a complete implementation of Lox with jlox, so why
-isn't the book over yet? Part of this is because jlox relies on the <span
-name="metal">JVM</span> to do lots of things for us. If we want to understand
-how an interpreter works all the way down to the metal, we need to build those
-bits and pieces ourselves.
+우리는 이미 jlox로 Lox의 완전한 구현을 가지고 있는데, 왜 책이 아직 끝나지 않았을까요? 그 이유 중 하나는 jlox가 많은 것을 하기 위해 <span name="metal">JVM</span>에 의존하기 때문입니다. 인터프리터가 어떻게 작동하는지 완전히 이해하려면, 우리는 그 비트와 조각들을 직접 만들어야 합니다.
 
 <aside name="metal">
 
-Of course, our second interpreter relies on the C standard library for basics
-like memory allocation, and the C compiler frees us from details of the
-underlying machine code we're running it on. Heck, that machine code is probably
-implemented in terms of microcode on the chip. And the C runtime relies on the
-operating system to hand out pages of memory. But we have to stop *somewhere* if
-this book is going to fit on your bookshelf.
+물론, 우리의 두 번째 인터프리터는 메모리 할당과 같은 기본 사항에 대해 C 표준 라이브러리에 의존하고, C 컴파일러는 우리가 실행하는 기본 기계 코드의 세부 사항에서 우리를 해방시킵니다. 젠장, 그 기계 코드는 아마도 칩의 마이크로코드로 구현되었을 것입니다. 그리고 C 런타임은 메모리 페이지를 나눠주기 위해 운영 체제에 의존합니다. 하지만 이 책이 당신의 책장에 맞으려면 *어딘가에서* 멈춰야 합니다.
 
 </aside>
 
-An even more fundamental reason that jlox isn't sufficient is that it's too damn
-slow. A tree-walk interpreter is fine for some kinds of high-level, declarative
-languages. But for a general-purpose, imperative language -- even a "scripting"
-language like Lox -- it won't fly. Take this little script:
+jlox가 충분하지 않은 더 근본적인 이유는 너무 느리기 때문입니다. 트리 워크 인터프리터는 일부 종류의 고수준, 선언적 언어에는 괜찮습니다. 하지만 Lox와 같은 "스크립팅" 언어를 포함한 범용, 명령형 언어에는 적합하지 않습니다. 이 작은 스크립트를 보세요:
 
 ```lox
 fun fib(n) {
@@ -41,962 +26,622 @@ print after - before;
 
 <aside name="fib">
 
-This is a comically inefficient way to actually calculate Fibonacci numbers.
-Our goal is to see how fast the *interpreter* runs, not to see how fast of a
-program we can write. A slow program that does a lot of work -- pointless or not
--- is a good test case for that.
+이것은 실제로 피보나치 수를 계산하는 데 있어서 우스꽝스러울 정도로 비효율적인 방법입니다. 우리의 목표는 *인터프리터*가 얼마나 빨리 실행되는지 보는 것이지, 우리가 얼마나 빠른 프로그램을 작성할 수 있는지 보는 것이 아닙니다. 많은 작업을 수행하는 느린 프로그램 -- 무의미하든 아니든 -- 은 그것에 대한 좋은 테스트 케이스입니다.
 
 </aside>
 
-On my laptop, that takes jlox about 72 seconds to execute. An equivalent C
-program finishes in half a second. Our dynamically typed scripting language is
-never going to be as fast as a statically typed language with manual memory
-management, but we don't need to settle for more than *two orders of magnitude*
-slower.
+제 노트북에서, jlox는 실행하는 데 약 72초가 걸립니다. 동등한 C 프로그램은 0.5초 만에 끝납니다. 우리의 동적 타입 스크립팅 언어는 수동 메모리 관리를 사용하는 정적 타입 언어만큼 빠르지는 않겠지만, *두 자릿수* 이상 느린 것에 만족할 필요는 없습니다.
 
-We could take jlox and run it in a profiler and start tuning and tweaking
-hotspots, but that will only get us so far. The execution model -- walking the
-AST -- is fundamentally the wrong design. We can't micro-optimize that to the
-performance we want any more than you can polish an AMC Gremlin into an SR-71
-Blackbird.
+우리는 jlox를 가져와 프로파일러에서 실행하고 핫스팟을 조정하고 수정하기 시작할 수 있지만, 그것만으로는 한계가 있습니다. 실행 모델 -- AST를 순회하는 것 -- 은 근본적으로 잘못된 디자인입니다. AMC Gremlin을 SR-71 Blackbird로 다듬을 수 없는 것처럼, 우리가 원하는 성능으로 마이크로 최적화할 수 없습니다.
 
-We need to rethink the core model. This chapter introduces that model, bytecode,
-and begins our new interpreter, clox.
+핵심 모델을 다시 생각해야 합니다. 이 챕터에서는 그 모델인 바이트코드를 소개하고, 우리의 새로운 인터프리터인 clox를 시작합니다.
 
-## Bytecode?
+## 바이트코드?
 
-In engineering, few choices are without trade-offs. To best understand why we're
-going with bytecode, let's stack it up against a couple of alternatives.
+엔지니어링에서, 절충안 없는 선택은 거의 없습니다. 우리가 왜 바이트코드를 선택하는지 가장 잘 이해하기 위해, 몇 가지 대안과 비교해 봅시다.
 
-### Why not walk the AST?
+### 왜 AST를 순회하지 않는가?
 
-Our existing interpreter has a couple of things going for it:
+기존 인터프리터에는 몇 가지 장점이 있습니다:
 
-*   Well, first, we already wrote it. It's done. And the main reason it's done
-    is because this style of interpreter is *really simple to implement*. The
-    runtime representation of the code directly maps to the syntax. It's
-    virtually effortless to get from the parser to the data structures we need
-    at runtime.
+*   음, 먼저, 우리는 이미 그것을 작성했습니다. 끝났습니다. 그리고 그것이 끝난 주된 이유는 이 스타일의 인터프리터가 *정말 구현하기 간단하기* 때문입니다. 코드의 런타임 표현은 구문에 직접 매핑됩니다. 파서에서 런타임에 필요한 데이터 구조로 가는 것은 거의 노력이 들지 않습니다.
 
-*   It's *portable*. Our current interpreter is written in Java and runs on any
-    platform Java supports. We could write a new implementation in C using the
-    same approach and compile and run our language on basically every platform
-    under the sun.
+*   *이식성*이 있습니다. 현재 인터프리터는 Java로 작성되었으며 Java가 지원하는 모든 플랫폼에서 실행됩니다. 동일한 접근 방식을 사용하여 C로 새로운 구현을 작성하고, 기본적으로 태양 아래 모든 플랫폼에서 우리 언어를 컴파일하고 실행할 수 있습니다.
 
-Those are real advantages. But, on the other hand, it's *not memory-efficient*.
-Each piece of syntax becomes an AST node. A tiny Lox expression like `1 + 2`
-turns into a slew of objects with lots of pointers between them, something like:
+이것들은 실제적인 장점입니다. 하지만, 반면에, *메모리 효율적이지 않습니다*. 각 구문 조각은 AST 노드가 됩니다. `1 + 2`와 같은 작은 Lox 표현식은 그들 사이에 많은 포인터가 있는 수많은 객체로 변합니다. 다음과 같습니다:
 
 <span name="header"></span>
 
 <aside name="header">
 
-The "(header)" parts are the bookkeeping information the Java virtual machine
-uses to support memory management and store the object's type. Those take up
-space too!
+"(헤더)" 부분은 Java 가상 머신이 메모리 관리를 지원하고 객체의 유형을 저장하는 데 사용하는 부기 정보입니다. 그것들도 공간을 차지합니다!
 
 </aside>
 
-<img src="image/chunks-of-bytecode/ast.png" alt="The tree of Java objects created to represent '1 + 2'." />
+<img src="image/chunks-of-bytecode/ast.png" alt="'1 + 2'를 나타내기 위해 생성된 Java 객체 트리." />
 
-Each of those pointers adds an extra 32 or 64 bits of overhead to the object.
-Worse, sprinkling our data across the heap in a loosely connected web of objects
-does bad things for <span name="locality">*spatial locality*</span>.
+각 포인터는 객체에 32비트 또는 64비트의 추가 오버헤드를 추가합니다. 더 나쁜 것은, 느슨하게 연결된 객체 웹에 데이터를 힙 전체에 뿌리는 것은 <span name="locality">*공간적 지역성*</span>에 좋지 않은 영향을 미칩니다.
 
 <aside name="locality">
 
-I wrote [an entire chapter][gpp locality] about this exact problem in my first
-book, *Game Programming Patterns*, if you want to really dig in.
+정말로 깊이 파고들고 싶다면, 제 첫 번째 책인 *게임 프로그래밍 패턴*에서 이 문제에 대해 [전체 챕터][gpp locality]를 썼습니다.
 
 [gpp locality]: http://gameprogrammingpatterns.com/data-locality.html
 
 </aside>
 
-Modern CPUs process data way faster than they can pull it from RAM. To
-compensate for that, chips have multiple layers of caching. If a piece of memory
-it needs is already in the cache, it can be loaded more quickly. We're talking
-upwards of 100 *times* faster.
+현대 CPU는 RAM에서 데이터를 가져오는 것보다 훨씬 빠르게 데이터를 처리합니다. 이를 보완하기 위해, 칩에는 여러 계층의 캐싱이 있습니다. 필요한 메모리 조각이 이미 캐시에 있으면 더 빨리 로드할 수 있습니다. 우리는 100 *배* 이상 빠른 속도에 대해 이야기하고 있습니다.
 
-How does data get into that cache? The machine speculatively stuffs things in
-there for you. Its heuristic is pretty simple. Whenever the CPU reads a bit of
-data from RAM, it pulls in a whole little bundle of adjacent bytes and stuffs
-them in the cache.
+데이터는 어떻게 그 캐시에 들어갈까요? 기계는 당신을 위해 거기에 물건을 추측적으로 채워 넣습니다. 그 휴리스틱은 꽤 간단합니다. CPU가 RAM에서 데이터 비트를 읽을 때마다, 인접한 바이트의 작은 묶음 전체를 가져와 캐시에 채워 넣습니다.
 
-If our program next requests some data close enough to be inside that cache
-line, our CPU runs like a well-oiled conveyor belt in a factory. We *really*
-want to take advantage of this. To use the cache effectively, the way we
-represent code in memory should be dense and ordered like it's read.
+우리 프로그램이 다음에 그 캐시 라인 안에 있을 만큼 가까운 데이터를 요청하면, 우리 CPU는 공장의 잘 기름칠된 컨베이어 벨트처럼 작동합니다. 우리는 *정말로* 이것을 활용하고 싶습니다. 캐시를 효과적으로 사용하려면, 메모리에서 코드를 표현하는 방식이 읽히는 것처럼 조밀하고 순서가 있어야 합니다.
 
-Now look up at that tree. Those sub-objects could be <span
-name="anywhere">*anywhere*</span>. Every step the tree-walker takes where it
-follows a reference to a child node may step outside the bounds of the cache and
-force the CPU to stall until a new lump of data can be slurped in from RAM. Just
-the *overhead* of those tree nodes with all of their pointer fields and object
-headers tends to push objects away from each other and out of the cache.
+이제 저 트리를 보세요. 저 하위 객체들은 <span
+name="anywhere">*어디에나*</span> 있을 수 있습니다. 트리 워커가 자식 노드에 대한 참조를 따르는 모든 단계는 캐시의 경계를 벗어나 CPU가 RAM에서 새로운 데이터 덩어리를 가져올 때까지 정지하도록 강제할 수 있습니다. 모든 포인터 필드와 객체 헤더가 있는 트리 노드의 *오버헤드*만으로도 객체를 서로 멀리 밀어내고 캐시에서 벗어나게 하는 경향이 있습니다.
 
 <aside name="anywhere">
 
-Even if the objects happened to be allocated in sequential memory when the
-parser first produced them, after a couple of rounds of garbage collection --
-which may move objects around in memory -- there's no telling where they'll be.
+파서가 처음 생성했을 때 객체가 순차적인 메모리에 할당되었더라도, 몇 번의 가비지 컬렉션 라운드 후에는 -- 메모리에서 객체를 이동시킬 수 있습니다 -- 어디에 있을지 알 수 없습니다.
 
 </aside>
 
-Our AST walker has other overhead too around interface dispatch and the Visitor
-pattern, but the locality issues alone are enough to justify a better code
-representation.
+우리 AST 워커는 인터페이스 디스패치와 방문자 패턴 주변에 다른 오버헤드도 있지만, 지역성 문제만으로도 더 나은 코드 표현을 정당화하기에 충분합니다.
 
-### Why not compile to native code?
+### 왜 네이티브 코드로 컴파일하지 않는가?
 
-If you want to go *real* fast, you want to get all of those layers of
-indirection out of the way. Right down to the metal. Machine code. It even
-*sounds* fast. *Machine code.*
+정말 *빨리* 가고 싶다면, 모든 간접적인 계층을 없애고 싶을 것입니다. 바로 금속까지. 기계 코드. 심지어 *소리*도 빠릅니다. *기계 코드.*
 
-Compiling directly to the native instruction set the chip supports is what the
-fastest languages do. Targeting native code has been the most efficient option
-since way back in the early days when engineers actually <span
-name="hand">handwrote</span> programs in machine code.
+칩이 지원하는 네이티브 명령어 세트로 직접 컴파일하는 것은 가장 빠른 언어들이 하는 일입니다. 네이티브 코드를 대상으로 하는 것은 엔지니어들이 실제로 기계 코드로 프로그램을 <span
+name="hand">손으로 작성했던</span> 초기 시절부터 가장 효율적인 옵션이었습니다.
 
 <aside name="hand">
 
-Yes, they actually wrote machine code by hand. On punched cards. Which,
-presumably, they punched *with their fists*.
+네, 그들은 실제로 손으로 기계 코드를 썼습니다. 펀치 카드에. 아마도 *주먹으로* 펀칭했을 것입니다.
 
 </aside>
 
-If you've never written any machine code, or its slightly more human-palatable
-cousin assembly code before, I'll give you the gentlest of introductions. Native
-code is a dense series of operations, encoded directly in binary. Each
-instruction is between one and a few bytes long, and is almost mind-numbingly
-low level. "Move a value from this address to this register." "Add the integers
-in these two registers." Stuff like that.
+기계 코드나 그보다 약간 더 인간 친화적인 사촌인 어셈블리 코드를 작성해 본 적이 없다면, 가장 부드러운 소개를 해드리겠습니다. 네이티브 코드는 이진수로 직접 인코딩된 조밀한 일련의 작업입니다. 각 명령어는 1바이트에서 몇 바이트 길이이며, 거의 정신이 아찔할 정도로 낮은 수준입니다. "이 주소에서 이 레지스터로 값을 이동하라." "이 두 레지스터의 정수를 더하라." 그런 것들입니다.
 
-The CPU cranks through the instructions, decoding and executing each one in
-order. There is no tree structure like our AST, and control flow is handled by
-jumping from one point in the code directly to another. No indirection, no
-overhead, no unnecessary skipping around or chasing pointers.
+CPU는 명령어를 순서대로 디코딩하고 실행하면서 처리합니다. 우리 AST와 같은 트리 구조는 없으며, 제어 흐름은 코드의 한 지점에서 다른 지점으로 직접 점프하여 처리됩니다. 간접 참조, 오버헤드, 불필요한 건너뛰기나 포인터 추적이 없습니다.
 
-Lightning fast, but that performance comes at a cost. First of all, compiling to
-native code ain't easy. Most chips in wide use today have sprawling Byzantine
-architectures with heaps of instructions that accreted over decades. They
-require sophisticated register allocation, pipelining, and instruction
-scheduling.
+번개처럼 빠르지만, 그 성능에는 대가가 따릅니다. 우선, 네이티브 코드로 컴파일하는 것은 쉽지 않습니다. 오늘날 널리 사용되는 대부분의 칩은 수십 년에 걸쳐 축적된 수많은 명령어를 가진 광범위한 비잔틴 아키텍처를 가지고 있습니다. 정교한 레지스터 할당, 파이프라이닝, 명령어 스케줄링이 필요합니다.
 
-And, of course, you've thrown <span name="back">portability</span> out. Spend a
-few years mastering some architecture and that still only gets you onto *one* of
-the several popular instruction sets out there. To get your language on all of
-them, you need to learn all of their instruction sets and write a separate back
-end for each one.
+그리고, 물론, <span name="back">이식성</span>은 버렸습니다. 몇 년 동안 어떤 아키텍처를 마스터해도, 그것은 여전히 여러 인기 있는 명령어 세트 중 *하나*에만 해당됩니다. 모든 명령어 세트에 언어를 올리려면, 모든 명령어 세트를 배우고 각각에 대해 별도의 백엔드를 작성해야 합니다.
 
 <aside name="back">
 
-The situation isn't entirely dire. A well-architected compiler lets you
-share the front end and most of the middle layer optimization passes across the
-different architectures you support. It's mainly the code generation and some of
-the details around instruction selection that you'll need to write afresh each
-time.
+상황이 완전히 암울하지는 않습니다. 잘 설계된 컴파일러는 지원하는 다른 아키텍처에 걸쳐 프론트엔드와 대부분의 중간 계층 최적화 패스를 공유할 수 있습니다. 매번 새로 작성해야 하는 것은 주로 코드 생성과 명령어 선택에 대한 일부 세부 사항입니다.
 
-The [LLVM][] project gives you some of this out of the box. If your compiler
-outputs LLVM's own special intermediate language, LLVM in turn compiles that to
-native code for a plethora of architectures.
+[LLVM][] 프로젝트는 이 중 일부를 즉시 제공합니다. 컴파일러가 LLVM의 자체 특수 중간 언어를 출력하면, LLVM은 차례로 그것을 수많은 아키텍처에 대한 네이티브 코드로 컴파일합니다.
 
 [llvm]: https://llvm.org/
 
 </aside>
 
-### What is bytecode?
+### 바이트코드란 무엇인가?
 
-Fix those two points in your mind. On one end, a tree-walk interpreter is
-simple, portable, and slow. On the other, native code is complex and
-platform-specific but fast. Bytecode sits in the middle. It retains the
-portability of a tree-walker -- we won't be getting our hands dirty with
-assembly code in this book. It sacrifices *some* simplicity to get a performance
-boost in return, though not as fast as going fully native.
+이 두 가지 점을 마음에 새기세요. 한쪽 끝에는 트리 워크 인터프리터가 간단하고, 이식성이 있으며, 느립니다. 다른 쪽 끝에는 네이티브 코드가 복잡하고, 플랫폼에 따라 다르지만, 빠릅니다. 바이트코드는 그 중간에 있습니다. 트리 워커의 이식성을 유지합니다 -- 이 책에서는 어셈블리 코드로 손을 더럽히지 않을 것입니다. 성능 향상을 위해 *일부* 단순성을 희생하지만, 완전히 네이티브로 가는 것만큼 빠르지는 않습니다.
 
-Structurally, bytecode resembles machine code. It's a dense, linear sequence of
-binary instructions. That keeps overhead low and plays nice with the cache.
-However, it's a much simpler, higher-level instruction set than any real chip
-out there. (In many bytecode formats, each instruction is only a single byte
-long, hence "bytecode".)
+구조적으로, 바이트코드는 기계 코드와 유사합니다. 조밀하고 선형적인 이진 명령어 시퀀스입니다. 이는 오버헤드를 낮게 유지하고 캐시와 잘 어울립니다. 그러나, 실제 칩보다 훨씬 간단하고 높은 수준의 명령어 세트입니다. (많은 바이트코드 형식에서, 각 명령어는 단일 바이트 길이이므로 "바이트코드"라고 합니다.)
 
-Imagine you're writing a native compiler from some source language and you're
-given carte blanche to define the easiest possible architecture to target.
-Bytecode is kind of like that. It's an idealized fantasy instruction set that
-makes your life as the compiler writer easier.
+어떤 소스 언어에서 네이티브 컴파일러를 작성하고 있고, 대상으로 할 가장 쉬운 아키텍처를 정의할 수 있는 전권을 부여받았다고 상상해 보세요. 바이트코드는 그런 것과 같습니다. 컴파일러 작성자로서의 삶을 더 쉽게 만들어주는 이상적인 판타지 명령어 세트입니다.
 
-The problem with a fantasy architecture, of course, is that it doesn't exist. We
-solve that by writing an *emulator* -- a simulated chip written in software that
-interprets the bytecode one instruction at a time. A *virtual machine (VM)*, if
-you will.
+물론, 판타지 아키텍처의 문제는 그것이 존재하지 않는다는 것입니다. 우리는 바이트코드를 한 번에 한 명령어씩 해석하는 소프트웨어로 작성된 시뮬레이션 칩인 *에뮬레이터*를 작성하여 그 문제를 해결합니다. 말하자면, *가상 머신(VM)*입니다.
 
-That emulation layer adds <span name="p-code">overhead</span>, which is a key
-reason bytecode is slower than native code. But in return, it gives us
-portability. Write our VM in a language like C that is already supported on all
-the machines we care about, and we can run our emulator on top of any hardware
-we like.
+그 에뮬레이션 계층은 <span name="p-code">오버헤드</span>를 추가하며, 이는 바이트코드가 네이티브 코드보다 느린 주요 이유입니다. 하지만 그 대가로, 이식성을 얻습니다. 우리가 신경 쓰는 모든 기계에서 이미 지원되는 C와 같은 언어로 VM을 작성하면, 원하는 모든 하드웨어 위에서 에뮬레이터를 실행할 수 있습니다.
 
 <aside name="p-code">
 
-One of the first bytecode formats was [p-code][], developed for Niklaus Wirth's
-Pascal language. You might think a PDP-11 running at 15MHz couldn't afford the
-overhead of emulating a virtual machine. But back then, computers were in their
-Cambrian explosion and new architectures appeared every day. Keeping up with the
-latest chips was worth more than squeezing the maximum performance from each
-one. That's why the "p" in p-code doesn't stand for "Pascal", but "portable".
+최초의 바이트코드 형식 중 하나는 니클라우스 워스의 파스칼 언어를 위해 개발된 [p-code][]였습니다. 15MHz로 실행되는 PDP-11이 가상 머신을 에뮬레이션하는 오버헤드를 감당할 수 없다고 생각할 수도 있습니다. 하지만 그 당시에는 컴퓨터가 캄브리아기 폭발기에 있었고 매일 새로운 아키텍처가 나타났습니다. 최신 칩을 따라가는 것이 각 칩에서 최대 성능을 짜내는 것보다 더 가치가 있었습니다. 그래서 p-code의 "p"는 "파스칼"이 아니라 "이식성"을 의미합니다.
 
 [p-code]: https://en.wikipedia.org/wiki/P-code_machine
 
 </aside>
 
-This is the path we'll take with our new interpreter, clox. We'll follow in the
-footsteps of the main implementations of Python, Ruby, Lua, OCaml, Erlang, and
-others. In many ways, our VM's design will parallel the structure of our
-previous interpreter:
+이것이 우리의 새로운 인터프리터인 clox와 함께 갈 길입니다. 우리는 파이썬, 루비, 루아, OCaml, 얼랭 등의 주요 구현의 발자취를 따를 것입니다. 여러 면에서, 우리 VM의 디자인은 이전 인터프리터의 구조와 유사할 것입니다:
 
-<img src="image/chunks-of-bytecode/phases.png" alt="Phases of the two
-implementations. jlox is Parser to Syntax Trees to Interpreter. clox is Compiler
-to Bytecode to Virtual Machine." />
+<img src="image/chunks-of-bytecode/phases.png" alt="두 구현의 단계. jlox는 파서에서 구문 트리, 인터프리터로. clox는 컴파일러에서 바이트코드, 가상 머신으로." />
 
-Of course, we won't implement the phases strictly in order. Like our previous
-interpreter, we'll bounce around, building up the implementation one language
-feature at a time. In this chapter, we'll get the skeleton of the application in
-place and create the data structures needed to store and represent a chunk of
-bytecode.
+물론, 우리는 단계를 엄격하게 순서대로 구현하지는 않을 것입니다. 이전 인터프리터와 마찬가지로, 우리는 한 번에 하나의 언어 기능을 구축하면서 왔다 갔다 할 것입니다. 이 챕터에서는, 애플리케이션의 골격을 제자리에 놓고 바이트코드 청크를 저장하고 표현하는 데 필요한 데이터 구조를 만들 것입니다.
 
-## Getting Started
+## 시작하기
 
-Where else to begin, but at `main()`? <span name="ready">Fire</span> up your
-trusty text editor and start typing.
+어디서부터 시작해야 할까요? `main()`에서부터 시작합시다. 신뢰할 수 있는 텍스트 편집기를 <span name="ready">켜고</span> 타이핑을 시작하세요.
 
 <aside name="ready">
 
-Now is a good time to stretch, maybe crack your knuckles. A little montage music
-wouldn't hurt either.
+지금은 스트레칭을 하고, 손가락을 꺾을 좋은 시간입니다. 약간의 몽타주 음악도 나쁘지 않을 것입니다.
 
 </aside>
 
 ^code main-c
 
-From this tiny seed, we will grow our entire VM. Since C provides us with so
-little, we first need to spend some time amending the soil. Some of that goes
-into this header:
+이 작은 씨앗에서, 우리는 전체 VM을 성장시킬 것입니다. C가 우리에게 거의 아무것도 제공하지 않기 때문에, 먼저 토양을 개량하는 데 시간을 좀 보내야 합니다. 그 중 일부는 이 헤더로 들어갑니다:
 
 ^code common-h
 
-There are a handful of types and constants we'll use throughout the interpreter,
-and this is a convenient place to put them. For now, it's the venerable `NULL`,
-`size_t`, the nice C99 Boolean `bool`, and explicit-sized integer types --
-`uint8_t` and friends.
+인터프리터 전체에서 사용할 몇 가지 유형과 상수가 있으며, 이것은 그것들을 넣기에 편리한 곳입니다. 지금은, 유서 깊은 `NULL`, `size_t`, 멋진 C99 불리언 `bool`, 그리고 명시적인 크기의 정수 유형 -- `uint8_t`와 친구들입니다.
 
-## Chunks of Instructions
+## 명령어 청크
 
-Next, we need a module to define our code representation. I've been using
-"chunk" to refer to sequences of bytecode, so let's make that the official name
-for that module.
+다음으로, 코드 표현을 정의할 모듈이 필요합니다. 저는 바이트코드 시퀀스를 "청크"라고 부르고 있었으므로, 그 모듈의 공식 이름으로 만듭시다.
 
 ^code chunk-h
 
-In our bytecode format, each instruction has a one-byte **operation code**
-(universally shortened to **opcode**). That number controls what kind of
-instruction we're dealing with -- add, subtract, look up variable, etc. We
-define those here:
+우리의 바이트코드 형식에서, 각 명령어는 1바이트 **연산 코드**(보편적으로 **옵코드**로 축약됨)를 가집니다. 그 숫자는 우리가 다루는 명령어의 종류를 제어합니다 -- 더하기, 빼기, 변수 조회 등. 우리는 그것들을 여기에 정의합니다:
 
 ^code op-enum (1 before, 2 after)
 
-For now, we start with a single instruction, `OP_RETURN`. When we have a
-full-featured VM, this instruction will mean "return from the current function".
-I admit this isn't exactly useful yet, but we have to start somewhere, and this
-is a particularly simple instruction, for reasons we'll get to later.
+지금은, 단일 명령어인 `OP_RETURN`으로 시작합니다. 완전한 기능을 갖춘 VM이 생기면, 이 명령어는 "현재 함수에서 반환"을 의미하게 될 것입니다. 이것이 아직 정확히 유용하지 않다는 것을 인정하지만, 어딘가에서 시작해야 하고, 이것은 나중에 알게 될 이유로 특히 간단한 명령어입니다.
 
-### A dynamic array of instructions
+### 명령어의 동적 배열
 
-Bytecode is a series of instructions. Eventually, we'll store some other data
-along with the instructions, so let's go ahead and create a struct to hold it
-all.
+바이트코드는 일련의 명령어입니다. 결국, 우리는 명령어와 함께 다른 데이터를 저장할 것이므로, 그 모든 것을 담을 구조체를 만들어 봅시다.
 
 ^code chunk-struct (1 before, 2 after)
 
-At the moment, this is simply a wrapper around an array of bytes. Since we don't
-know how big the array needs to be before we start compiling a chunk, it must be
-dynamic. Dynamic arrays are one of my favorite data structures. That sounds like
-claiming vanilla is my favorite ice cream <span name="flavor">flavor</span>, but
-hear me out. Dynamic arrays provide:
+현재, 이것은 단순히 바이트 배열을 감싸는 래퍼입니다. 청크 컴파일을 시작하기 전에 배열이 얼마나 커야 하는지 모르기 때문에, 동적이어야 합니다. 동적 배열은 제가 가장 좋아하는 데이터 구조 중 하나입니다. 바닐라가 제가 가장 좋아하는 아이스크림 <span name="flavor">맛</span>이라고 주장하는 것처럼 들리지만, 제 말을 들어보세요. 동적 배열은 다음을 제공합니다:
 
 <aside name="flavor">
 
-Butter pecan is actually my favorite.
+버터 피칸이 사실 제가 가장 좋아하는 맛입니다.
 
 </aside>
 
-* Cache-friendly, dense storage
+* 캐시 친화적인 조밀한 저장소
 
-* Constant-time indexed element lookup
+* 상수 시간 인덱싱된 요소 조회
 
-* Constant-time appending to the end of the array
+* 배열 끝에 상수 시간 추가
 
-Those features are exactly why we used dynamic arrays all the time in jlox under
-the guise of Java's ArrayList class. Now that we're in C, we get to roll our
-own. If you're rusty on dynamic arrays, the idea is pretty simple. In addition
-to the array itself, we keep two numbers: the number of elements in the array we
-have allocated ("capacity") and how many of those allocated entries are actually
-in use ("count").
+이러한 기능은 우리가 Java의 ArrayList 클래스라는 이름으로 jlox에서 동적 배열을 항상 사용했던 이유입니다. 이제 C에 있으므로, 우리만의 것을 만들어야 합니다. 동적 배열에 익숙하지 않다면, 아이디어는 매우 간단합니다. 배열 자체 외에도, 두 개의 숫자를 유지합니다: 할당한 배열의 요소 수("용량")와 실제로 사용 중인 할당된 항목 수("개수").
 
 ^code count-and-capacity (1 before, 2 after)
 
-When we add an element, if the count is less than the capacity, then there is
-already available space in the array. We store the new element right in there
-and bump the count.
+요소를 추가할 때, 개수가 용량보다 작으면, 배열에 이미 사용 가능한 공간이 있습니다. 새 요소를 바로 거기에 저장하고 개수를 늘립니다.
 
-<img src="image/chunks-of-bytecode/insert.png" alt="Storing an element in an
-array that has enough capacity." />
+<img src="image/chunks-of-bytecode/insert.png" alt="충분한 용량이 있는 배열에 요소를 저장합니다." />
 
-If we have no spare capacity, then the process is a little more involved.
+여유 용량이 없으면, 과정이 조금 더 복잡합니다.
 
-<img src="image/chunks-of-bytecode/grow.png" alt="Growing the dynamic array
-before storing an element." class="wide" />
+<img src="image/chunks-of-bytecode/grow.png" alt="요소를 저장하기 전에 동적 배열을 늘립니다." class="wide" />
 
-1.  <span name="amortized">Allocate</span> a new array with more capacity.
-2.  Copy the existing elements from the old array to the new one.
-3.  Store the new `capacity`.
-4.  Delete the old array.
-5.  Update `code` to point to the new array.
-6.  Store the element in the new array now that there is room.
-7.  Update the `count`.
+1.  <span name="amortized">더 많은 용량을 가진 새 배열을 할당합니다.</span>
+2.  기존 배열의 기존 요소를 새 배열로 복사합니다.
+3.  새 `capacity`를 저장합니다.
+4.  이전 배열을 삭제합니다.
+5.  `code`가 새 배열을 가리키도록 업데이트합니다.
+6.  이제 공간이 있으므로 새 배열에 요소를 저장합니다.
+7.  `count`를 업데이트합니다.
 
 <aside name="amortized">
 
-Copying the existing elements when you grow the array makes it seem like
-appending an element is *O(n)*, not *O(1)* like I said above. However, you need
-to do this copy step only on *some* of the appends. Most of the time, there is
-already extra capacity, so you don't need to copy.
+배열을 늘릴 때 기존 요소를 복사하면 요소를 추가하는 것이 위에서 말한 것처럼 *O(1)*이 아니라 *O(n)*인 것처럼 보입니다. 그러나, 이 복사 단계는 *일부* 추가에만 필요합니다. 대부분의 경우, 이미 추가 용량이 있으므로 복사할 필요가 없습니다.
 
-To understand how this works, we need [**amortized
-analysis**](https://en.wikipedia.org/wiki/Amortized_analysis). That shows us
-that as long as we grow the array by a multiple of its current size, when we
-average out the cost of a *sequence* of appends, each append is *O(1)*.
+이것이 어떻게 작동하는지 이해하려면, [**상각 분석**](https://en.wikipedia.org/wiki/Amortized_analysis)이 필요합니다. 이는 현재 크기의 배수로 배열을 늘리는 한, *일련의* 추가 비용을 평균하면 각 추가가 *O(1)*이라는 것을 보여줍니다.
 
 </aside>
 
-We have our struct ready, so let's implement the functions to work with it. C
-doesn't have constructors, so we declare a function to initialize a new chunk.
+구조체가 준비되었으므로, 그것으로 작업할 함수를 구현해 봅시다. C에는 생성자가 없으므로, 새 청크를 초기화하는 함수를 선언합니다.
 
 ^code init-chunk-h (1 before, 2 after)
 
-And implement it thusly:
+그리고 다음과 같이 구현합니다:
 
 ^code chunk-c
 
-The dynamic array starts off completely empty. We don't even allocate a raw
-array yet. To append a byte to the end of the chunk, we use a new function.
+동적 배열은 완전히 비어 있는 상태로 시작합니다. 아직 원시 배열을 할당하지도 않습니다. 청크 끝에 바이트를 추가하려면, 새 함수를 사용합니다.
 
 ^code write-chunk-h (1 before, 2 after)
 
-This is where the interesting work happens.
+이것이 흥미로운 작업이 일어나는 곳입니다.
 
 ^code write-chunk
 
-The first thing we need to do is see if the current array already has capacity
-for the new byte. If it doesn't, then we first need to grow the array to make
-room. (We also hit this case on the very first write when the array is `NULL`
-and `capacity` is 0.)
+가장 먼저 해야 할 일은 현재 배열에 새 바이트를 위한 용량이 이미 있는지 확인하는 것입니다. 그렇지 않으면, 먼저 공간을 만들기 위해 배열을 늘려야 합니다. (배열이 `NULL`이고 `capacity`가 0일 때 첫 번째 쓰기에서도 이 경우에 해당합니다.)
 
-To grow the array, first we figure out the new capacity and grow the array to
-that size. Both of those lower-level memory operations are defined in a new
-module.
+배열을 늘리려면, 먼저 새 용량을 파악하고 배열을 그 크기로 늘립니다. 이 두 가지 하위 수준 메모리 작업은 새 모듈에 정의되어 있습니다.
 
 ^code chunk-c-include-memory (1 before, 2 after)
 
-This is enough to get us started.
+이것으로 시작하기에 충분합니다.
 
 ^code memory-h
 
-This macro calculates a new capacity based on a given current capacity. In order
-to get the performance we want, the important part is that it *scales* based on
-the old size. We grow by a factor of two, which is pretty typical. 1.5&times; is
-another common choice.
+이 매크로는 주어진 현재 용량을 기반으로 새 용량을 계산합니다. 우리가 원하는 성능을 얻으려면, 중요한 부분은 이전 크기를 기반으로 *확장*된다는 것입니다. 우리는 2배로 늘리는데, 이는 매우 일반적입니다. 1.5배도 또 다른 일반적인 선택입니다.
 
-We also handle when the current capacity is zero. In that case, we jump straight
-to eight elements instead of starting at one. That <span
-name="profile">avoids</span> a little extra memory churn when the array is very
-small, at the expense of wasting a few bytes on very small chunks.
+현재 용량이 0일 때도 처리합니다. 이 경우, 1에서 시작하는 대신 바로 8개 요소로 점프합니다. 이는 배열이 매우 작을 때 약간의 추가 메모리 변동을 <span
+name="profile">피하고</span>, 매우 작은 청크에 몇 바이트를 낭비하는 대가를 치릅니다.
 
 <aside name="profile">
 
-I picked the number eight somewhat arbitrarily for the book. Most dynamic array
-implementations have a minimum threshold like this. The right way to pick a
-value for this is to profile against real-world usage and see which constant
-makes the best performance trade-off between extra grows versus wasted space.
+저는 책을 위해 8이라는 숫자를 다소 임의로 선택했습니다. 대부분의 동적 배열 구현에는 이와 같은 최소 임계값이 있습니다. 이것에 대한 값을 선택하는 올바른 방법은 실제 사용에 대해 프로파일링하고 어떤 상수가 추가 성장 대 낭비되는 공간 사이에서 최상의 성능 절충안을 만드는지 확인하는 것입니다.
 
 </aside>
 
-Once we know the desired capacity, we create or grow the array to that size
-using `GROW_ARRAY()`.
+원하는 용량을 알게 되면, `GROW_ARRAY()`를 사용하여 배열을 그 크기로 생성하거나 늘립니다.
 
 ^code grow-array (2 before, 2 after)
 
-This macro pretties up a function call to `reallocate()` where the real work
-happens. The macro itself takes care of getting the size of the array's element
-type and casting the resulting `void*` back to a pointer of the right type.
+이 매크로는 실제 작업이 일어나는 `reallocate()`에 대한 함수 호출을 예쁘게 만듭니다. 매크로 자체는 배열의 요소 유형 크기를 가져오고 결과 `void*`를 올바른 유형의 포인터로 다시 캐스팅하는 것을 처리합니다.
 
-This `reallocate()` function is the single function we'll use for all dynamic
-memory management in clox -- allocating memory, freeing it, and changing the
-size of an existing allocation. Routing all of those operations through a single
-function will be important later when we add a garbage collector that needs to
-keep track of how much memory is in use.
+이 `reallocate()` 함수는 clox에서 모든 동적 메모리 관리에 사용할 단일 함수입니다 -- 메모리 할당, 해제, 기존 할당 크기 변경. 이러한 모든 작업을 단일 함수를 통해 라우팅하는 것은 나중에 사용 중인 메모리 양을 추적해야 하는 가비지 컬렉터를 추가할 때 중요할 것입니다.
 
-The two size arguments passed to `reallocate()` control which operation to
-perform:
+`reallocate()`에 전달되는 두 개의 크기 인수는 수행할 작업을 제어합니다:
 
 <table>
   <thead>
     <tr>
       <td>oldSize</td>
       <td>newSize</td>
-      <td>Operation</td>
+      <td>작업</td>
     </tr>
   </thead>
   <tbody>
     <tr>
       <td>0</td>
-      <td>Non&#8209;zero</td>
-      <td>Allocate new block.</td>
+      <td>0이 아님</td>
+      <td>새 블록 할당.</td>
     </tr>
     <tr>
-      <td>Non&#8209;zero</td>
+      <td>0이 아님</td>
       <td>0</td>
-      <td>Free allocation.</td>
+      <td>할당 해제.</td>
     </tr>
     <tr>
-      <td>Non&#8209;zero</td>
-      <td>Smaller&nbsp;than&nbsp;<code>oldSize</code></td>
-      <td>Shrink existing allocation.</td>
+      <td>0이 아님</td>
+      <td><code>oldSize</code>보다 작음</td>
+      <td>기존 할당 축소.</td>
     </tr>
     <tr>
-      <td>Non&#8209;zero</td>
-      <td>Larger&nbsp;than&nbsp;<code>oldSize</code></td>
-      <td>Grow existing allocation.</td>
+      <td>0이 아님</td>
+      <td><code>oldSize</code>보다 큼</td>
+      <td>기존 할당 확장.</td>
     </tr>
   </tbody>
 </table>
 
-That sounds like a lot of cases to handle, but here's the implementation:
+처리할 경우가 많은 것처럼 들리지만, 여기 구현이 있습니다:
 
 ^code memory-c
 
-When `newSize` is zero, we handle the deallocation case ourselves by calling
-`free()`. Otherwise, we rely on the C standard library's `realloc()` function.
-That function conveniently supports the other three aspects of our policy. When
-`oldSize` is zero, `realloc()` is equivalent to calling `malloc()`.
+`newSize`가 0일 때, `free()`를 호출하여 할당 해제 경우를 직접 처리합니다. 그렇지 않으면, C 표준 라이브러리의 `realloc()` 함수에 의존합니다. 그 함수는 편리하게 우리 정책의 다른 세 가지 측면을 지원합니다. `oldSize`가 0일 때, `realloc()`은 `malloc()`을 호출하는 것과 같습니다.
 
-The interesting cases are when both `oldSize` and `newSize` are not zero. Those
-tell `realloc()` to resize the previously allocated block. If the new size is
-smaller than the existing block of memory, it simply <span
-name="shrink">updates</span> the size of the block and returns the same pointer
-you gave it. If the new size is larger, it attempts to grow the existing block
-of memory.
+흥미로운 경우는 `oldSize`와 `newSize`가 모두 0이 아닐 때입니다. 이것들은 `realloc()`에게 이전에 할당된 블록의 크기를 조정하도록 지시합니다. 새 크기가 기존 메모리 블록보다 작으면, 단순히 블록의 크기를 <span
+name="shrink">업데이트</span>하고 준 포인터와 동일한 포인터를 반환합니다. 새 크기가 더 크면, 기존 메모리 블록을 늘리려고 시도합니다.
 
-It can do that only if the memory after that block isn't already in use. If
-there isn't room to grow the block, `realloc()` instead allocates a *new* block
-of memory of the desired size, copies over the old bytes, frees the old block,
-and then returns a pointer to the new block. Remember, that's exactly the
-behavior we want for our dynamic array.
+그 블록 뒤의 메모리가 이미 사용 중이 아닐 때만 그렇게 할 수 있습니다. 블록을 늘릴 공간이 없으면, `realloc()`은 대신 원하는 크기의 *새* 메모리 블록을 할당하고, 이전 바이트를 복사하고, 이전 블록을 해제한 다음, 새 블록에 대한 포인터를 반환합니다. 기억하세요, 그것이 바로 우리 동적 배열에 원하는 동작입니다.
 
-Because computers are finite lumps of matter and not the perfect mathematical
-abstractions computer science theory would have us believe, allocation can fail
-if there isn't enough memory and `realloc()` will return `NULL`. We should
-handle that.
+컴퓨터는 유한한 물질 덩어리이고 컴퓨터 과학 이론이 우리에게 믿게 하려는 완벽한 수학적 추상화가 아니기 때문에, 메모리가 충분하지 않으면 할당이 실패할 수 있고 `realloc()`은 `NULL`을 반환할 것입니다. 우리는 그것을 처리해야 합니다.
 
 ^code out-of-memory (1 before, 1 after)
 
-There's not really anything *useful* that our VM can do if it can't get the
-memory it needs, but we at least detect that and abort the process immediately
-instead of returning a `NULL` pointer and letting it go off the rails later.
+VM이 필요한 메모리를 얻을 수 없다면 *유용한* 것은 없지만, 적어도 그것을 감지하고 나중에 `NULL` 포인터를 반환하고 궤도를 벗어나게 하는 대신 즉시 프로세스를 중단합니다.
 
 <aside name="shrink">
 
-Since all we passed in was a bare pointer to the first byte of memory, what does
-it mean to "update" the block's size? Under the hood, the memory allocator
-maintains additional bookkeeping information for each block of heap-allocated
-memory, including its size.
+메모리의 첫 번째 바이트에 대한 베어 포인터만 전달했으므로, 블록의 크기를 "업데이트"한다는 것은 무엇을 의미합니까? 내부적으로, 메모리 할당자는 힙 할당된 각 메모리 블록에 대해 크기를 포함한 추가 부기 정보를 유지합니다.
 
-Given a pointer to some previously allocated memory, it can find this
-bookkeeping information, which is necessary to be able to cleanly free it. It's
-this size metadata that `realloc()` updates.
+이전에 할당된 일부 메모리에 대한 포인터가 주어지면, 이 부기 정보를 찾을 수 있으며, 이는 깨끗하게 해제할 수 있으려면 필요합니다. `realloc()`이 업데이트하는 것은 이 크기 메타데이터입니다.
 
-Many implementations of `malloc()` store the allocated size in memory right
-*before* the returned address.
+많은 `malloc()` 구현은 할당된 크기를 반환된 주소 바로 *앞*의 메모리에 저장합니다.
 
 </aside>
 
-OK, we can create new chunks and write instructions to them. Are we done? Nope!
-We're in C now, remember, we have to manage memory ourselves, like in Ye Olden
-Times, and that means *freeing* it too.
+좋아요, 새 청크를 만들고 거기에 명령어를 쓸 수 있습니다. 끝났나요? 아니요! 우리는 지금 C에 있습니다. 기억하세요, 우리는 옛날처럼 메모리를 직접 관리해야 하고, 그것은 *해제*하는 것도 의미합니다.
 
 ^code free-chunk-h (1 before, 1 after)
 
-The implementation is:
+구현은 다음과 같습니다:
 
 ^code free-chunk
 
-We deallocate all of the memory and then call `initChunk()` to zero out the
-fields leaving the chunk in a well-defined empty state. To free the memory, we
-add one more macro.
+모든 메모리를 할당 해제한 다음 `initChunk()`를 호출하여 필드를 0으로 만들어 청크를 잘 정의된 빈 상태로 남깁니다. 메모리를 해제하려면, 매크로를 하나 더 추가합니다.
 
 ^code free-array (3 before, 2 after)
 
-Like `GROW_ARRAY()`, this is a wrapper around a call to `reallocate()`. This one
-frees the memory by passing in zero for the new size. I know, this is a lot of
-boring low-level stuff. Don't worry, we'll get a lot of use out of these in
-later chapters and will get to program at a higher level. Before we can do that,
-though, we gotta lay our own foundation.
+`GROW_ARRAY()`와 마찬가지로, 이것은 `reallocate()`에 대한 호출을 감싸는 래퍼입니다. 이것은 새 크기에 0을 전달하여 메모리를 해제합니다. 알아요, 이것은 지루한 저수준 작업이 많습니다. 걱정하지 마세요, 나중 챕터에서 이것들을 많이 사용할 것이고 더 높은 수준에서 프로그래밍할 수 있게 될 것입니다. 하지만 그 전에, 우리는 우리 자신의 기초를 다져야 합니다.
 
-## Disassembling Chunks
+## 청크 디스어셈블하기
 
-Now we have a little module for creating chunks of bytecode. Let's try it out by
-hand-building a sample chunk.
+이제 바이트코드 청크를 생성하기 위한 작은 모듈이 있습니다. 샘플 청크를 직접 만들어 시험해 봅시다.
 
 ^code main-chunk (1 before, 1 after)
 
-Don't forget the include.
+include를 잊지 마세요.
 
 ^code main-include-chunk (1 before, 2 after)
 
-Run that and give it a try. Did it work? Uh... who knows? All we've done is push
-some bytes around in memory. We have no human-friendly way to see what's
-actually inside that chunk we made.
+그것을 실행하고 시도해 보세요. 작동했나요? 음... 누가 알겠어요? 우리가 한 것은 메모리에서 일부 바이트를 옮기는 것뿐입니다. 우리가 만든 청크 안에 실제로 무엇이 있는지 볼 수 있는 인간 친화적인 방법이 없습니다.
 
-To fix this, we're going to create a **disassembler**. An **assembler** is an
-old-school program that takes a file containing human-readable mnemonic names
-for CPU instructions like "ADD" and "MULT" and translates them to their binary
-machine code equivalent. A *dis*assembler goes in the other direction -- given a
-blob of machine code, it spits out a textual listing of the instructions.
+이 문제를 해결하기 위해, 우리는 **디스어셈블러**를 만들 것입니다. **어셈블러**는 "ADD" 및 "MULT"와 같은 CPU 명령어에 대한 인간이 읽을 수 있는 니모닉 이름이 포함된 파일을 가져와 이진 기계 코드에 해당하는 것으로 변환하는 구식 프로그램입니다. *디스*어셈블러는 반대 방향으로 갑니다 -- 기계 코드 덩어리가 주어지면, 명령어의 텍스트 목록을 출력합니다.
 
-We'll implement something <span name="printer">similar</span>. Given a chunk, it
-will print out all of the instructions in it. A Lox *user* won't use this, but
-we Lox *maintainers* will certainly benefit since it gives us a window into the
-interpreter's internal representation of code.
+우리는 <span name="printer">비슷한</span> 것을 구현할 것입니다. 청크가 주어지면, 그 안의 모든 명령어를 출력할 것입니다. Lox *사용자*는 이것을 사용하지 않겠지만, 우리 Lox *유지 관리자*는 인터프리터의 코드 내부 표현에 대한 창을 제공하므로 확실히 이점을 얻을 것입니다.
 
 <aside name="printer">
 
-In jlox, our analogous tool was the [AstPrinter class][].
+_jlox_에서, 우리의 유사한 도구는 [AstPrinter 클래스][]였습니다.
 
 [astprinter class]: representing-code.html#a-not-very-pretty-printer
 
 </aside>
 
-In `main()`, after we create the chunk, we pass it to the disassembler.
+`main()`에서, 청크를 생성한 후, 디스어셈블러에 전달합니다.
 
 ^code main-disassemble-chunk (2 before, 1 after)
 
-Again, we whip up <span name="module">yet another</span> module.
+다시, 우리는 <span name="module">또 다른</span> 모듈을 만듭니다.
 
 <aside name="module">
 
-I promise you we won't be creating this many new files in later chapters.
+나중 챕터에서는 이렇게 많은 새 파일을 만들지 않을 것이라고 약속합니다.
 
 </aside>
 
 ^code main-include-debug (1 before, 2 after)
 
-Here's that header:
+여기 그 헤더가 있습니다:
 
 ^code debug-h
 
-In `main()`, we call `disassembleChunk()` to disassemble all of the instructions
-in the entire chunk. That's implemented in terms of the other function, which
-just disassembles a single instruction. It shows up here in the header because
-we'll call it from the VM in later chapters.
+`main()`에서, 우리는 전체 청크의 모든 명령어를 디스어셈블하기 위해 `disassembleChunk()`를 호출합니다. 그것은 단일 명령어만 디스어셈블하는 다른 함수로 구현됩니다. 나중 챕터에서 VM에서 호출할 것이기 때문에 여기 헤더에 나타납니다.
 
-Here's a start at the implementation file:
+여기 구현 파일의 시작 부분이 있습니다:
 
 ^code debug-c
 
-To disassemble a chunk, we print a little header (so we can tell *which* chunk
-we're looking at) and then crank through the bytecode, disassembling each
-instruction. The way we iterate through the code is a little odd. Instead of
-incrementing `offset` in the loop, we let `disassembleInstruction()` do it for
-us. When we call that function, after disassembling the instruction at the given
-offset, it returns the offset of the *next* instruction. This is because, as
-we'll see later, instructions can have different sizes.
+청크를 디스어셈블하려면, 작은 헤더를 출력하고(*어떤* 청크를 보고 있는지 알 수 있도록) 바이트코드를 통해 각 명령어를 디스어셈블합니다. 코드를 반복하는 방식은 약간 이상합니다. 루프에서 `offset`을 증가시키는 대신, `disassembleInstruction()`이 우리를 위해 그렇게 하도록 합니다. 그 함수를 호출할 때, 주어진 오프셋에서 명령어를 디스어셈블한 후, *다음* 명령어의 오프셋을 반환합니다. 이는 나중에 보게 되겠지만, 명령어가 다른 크기를 가질 수 있기 때문입니다.
 
-The core of the "debug" module is this function:
+"debug" 모듈의 핵심은 이 함수입니다:
 
 ^code disassemble-instruction
 
-First, it prints the byte offset of the given instruction -- that tells us where
-in the chunk this instruction is. This will be a helpful signpost when we start
-doing control flow and jumping around in the bytecode.
+먼저, 주어진 명령어의 바이트 오프셋을 출력합니다 -- 이는 이 명령어가 청크의 어디에 있는지 알려줍니다. 이것은 제어 흐름을 시작하고 바이트코드에서 점프하기 시작할 때 유용한 이정표가 될 것입니다.
 
-Next, it reads a single byte from the bytecode at the given offset. That's our
-opcode. We <span name="switch">switch</span> on that. For each kind of
-instruction, we dispatch to a little utility function for displaying it. On the
-off chance that the given byte doesn't look like an instruction at all -- a bug
-in our compiler -- we print that too. For the one instruction we do have,
-`OP_RETURN`, the display function is:
+다음으로, 주어진 오프셋에서 바이트코드에서 단일 바이트를 읽습니다. 그것이 우리의 옵코드입니다. 우리는 그것에 대해 <span name="switch">switch</span>합니다. 각 종류의 명령어에 대해, 그것을 표시하기 위한 작은 유틸리티 함수로 디스패치합니다. 주어진 바이트가 전혀 명령어처럼 보이지 않는 경우 -- 우리 컴파일러의 버그 -- 그것도 출력합니다. 우리가 가진 한 가지 명령어인 `OP_RETURN`의 경우, 표시 함수는 다음과 같습니다:
 
 <aside name="switch">
 
-We have only one instruction right now, but this switch will grow throughout the
-rest of the book.
+지금은 한 가지 명령어만 있지만, 이 스위치는 책의 나머지 부분에서 계속 커질 것입니다.
 
 </aside>
 
 ^code simple-instruction
 
-There isn't much to a return instruction, so all it does is print the name of
-the opcode, then return the next byte offset past this instruction. Other
-instructions will have more going on.
+반환 명령어에는 별로 할 일이 없으므로, 옵코드의 이름을 출력한 다음 이 명령어 다음의 다음 바이트 오프셋을 반환하는 것이 전부입니다. 다른 명령어는 더 많은 일이 있을 것입니다.
 
-If we run our nascent interpreter now, it actually prints something:
+이제 막 시작한 인터프리터를 실행하면, 실제로 무언가를 출력합니다:
 
 ```text
 == test chunk ==
 0000 OP_RETURN
 ```
 
-It worked! This is sort of the "Hello, world!" of our code representation. We
-can create a chunk, write an instruction to it, and then extract that
-instruction back out. Our encoding and decoding of the binary bytecode is
-working.
+작동했습니다! 이것은 우리 코드 표현의 "Hello, world!"와 같습니다. 청크를 만들고, 거기에 명령어를 쓰고, 그 명령어를 다시 추출할 수 있습니다. 이진 바이트코드의 인코딩과 디코딩이 작동하고 있습니다.
 
-## Constants
+## 상수
 
-Now that we have a rudimentary chunk structure working, let's start making it
-more useful. We can store *code* in chunks, but what about *data*? Many values
-the interpreter works with are created at runtime as the result of operations.
+이제 기본적인 청크 구조가 작동하므로, 더 유용하게 만들어 봅시다. 청크에 *코드*를 저장할 수 있지만, *데이터*는 어떨까요? 인터프리터가 작업하는 많은 값은 작업의 결과로 런타임에 생성됩니다.
 
 ```lox
 1 + 2;
 ```
 
-The value 3 appears nowhere in the code here. However, the literals `1` and `2`
-do. To compile that statement to bytecode, we need some sort of instruction that
-means "produce a constant" and those literal values need to get stored in the
-chunk somewhere. In jlox, the Expr.Literal AST node held the value. We need a
-different solution now that we don't have a syntax tree.
+값 3은 여기 코드 어디에도 나타나지 않습니다. 그러나, 리터럴 `1`과 `2`는 나타납니다. 그 문을 바이트코드로 컴파일하려면, "상수를 생성하라"는 의미의 어떤 종류의 명령어가 필요하고, 그 리터럴 값은 청크 어딘가에 저장되어야 합니다. jlox에서는, Expr.Literal AST 노드가 값을 가지고 있었습니다. 이제 구문 트리를 버렸으므로 다른 해결책이 필요합니다.
 
-### Representing values
+### 값 표현하기
 
-We won't be *running* any code in this chapter, but since constants have a foot
-in both the static and dynamic worlds of our interpreter, they force us to start
-thinking at least a little bit about how our VM should represent values.
+이 챕터에서는 어떤 코드도 *실행*하지 않을 것이지만, 상수는 인터프리터의 정적 및 동적 세계 모두에 발을 담그고 있기 때문에, VM이 값을 어떻게 표현해야 하는지에 대해 적어도 조금은 생각하게 만듭니다.
 
-For now, we're going to start as simple as possible -- we'll support only
-double-precision, floating-point numbers. This will obviously expand over time,
-so we'll set up a new module to give ourselves room to grow.
+지금은, 가능한 한 간단하게 시작할 것입니다 -- 우리는 배정밀도, 부동 소수점 숫자만 지원할 것입니다. 이것은 시간이 지남에 따라 분명히 확장될 것이므로, 성장할 여지를 주기 위해 새 모듈을 설정할 것입니다.
 
 ^code value-h
 
-This typedef abstracts how Lox values are concretely represented in C. That way,
-we can change that representation without needing to go back and fix existing
-code that passes around values.
+이 typedef는 Lox 값이 C에서 구체적으로 어떻게 표현되는지를 추상화합니다. 그렇게 하면, 값을 전달하는 기존 코드를 다시 수정할 필요 없이 그 표현을 변경할 수 있습니다.
 
-Back to the question of where to store constants in a chunk. For small
-fixed-size values like integers, many instruction sets store the value directly
-in the code stream right after the opcode. These are called **immediate
-instructions** because the bits for the value are immediately after the opcode.
+청크에 상수를 어디에 저장할 것인가라는 질문으로 돌아가서. 정수와 같은 작은 고정 크기 값의 경우, 많은 명령어 세트는 값을 옵코드 바로 뒤의 코드 스트림에 직접 저장합니다. 이것들은 **즉시 명령어**라고 불립니다. 왜냐하면 값에 대한 비트가 옵코드 바로 뒤에 있기 때문입니다.
 
-That doesn't work well for large or variable-sized constants like strings. In a
-native compiler to machine code, those bigger constants get stored in a separate
-"constant data" region in the binary executable. Then, the instruction to load a
-constant has an address or offset pointing to where the value is stored in that
-section.
+이는 문자열과 같은 크거나 가변 크기의 상수에는 잘 작동하지 않습니다. 네이티브 컴파일러에서 기계 코드로 컴파일할 때, 더 큰 상수는 이진 실행 파일의 별도 "상수 데이터" 영역에 저장됩니다. 그런 다음, 상수를 로드하는 명령어는 값이 해당 섹션에 저장된 위치를 가리키는 주소나 오프셋을 가집니다.
 
-Most virtual machines do something similar. For example, the Java Virtual
-Machine [associates a **constant pool**][jvm const] with each compiled class.
-That sounds good enough for clox to me. Each chunk will carry with it a list of
-the values that appear as literals in the program. To keep things <span
-name="immediate">simpler</span>, we'll put *all* constants in there, even simple
-integers.
+대부분의 가상 머신은 비슷한 작업을 수행합니다. 예를 들어, Java 가상 머신은 각 컴파일된 클래스와 **상수 풀**을 [연결합니다][jvm const]. 그것은 clox에게 충분히 좋은 것 같습니다. 각 청크는 프로그램에 리터럴로 나타나는 값의 목록을 가지고 다닐 것입니다. <span name="immediate">더 간단하게</span> 하기 위해, 우리는 간단한 정수를 포함한 *모든* 상수를 거기에 넣을 것입니다.
 
 [jvm const]: https://docs.oracle.com/javase/specs/jvms/se7/html/jvms-4.html#jvms-4.4
 
 <aside name="immediate">
 
-In addition to needing two kinds of constant instructions -- one for immediate
-values and one for constants in the constant table -- immediates also force us
-to worry about alignment, padding, and endianness. Some architectures aren't
-happy if you try to say, stuff a 4-byte integer at an odd address.
+즉시 값과 상수 테이블의 상수에 대한 두 종류의 상수 명령어가 필요한 것 외에도, 즉시는 정렬, 패딩, 엔디안에 대해 걱정하게 만듭니다. 일부 아키텍처는 홀수 주소에 4바이트 정수를 넣으려고 하면 좋아하지 않습니다.
 
 </aside>
 
-### Value arrays
+### 값 배열
 
-The constant pool is an array of values. The instruction to load a constant
-looks up the value by index in that array. As with our <span
-name="generic">bytecode</span> array, the compiler doesn't know how big the
-array needs to be ahead of time. So, again, we need a dynamic one. Since C
-doesn't have generic data structures, we'll write another dynamic array data
-structure, this time for Value.
+상수 풀은 값의 배열입니다. 상수를 로드하는 명령어는 해당 배열에서 인덱스로 값을 찾습니다. <span
+name="generic">바이트코드</span> 배열과 마찬가지로, 컴파일러는 배열이 얼마나 커야 하는지 미리 알지 못합니다. 그래서, 다시, 동적인 것이 필요합니다. C에는 제네릭 데이터 구조가 없으므로, 이번에는 Value에 대한 또 다른 동적 배열 데이터 구조를 작성할 것입니다.
 
 <aside name="generic">
 
-Defining a new struct and manipulation functions each time we need a dynamic
-array of a different type is a chore. We could cobble together some preprocessor
-macros to fake generics, but that's overkill for clox. We won't need many more
-of these.
+다른 유형의 동적 배열이 필요할 때마다 새 구조체와 조작 함수를 정의하는 것은 귀찮은 일입니다. 전처리기 매크로를 사용하여 제네릭을 흉내낼 수 있지만, clox에는 과도합니다. 이것들이 더 많이 필요하지는 않을 것입니다.
 
 </aside>
 
 ^code value-array (1 before, 2 after)
 
-As with the bytecode array in Chunk, this struct wraps a pointer to an array
-along with its allocated capacity and the number of elements in use. We also
-need the same three functions to work with value arrays.
+청크의 바이트코드 배열과 마찬가지로, 이 구조체는 할당된 용량과 사용 중인 요소 수와 함께 배열에 대한 포인터를 래핑합니다. 값 배열로 작업하려면 동일한 세 가지 함수도 필요합니다.
 
 ^code array-fns-h (1 before, 2 after)
 
-The implementations will probably give you déjà vu. First, to create a new one:
+구현은 아마도 데자뷰를 줄 것입니다. 먼저, 새 것을 만들려면:
 
 ^code value-c
 
-Once we have an initialized array, we can start <span name="add">adding</span>
-values to it.
+초기화된 배열이 있으면, 거기에 값을 <span name="add">추가</span>하기 시작할 수 있습니다.
 
 <aside name="add">
 
-Fortunately, we don't need other operations like insertion and removal.
+다행히도, 삽입 및 제거와 같은 다른 작업은 필요하지 않습니다.
 
 </aside>
 
 ^code write-value-array
 
-The memory-management macros we wrote earlier do let us reuse some of the logic
-from the code array, so this isn't too bad. Finally, to release all memory used
-by the array:
+이전에 작성한 메모리 관리 매크로는 코드 배열의 일부 논리를 재사용할 수 있게 해주므로, 이것은 그리 나쁘지 않습니다. 마지막으로, 배열에서 사용하는 모든 메모리를 해제하려면:
 
 ^code free-value-array
 
-Now that we have growable arrays of values, we can add one to Chunk to store the
-chunk's constants.
+이제 값의 확장 가능한 배열이 있으므로, 청크의 상수를 저장하기 위해 청크에 하나를 추가할 수 있습니다.
 
 ^code chunk-constants (1 before, 1 after)
 
-Don't forget the include.
+include를 잊지 마세요.
 
 ^code chunk-h-include-value (1 before, 2 after)
 
-Ah, C, and its Stone Age modularity story. Where were we? Right. When we
-initialize a new chunk, we initialize its constant list too.
+아, C, 그리고 그 석기 시대 모듈성 이야기. 어디까지 했죠? 맞아요. 새 청크를 초기화할 때, 상수 목록도 초기화합니다.
 
 ^code chunk-init-constant-array (1 before, 1 after)
 
-Likewise, we free the constants when we free the chunk.
+마찬가지로, 청크를 해제할 때 상수도 해제합니다.
 
 ^code chunk-free-constants (1 before, 1 after)
 
-Next, we define a convenience method to add a new constant to the chunk. Our
-yet-to-be-written compiler could write to the constant array inside Chunk
-directly -- it's not like C has private fields or anything -- but it's a little
-nicer to add an explicit function.
+다음으로, 청크에 새 상수를 추가하는 편의 메서드를 정의합니다. 아직 작성되지 않은 컴파일러는 청크 내의 상수 배열에 직접 쓸 수 있습니다 -- C에 비공개 필드가 있는 것도 아니지만 -- 명시적인 함수를 추가하는 것이 조금 더 좋습니다.
 
 ^code add-constant-h (1 before, 2 after)
 
-Then we implement it.
+그런 다음 구현합니다.
 
 ^code add-constant
 
-After we add the constant, we return the index where the constant was appended
-so that we can locate that same constant later.
+상수를 추가한 후, 나중에 동일한 상수를 찾을 수 있도록 상수가 추가된 인덱스를 반환합니다.
 
-### Constant instructions
+### 상수 명령어
 
-We can *store* constants in chunks, but we also need to *execute* them. In a
-piece of code like:
+청크에 상수를 *저장*할 수 있지만, *실행*할 수도 있어야 합니다. 다음과 같은 코드 조각에서:
 
 ```lox
 print 1;
 print 2;
 ```
 
-The compiled chunk needs to not only contain the values 1 and 2, but know *when*
-to produce them so that they are printed in the right order. Thus, we need an
-instruction that produces a particular constant.
+컴파일된 청크는 값 1과 2를 포함할 뿐만 아니라, 올바른 순서로 출력되도록 *언제* 생성해야 하는지 알아야 합니다. 따라서, 특정 상수를 생성하는 명령어가 필요합니다.
 
 ^code op-constant (1 before, 1 after)
 
-When the VM executes a constant instruction, it <span name="load">"loads"</span>
-the constant for use. This new instruction is a little more complex than
-`OP_RETURN`. In the above example, we load two different constants. A single
-bare opcode isn't enough to know *which* constant to load.
+VM이 상수 명령어를 실행할 때, 사용을 위해 상수를 <span name="load">"로드"</span>합니다. 이 새로운 명령어는 `OP_RETURN`보다 약간 더 복잡합니다. 위 예에서는, 두 개의 다른 상수를 로드합니다. 단일 베어 옵코드만으로는 *어떤* 상수를 로드해야 하는지 알 수 없습니다.
 
 <aside name="load">
 
-I'm being vague about what it means to "load" or "produce" a constant because we
-haven't learned how the virtual machine actually executes code at runtime yet.
-For that, you'll have to wait until you get to (or skip ahead to, I suppose) the
-[next chapter][vm].
+가상 머신이 런타임에 코드를 실제로 어떻게 실행하는지 아직 배우지 않았기 때문에 "로드" 또는 "생성"한다는 것이 무엇을 의미하는지에 대해 모호하게 말하고 있습니다. 그것을 위해서는, [다음 챕터][vm]에 도달할 때까지 기다려야 합니다(또는 건너뛰어야 합니다).
 
 [vm]: a-virtual-machine.html
 
 </aside>
 
-To handle cases like this, our bytecode -- like most others -- allows
-instructions to have <span name="operand">**operands**</span>. These are stored
-as binary data immediately after the opcode in the instruction stream and let us
-parameterize what the instruction does.
+이러한 경우를 처리하기 위해, 우리 바이트코드 -- 대부분의 다른 바이트코드와 마찬가지로 -- 는 명령어가 <span
+name="operand">**피연산자**</span>를 가질 수 있도록 허용합니다. 이것들은 명령어 스트림에서 옵코드 바로 뒤에 이진 데이터로 저장되며, 명령어가 수행하는 작업을 매개변수화할 수 있게 해줍니다.
 
-<img src="image/chunks-of-bytecode/format.png" alt="OP_CONSTANT is a byte for
-the opcode followed by a byte for the constant index." />
+<img src="image/chunks-of-bytecode/format.png" alt="OP_CONSTANT는 옵코드에 대한 바이트와 상수 인덱스에 대한 바이트입니다." />
 
-Each opcode determines how many operand bytes it has and what they mean. For
-example, a simple operation like "return" may have no operands, where an
-instruction for "load local variable" needs an operand to identify which
-variable to load. Each time we add a new opcode to clox, we specify what its
-operands look like -- its **instruction format**.
+각 옵코드는 얼마나 많은 피연산자 바이트를 가지고 있고 그것들이 무엇을 의미하는지 결정합니다. 예를 들어, "반환"과 같은 간단한 작업은 피연산자가 없을 수 있지만, "지역 변수 로드"에 대한 명령어는 어떤 변수를 로드할지 식별하기 위해 피연산자가 필요합니다. clox에 새 옵코드를 추가할 때마다, 우리는 그것의 피연산자가 어떻게 생겼는지 -- 그것의 **명령어 형식** -- 를 지정합니다.
 
 <aside name="operand">
 
-Bytecode instruction operands are *not* the same as the operands passed to an
-arithmetic operator. You'll see when we get to expressions that arithmetic
-operand values are tracked separately. Instruction operands are a lower-level
-notion that modify how the bytecode instruction itself behaves.
+바이트코드 명령어 피연산자는 산술 연산자에 전달되는 피연산자와 *같지 않습니다*. 표현식에 도달하면 산술 피연산자 값이 별도로 추적된다는 것을 알게 될 것입니다. 명령어 피연산자는 바이트코드 명령어 자체의 동작을 수정하는 더 낮은 수준의 개념입니다.
 
 </aside>
 
-In this case, `OP_CONSTANT` takes a single byte operand that specifies which
-constant to load from the chunk's constant array. Since we don't have a compiler
-yet, we "hand-compile" an instruction in our test chunk.
+이 경우, `OP_CONSTANT`는 청크의 상수 배열에서 어떤 상수를 로드할지 지정하는 단일 바이트 피연산자를 받습니다. 아직 컴파일러가 없으므로, 테스트 청크에서 명령어를 "수동으로 컴파일"합니다.
 
 ^code main-constant (1 before, 1 after)
 
-We add the constant value itself to the chunk's constant pool. That returns the
-index of the constant in the array. Then we write the constant instruction,
-starting with its opcode. After that, we write the one-byte constant index
-operand. Note that `writeChunk()` can write opcodes or operands. It's all raw
-bytes as far as that function is concerned.
+상수 값 자체를 청크의 상수 풀에 추가합니다. 그러면 배열에서 상수의 인덱스가 반환됩니다. 그런 다음 상수 명령어를 작성하는데, 옵코드로 시작합니다. 그 후, 1바이트 상수 인덱스 피연산자를 작성합니다. `writeChunk()`는 옵코드나 피연산자를 쓸 수 있다는 점에 유의하세요. 그 함수에 관한 한 모두 원시 바이트입니다.
 
-If we try to run this now, the disassembler is going to yell at us because it
-doesn't know how to decode the new instruction. Let's fix that.
+지금 이것을 실행하려고 하면, 디스어셈블러가 새 명령어를 디코딩하는 방법을 모르기 때문에 우리에게 소리칠 것입니다. 그것을 고쳐 봅시다.
 
 ^code disassemble-constant (1 before, 1 after)
 
-This instruction has a different instruction format, so we write a new helper
-function to disassemble it.
+이 명령어는 다른 명령어 형식을 가지므로, 그것을 디스어셈블하기 위해 새 헬퍼 함수를 작성합니다.
 
 ^code constant-instruction
 
-There's more going on here. As with `OP_RETURN`, we print out the name of the
-opcode. Then we pull out the constant index from the subsequent byte in the
-chunk. We print that index, but that isn't super useful to us human readers. So
-we also look up the actual constant value -- since constants *are* known at
-compile time after all -- and display the value itself too.
+여기에는 더 많은 일이 있습니다. `OP_RETURN`과 마찬가지로, 옵코드의 이름을 출력합니다. 그런 다음 청크의 후속 바이트에서 상수 인덱스를 가져옵니다. 그 인덱스를 출력하지만, 우리 인간 독자에게는 그다지 유용하지 않습니다. 그래서 실제 상수 값도 찾아서 -- 상수는 어쨌든 컴파일 시에 알려져 있으므로 -- 값 자체도 표시합니다.
 
-This requires some way to print a clox Value. That function will live in the
-"value" module, so we include that.
+이것은 clox 값을 출력하는 어떤 방법이 필요합니다. 그 함수는 "value" 모듈에 있을 것이므로, 그것을 포함합니다.
 
 ^code debug-include-value (1 before, 2 after)
 
-Over in that header, we declare:
+그 헤더에서, 우리는 다음을 선언합니다:
 
 ^code print-value-h (1 before, 2 after)
 
-And here's an implementation:
+그리고 여기 구현이 있습니다:
 
 ^code print-value
 
-Magnificent, right? As you can imagine, this is going to get more complex once
-we add dynamic typing to Lox and have values of different types.
+훌륭하죠? 상상할 수 있듯이, Lox에 동적 타이핑을 추가하고 다른 유형의 값을 갖게 되면 이것은 더 복잡해질 것입니다.
 
-Back in `constantInstruction()`, the only remaining piece is the return value.
+`constantInstruction()`으로 돌아가서, 남은 유일한 조각은 반환 값입니다.
 
 ^code return-after-operand (1 before, 1 after)
 
-Remember that `disassembleInstruction()` also returns a number to tell the
-caller the offset of the beginning of the *next* instruction. Where `OP_RETURN`
-was only a single byte, `OP_CONSTANT` is two -- one for the opcode and one for
-the operand.
+`disassembleInstruction()`은 또한 호출자에게 *다음* 명령어의 시작 오프셋을 알려주는 숫자를 반환한다는 것을 기억하세요. `OP_RETURN`은 단일 바이트였지만, `OP_CONSTANT`는 2바이트입니다 -- 하나는 옵코드용, 하나는 피연산자용입니다.
 
-## Line Information
+## 줄 정보
 
-Chunks contain almost all of the information that the runtime needs from the
-user's source code. It's kind of crazy to think that we can reduce all of the
-different AST classes that we created in jlox down to an array of bytes and an
-array of constants. There's only one piece of data we're missing. We need it,
-even though the user hopes to never see it.
+청크는 런타임이 사용자의 소스 코드에서 필요한 거의 모든 정보를 포함합니다. jlox에서 만든 모든 AST 클래스 패밀리를 바이트 배열과 상수 배열로 줄일 수 있다는 것은 정말 놀라운 일입니다. 우리가 놓치고 있는 데이터 조각은 단 하나뿐입니다. 사용자는 결코 보지 않기를 바라지만, 우리는 그것이 필요합니다.
 
-When a runtime error occurs, we show the user the line number of the offending
-source code. In jlox, those numbers live in tokens, which we in turn store in
-the AST nodes. We need a different solution for clox now that we've ditched
-syntax trees in favor of bytecode. Given any bytecode instruction, we need to be
-able to determine the line of the user's source program that it was compiled
-from.
+런타임 오류가 발생하면, 우리는 사용자에게 문제가 되는 소스 코드의 줄 번호를 보여줍니다. jlox에서는, 그 숫자들이 토큰에 있으며, 우리는 그것들을 AST 노드에 저장합니다. 이제 바이트코드를 위해 구문 트리를 버렸으므로 clox에 대한 다른 해결책이 필요합니다. 주어진 바이트코드 명령어에 대해, 그것이 컴파일된 사용자의 소스 프로그램의 줄을 결정할 수 있어야 합니다.
 
-There are a lot of clever ways we could encode this. I took the absolute <span
-name="side">simplest</span> approach I could come up with, even though it's
-embarrassingly inefficient with memory. In the chunk, we store a separate array
-of integers that parallels the bytecode. Each number in the array is the line
-number for the corresponding byte in the bytecode. When a runtime error occurs,
-we look up the line number at the same index as the current instruction's offset
-in the code array.
+이것을 인코딩하는 영리한 방법이 많이 있습니다. 저는 메모리 측면에서 당혹스러울 정도로 비효율적임에도 불구하고, 제가 생각해낼 수 있는 가장 <span
+name="side">간단한</span> 접근 방식을 취했습니다. 청크에는, 바이트코드와 병렬인 별도의 정수 배열을 저장합니다. 배열의 각 숫자는 바이트코드의 해당 바이트에 대한 줄 번호입니다. 런타임 오류가 발생하면, 코드 배열에서 현재 명령어의 오프셋과 동일한 인덱스에서 줄 번호를 찾습니다.
 
 <aside name="side">
 
-This braindead encoding does do one thing right: it keeps the line information
-in a *separate* array instead of interleaving it in the bytecode itself. Since
-line information is only used when a runtime error occurs, we don't want it
-between the instructions, taking up precious space in the CPU cache and causing
-more cache misses as the interpreter skips past it to get to the opcodes and
-operands it cares about.
+이 멍청한 인코딩은 한 가지 올바른 일을 합니다: 줄 정보를 바이트코드 자체에 인터리빙하는 대신 *별도의* 배열에 보관합니다. 줄 정보는 런타임 오류가 발생할 때만 사용되므로, 명령어 사이에 있어서 CPU 캐시의 귀중한 공간을 차지하고 인터프리터가 신경 쓰는 옵코드와 피연산자에 도달하기 위해 건너뛰면서 더 많은 캐시 미스를 유발하는 것을 원하지 않습니다.
 
 </aside>
 
-To implement this, we add another array to Chunk.
+이를 구현하기 위해, 청크에 다른 배열을 추가합니다.
 
 ^code chunk-lines (1 before, 1 after)
 
-Since it exactly parallels the bytecode array, we don't need a separate count or
-capacity. Every time we touch the code array, we make a corresponding change to
-the line number array, starting with initialization.
+바이트코드 배열과 정확히 병렬이므로, 별도의 개수나 용량이 필요하지 않습니다. 코드 배열을 건드릴 때마다, 초기화부터 시작하여 줄 번호 배열에 해당하는 변경을 합니다.
 
 ^code chunk-null-lines (1 before, 1 after)
 
-And likewise deallocation:
+그리고 마찬가지로 할당 해제:
 
 ^code chunk-free-lines (1 before, 1 after)
 
-When we write a byte of code to the chunk, we need to know what source line it
-came from, so we add an extra parameter in the declaration of `writeChunk()`.
+청크에 코드 바이트를 쓸 때, 어떤 소스 줄에서 왔는지 알아야 하므로, `writeChunk()` 선언에 추가 매개변수를 추가합니다.
 
 ^code write-chunk-with-line-h (1 before, 1 after)
 
-And in the implementation:
+그리고 구현에서:
 
 ^code write-chunk-with-line (1 after)
 
-When we allocate or grow the code array, we do the same for the line info too.
+코드 배열을 할당하거나 늘릴 때, 줄 정보에 대해서도 동일한 작업을 수행합니다.
 
 ^code write-chunk-line (2 before, 1 after)
 
-Finally, we store the line number in the array.
+마지막으로, 배열에 줄 번호를 저장합니다.
 
 ^code chunk-write-line (1 before, 1 after)
 
-### Disassembling line information
+### 줄 정보 디스어셈블하기
 
-Alright, let's try this out with our little, uh, artisanal chunk. First, since
-we added a new parameter to `writeChunk()`, we need to fix those calls to pass
-in some -- arbitrary at this point -- line number.
+좋아요, 이것을 우리의 작은, 음, 장인 정신이 깃든 청크로 시험해 봅시다. 먼저, `writeChunk()`에 새 매개변수를 추가했으므로, 이 시점에서 임의의 줄 번호를 전달하도록 해당 호출을 수정해야 합니다.
 
 ^code main-chunk-line (1 before, 2 after)
 
-Once we have a real front end, of course, the compiler will track the current
-line as it parses and pass that in.
+물론, 실제 프론트엔드가 생기면, 컴파일러는 파싱하면서 현재 줄을 추적하고 그것을 전달할 것입니다.
 
-Now that we have line information for every instruction, let's put it to good
-use. In our disassembler, it's helpful to show which source line each
-instruction was compiled from. That gives us a way to map back to the original
-code when we're trying to figure out what some blob of bytecode is supposed to
-do. After printing the offset of the instruction -- the number of bytes from the
-beginning of the chunk -- we show its source line.
+이제 모든 명령어에 대한 줄 정보가 있으므로, 그것을 잘 활용해 봅시다. 디스어셈블러에서, 각 명령어가 어떤 소스 줄에서 컴파일되었는지 보여주는 것이 도움이 됩니다. 이는 우리가 어떤 바이트코드 덩어리가 무엇을 해야 하는지 알아내려고 할 때 원래 코드로 다시 매핑하는 방법을 제공합니다. 명령어의 오프셋 -- 청크 시작 부분으로부터의 바이트 수 -- 을 출력한 후, 소스 줄을 보여줍니다.
 
 ^code show-location (2 before, 2 after)
 
-Bytecode instructions tend to be pretty fine-grained. A single line of source
-code often compiles to a whole sequence of instructions. To make that more
-visually clear, we show a `|` for any instruction that comes from the same
-source line as the preceding one. The resulting output for our handwritten
-chunk looks like:
+바이트코드 명령어는 매우 세분화되는 경향이 있습니다. 소스 코드 한 줄은 종종 전체 명령어 시퀀스로 컴파일됩니다. 이를 시각적으로 더 명확하게 하기 위해, 이전 명령어와 동일한 소스 줄에서 온 모든 명령어에 대해 `|`를 표시합니다. 손으로 작성한 청크에 대한 결과 출력은 다음과 같습니다:
 
 ```text
 == test chunk ==
@@ -1004,57 +649,27 @@ chunk looks like:
 0002    | OP_RETURN
 ```
 
-We have a three-byte chunk. The first two bytes are a constant instruction that
-loads 1.2 from the chunk's constant pool. The first byte is the `OP_CONSTANT`
-opcode and the second is the index in the constant pool. The third byte (at
-offset 2) is a single-byte return instruction.
+3바이트 청크가 있습니다. 처음 두 바이트는 청크의 상수 풀에서 1.2를 로드하는 상수 명령어입니다. 첫 번째 바이트는 `OP_CONSTANT` 옵코드이고 두 번째는 상수 풀의 인덱스입니다. 세 번째 바이트(오프셋 2)는 단일 바이트 반환 명령어입니다.
 
-In the remaining chapters, we will flesh this out with lots more kinds of
-instructions. But the basic structure is here, and we have everything we need
-now to completely represent an executable piece of code at runtime in our
-virtual machine. Remember that whole family of AST classes we defined in jlox?
-In clox, we've reduced that down to three arrays: bytes of code, constant
-values, and line information for debugging.
+나머지 챕터에서는, 더 많은 종류의 명령어로 이것을 구체화할 것입니다. 하지만 기본 구조는 여기에 있으며, 이제 가상 머신에서 런타임에 실행 가능한 코드 조각을 완전히 표현하는 데 필요한 모든 것을 갖추었습니다. jlox에서 정의한 전체 AST 클래스 패밀리를 기억하십니까? clox에서는, 그것을 세 개의 배열로 줄였습니다: 코드 바이트, 상수 값, 디버깅을 위한 줄 정보.
 
-This reduction is a key reason why our new interpreter will be faster than jlox.
-You can think of bytecode as a sort of compact serialization of the AST, highly
-optimized for how the interpreter will deserialize it in the order it needs as
-it executes. In the [next chapter][vm], we will see how the virtual machine does
-exactly that.
+이러한 감소는 우리의 새로운 인터프리터가 jlox보다 빠를 것이라는 주요 이유입니다. 바이트코드를 AST의 일종의 압축된 직렬화로 생각할 수 있으며, 인터프리터가 실행될 때 필요한 순서대로 역직렬화하는 방법에 고도로 최적화되어 있습니다. [다음 챕터][vm]에서는, 가상 머신이 정확히 그렇게 하는 방법을 볼 것입니다.
 
 <div class="challenges">
 
-## Challenges
+## 도전 과제
 
-1.  Our encoding of line information is hilariously wasteful of memory. Given
-    that a series of instructions often correspond to the same source line, a
-    natural solution is something akin to [run-length encoding][rle] of the line
-    numbers.
+1.  우리의 줄 정보 인코딩은 메모리를 엄청나게 낭비합니다. 일련의 명령어가 종종 동일한 소스 줄에 해당한다는 점을 감안할 때, 자연스러운 해결책은 줄 번호의 [런렝스 인코딩][rle]과 유사한 것입니다.
 
-    Devise an encoding that compresses the line information for a
-    series of instructions on the same line. Change `writeChunk()` to write this
-    compressed form, and implement a `getLine()` function that, given the index
-    of an instruction, determines the line where the instruction occurs.
+    동일한 줄에 있는 일련의 명령어에 대한 줄 정보를 압축하는 인코딩을 고안하세요. `writeChunk()`를 변경하여 이 압축된 형식을 작성하고, 명령어의 인덱스가 주어지면 명령어가 발생하는 줄을 결정하는 `getLine()` 함수를 구현하세요.
 
-    *Hint: It's not necessary for `getLine()` to be particularly efficient.
-    Since it is called only when a runtime error occurs, it is well off the
-    critical path where performance matters.*
+    *힌트: `getLine()`이 특별히 효율적일 필요는 없습니다. 런타임 오류가 발생할 때만 호출되므로, 성능이 중요한 중요한 경로에서 벗어나 있습니다.*
 
-2.  Because `OP_CONSTANT` uses only a single byte for its operand, a chunk may
-    only contain up to 256 different constants. That's small enough that people
-    writing real-world code will hit that limit. We could use two or more bytes
-    to store the operand, but that makes *every* constant instruction take up
-    more space. Most chunks won't need that many unique constants, so that
-    wastes space and sacrifices some locality in the common case to support the
-    rare case.
+2.  `OP_CONSTANT`는 피연산자에 단일 바이트만 사용하기 때문에, 청크는 최대 256개의 다른 상수만 포함할 수 있습니다. 이는 실제 코드를 작성하는 사람들이 그 한계에 부딪힐 만큼 작습니다. 피연산자를 저장하기 위해 2바이트 이상을 사용할 수 있지만, 그러면 *모든* 상수 명령어가 더 많은 공간을 차지하게 됩니다. 대부분의 청크는 그렇게 많은 고유한 상수가 필요하지 않으므로, 드문 경우를 지원하기 위해 일반적인 경우에 공간을 낭비하고 일부 지역성을 희생합니다.
 
-    To balance those two competing aims, many instruction sets feature multiple
-    instructions that perform the same operation but with operands of different
-    sizes. Leave our existing one-byte `OP_CONSTANT` instruction alone, and
-    define a second `OP_CONSTANT_LONG` instruction. It stores the operand as a
-    24-bit number, which should be plenty.
+    이 두 가지 상충되는 목표의 균형을 맞추기 위해, 많은 명령어 세트는 동일한 작업을 수행하지만 다른 크기의 피연산자를 가진 여러 명령어를 특징으로 합니다. 기존의 1바이트 `OP_CONSTANT` 명령어는 그대로 두고, 두 번째 `OP_CONSTANT_LONG` 명령어를 정의하세요. 이것은 피연산자를 24비트 숫자로 저장하며, 이는 충분해야 합니다.
 
-    Implement this function:
+    이 함수를 구현하세요:
 
     ```c
     void writeConstant(Chunk* chunk, Value value, int line) {
@@ -1062,26 +677,13 @@ exactly that.
     }
     ```
 
-    It adds `value` to `chunk`'s constant array and then writes an appropriate
-    instruction to load the constant. Also add support to the disassembler for
-    `OP_CONSTANT_LONG` instructions.
+    `value`를 `chunk`의 상수 배열에 추가한 다음 상수를 로드하기 위한 적절한 명령어를 작성합니다. 또한 `OP_CONSTANT_LONG` 명령어에 대한 디스어셈블러 지원을 추가하세요.
 
-    Defining two instructions seems to be the best of both worlds. What
-    sacrifices, if any, does it force on us?
+    두 개의 명령어를 정의하는 것이 두 세계의 장점을 모두 취하는 것처럼 보입니다. 어떤 희생을 강요합니까?
 
-3.  Our `reallocate()` function relies on the C standard library for dynamic
-    memory allocation and freeing. `malloc()` and `free()` aren't magic. Find
-    a couple of open source implementations of them and explain how they work.
-    How do they keep track of which bytes are allocated and which are free?
-    What is required to allocate a block of memory? Free it? How do they make
-    that efficient? What do they do about fragmentation?
+3.  우리의 `reallocate()` 함수는 동적 메모리 할당 및 해제를 위해 C 표준 라이브러리에 의존합니다. `malloc()`과 `free()`는 마법이 아닙니다. 그것들의 오픈 소스 구현 몇 개를 찾아 어떻게 작동하는지 설명하세요. 어떤 바이트가 할당되었고 어떤 바이트가 비어 있는지 어떻게 추적합니까? 메모리 블록을 할당하는 데 무엇이 필요합니까? 해제하는 데는요? 어떻게 효율적으로 만듭니까? 단편화에 대해서는 어떻게 합니까?
 
-    *Hardcore mode:* Implement `reallocate()` without calling `realloc()`,
-    `malloc()`, or `free()`. You are allowed to call `malloc()` *once*, at the
-    beginning of the interpreter's execution, to allocate a single big block of
-    memory, which your `reallocate()` function has access to. It parcels out
-    blobs of memory from that single region, your own personal heap. It's your
-    job to define how it does that.
+    *하드코어 모드:* `realloc()`, `malloc()`, 또는 `free()`를 호출하지 않고 `reallocate()`를 구현하세요. 인터프리터 실행 시작 시 `malloc()`을 *한 번* 호출하여 단일 큰 메모리 블록을 할당할 수 있으며, `reallocate()` 함수가 접근할 수 있습니다. 그것은 그 단일 영역, 즉 개인 힙에서 메모리 덩어리를 분배합니다. 그것이 어떻게 하는지 정의하는 것은 당신의 일입니다.
 
 </div>
 
@@ -1089,87 +691,42 @@ exactly that.
 
 <div class="design-note">
 
-## Design Note: Test Your Language
+## 디자인 노트: 언어 테스트하기
 
-We're almost halfway through the book and one thing we haven't talked about is
-*testing* your language implementation. That's not because testing isn't
-important. I can't possibly stress enough how vital it is to have a good,
-comprehensive test suite for your language.
+우리는 책의 거의 절반을 지났고, 우리가 이야기하지 않은 한 가지는 언어 구현을 *테스트*하는 것입니다. 그것은 테스트가 중요하지 않기 때문이 아닙니다. 언어에 대한 좋고 포괄적인 테스트 스위트를 갖는 것이 얼마나 중요한지 아무리 강조해도 지나치지 않습니다.
 
-I wrote a [test suite for Lox][tests] (which you are welcome to use on your own
-Lox implementation) before I wrote a single word of this book. Those tests found
-countless bugs in my implementations.
+저는 이 책의 한 단어도 쓰기 전에 [Lox에 대한 테스트 스위트][tests]를 작성했습니다(자신의 Lox 구현에 자유롭게 사용할 수 있습니다). 그 테스트는 제 구현에서 수많은 버그를 발견했습니다.
 
 [tests]: https://github.com/munificent/craftinginterpreters/tree/master/test
 
-Tests are important in all software, but they're even more important for a
-programming language for at least a couple of reasons:
+테스트는 모든 소프트웨어에서 중요하지만, 적어도 몇 가지 이유로 프로그래밍 언어에서는 더욱 중요합니다:
 
-*   **Users expect their programming languages to be rock solid.** We are so
-    used to mature, stable compilers and interpreters that "It's your code, not
-    the compiler" is [an ingrained part of software culture][fault]. If there
-    are bugs in your language implementation, users will go through the full
-    five stages of grief before they can figure out what's going on, and you
-    don't want to put them through all that.
+*   **사용자는 프로그래밍 언어가 견고하기를 기대합니다.** 우리는 성숙하고 안정적인 컴파일러와 인터프리터에 너무 익숙해서 "컴파일러가 아니라 당신의 코드입니다"는 [소프트웨어 문화의 뿌리 깊은 부분][fault]입니다. 언어 구현에 버그가 있으면, 사용자는 무슨 일이 일어나고 있는지 파악하기 전에 완전한 5단계의 슬픔을 겪을 것이고, 당신은 그들을 그 모든 것을 겪게 하고 싶지 않을 것입니다.
 
-*   **A language implementation is a deeply interconnected piece of software.**
-    Some codebases are broad and shallow. If the file loading code is broken in
-    your text editor, it -- hopefully! -- won't cause failures in the text
-    rendering on screen. Language implementations are narrower and deeper,
-    especially the core of the interpreter that handles the language's actual
-    semantics. That makes it easy for subtle bugs to creep in caused by weird
-    interactions between various parts of the system. It takes good tests to
-    flush those out.
+*   **언어 구현은 깊이 상호 연결된 소프트웨어 조각입니다.** 일부 코드베이스는 넓고 얕습니다. 텍스트 편집기에서 파일 로딩 코드가 깨지면, 화면의 텍스트 렌더링에 실패를 일으키지 않을 것입니다 -- 바라건대! 언어 구현은 더 좁고 깊으며, 특히 언어의 실제 의미론을 처리하는 인터프리터의 핵심입니다. 이는 시스템의 다양한 부분 간의 이상한 상호 작용으로 인해 미묘한 버그가 스며들기 쉽게 만듭니다. 그것들을 씻어내려면 좋은 테스트가 필요합니다.
 
-*   **The input to a language implementation is, by design, combinatorial.**
-    There are an infinite number of possible programs a user could write, and
-    your implementation needs to run them all correctly. You obviously can't
-    test that exhaustively, but you need to work hard to cover as much of the
-    input space as you can.
+*   **언어 구현에 대한 입력은 설계상 조합적입니다.** 사용자가 작성할 수 있는 가능한 프로그램은 무한하며, 구현은 모두 올바르게 실행해야 합니다. 분명히 그것을 철저하게 테스트할 수는 없지만, 가능한 한 많은 입력 공간을 커버하기 위해 열심히 노력해야 합니다.
 
-*   **Language implementations are often complex, constantly changing, and full
-    of optimizations.** That leads to gnarly code with lots of dark corners
-    where bugs can hide.
+*   **언어 구현은 종종 복잡하고, 끊임없이 변화하며, 최적화로 가득 차 있습니다.** 이는 버그가 숨을 수 있는 어두운 구석이 많은 복잡한 코드로 이어집니다.
 
 [fault]: https://blog.codinghorror.com/the-first-rule-of-programming-its-always-your-fault/
 
-All of that means you're gonna want a lot of tests. But *what* tests? Projects
-I've seen focus mostly on end-to-end "language tests". Each test is a program
-written in the language along with the output or errors it is expected to
-produce. Then you have a test runner that pushes the test program through your
-language implementation and validates that it does what it's supposed to.
-Writing your tests in the language itself has a few nice advantages:
+이 모든 것은 많은 테스트를 원하게 될 것이라는 것을 의미합니다. 하지만 *어떤* 테스트일까요? 제가 본 프로젝트는 대부분 종단 간 "언어 테스트"에 중점을 둡니다. 각 테스트는 언어로 작성된 프로그램과 그것이 생성할 것으로 예상되는 출력 또는 오류입니다. 그런 다음 테스트 프로그램을 언어 구현을 통해 푸시하고 그것이 해야 할 일을 하는지 확인하는 테스트 러너가 있습니다. 언어 자체로 테스트를 작성하면 몇 가지 좋은 이점이 있습니다:
 
-*   The tests aren't coupled to any particular API or internal architecture
-    decisions of the implementation. This frees you to reorganize or rewrite
-    parts of your interpreter or compiler without needing to update a slew of
-    tests.
+*   테스트는 구현의 특정 API나 내부 아키텍처 결정에 결합되지 않습니다. 이는 수많은 테스트를 업데이트할 필요 없이 인터프리터나 컴파일러의 일부를 재구성하거나 다시 작성할 수 있는 자유를 줍니다.
 
-*   You can use the same tests for multiple implementations of the language.
+*   언어의 여러 구현에 대해 동일한 테스트를 사용할 수 있습니다.
 
-*   Tests can often be terse and easy to read and maintain since they are
-    simply scripts in your language.
+*   테스트는 단순히 언어의 스크립트이므로 종종 간결하고 읽고 유지 관리하기 쉽습니다.
 
-It's not all rosy, though:
+하지만 모든 것이 장밋빛은 아닙니다:
 
-*   End-to-end tests help you determine *if* there is a bug, but not *where* the
-    bug is. It can be harder to figure out where the erroneous code in the
-    implementation is because all the test tells you is that the right output
-    didn't appear.
+*   종단 간 테스트는 버그가 *있는지* 판단하는 데 도움이 되지만, 버그가 *어디에* 있는지는 알려주지 않습니다. 구현에서 잘못된 코드가 어디에 있는지 파악하기가 더 어려울 수 있습니다. 왜냐하면 테스트가 알려주는 것은 올바른 출력이 나타나지 않았다는 것뿐이기 때문입니다.
 
-*   It can be a chore to craft a valid program that tickles some obscure corner
-    of the implementation. This is particularly true for highly optimized
-    compilers where you may need to write convoluted code to ensure that you
-    end up on just the right optimization path where a bug may be hiding.
+*   구현의 모호한 구석을 건드리는 유효한 프로그램을 만드는 것은 귀찮은 일이 될 수 있습니다. 이는 버그가 숨어 있을 수 있는 올바른 최적화 경로에 도달하도록 복잡한 코드를 작성해야 할 수 있는 고도로 최적화된 컴파일러의 경우 특히 그렇습니다.
 
-*   The overhead can be high to fire up the interpreter, parse, compile, and
-    run each test script. With a big suite of tests -- which you *do* want,
-    remember -- that can mean a lot of time spent waiting for the tests to
-    finish running.
+*   인터프리터를 시작하고, 파싱하고, 컴파일하고, 각 테스트 스크립트를 실행하는 데 오버헤드가 높을 수 있습니다. 큰 테스트 스위트 -- 기억하세요, *원하는* 것입니다 -- 를 사용하면 테스트가 끝날 때까지 많은 시간을 기다려야 할 수 있습니다.
 
-I could go on, but I don't want this to turn into a sermon. Also, I don't
-pretend to be an expert on *how* to test languages. I just want you to
-internalize how important it is *that* you test yours. Seriously. Test your
-language. You'll thank me for it.
+계속할 수 있지만, 이것이 설교가 되기를 원하지 않습니다. 또한, 저는 언어를 *어떻게* 테스트하는지에 대한 전문가인 척하지 않습니다. 저는 단지 당신이 당신의 언어를 테스트하는 것이 *얼마나* 중요한지 내면화하기를 바랍니다. 진심으로. 당신의 언어를 테스트하세요. 당신은 그것에 대해 저에게 감사하게 될 것입니다.
 
 </div>

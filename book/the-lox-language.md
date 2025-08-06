@@ -1,247 +1,157 @@
-> What nicer thing can you do for somebody than make them breakfast?
+> 누군가에게 아침 식사를 만들어주는 것보다 더 좋은 일이 있을까요?
 >
-> <cite>Anthony Bourdain</cite>
+> <cite>앤서니 부르댕</cite>
 
-We'll spend the rest of this book illuminating every dark and sundry corner of
-the Lox language, but it seems cruel to have you immediately start grinding out
-code for the interpreter without at least a glimpse of what we're going to end
-up with.
+이 책의 나머지 부분에서는 Lox 언어의 모든 어둡고 잡다한 구석을 조명하겠지만, 우리가 결국 무엇을 만들게 될지 살짝 엿보지도 않고 바로 인터프리터 코드를 작성하게 하는 것은 잔인해 보입니다.
 
-At the same time, I don't want to drag you through reams of language lawyering
-and specification-ese before you get to touch your text <span
-name="home">editor</span>. So this will be a gentle, friendly introduction to
-Lox. It will leave out a lot of details and edge cases. We've got plenty of time
-for those later.
+동시에, 텍스트 <span name="home">에디터</span>를 만지기 전에 수많은 언어 법률과 사양 용어로 여러분을 끌고 가고 싶지는 않습니다. 그래서 이것은 Lox에 대한 부드럽고 친근한 소개가 될 것입니다. 많은 세부 사항과 엣지 케이스는 생략할 것입니다. 나중에 그것들을 다룰 시간은 충분합니다.
 
 <aside name="home">
 
-A tutorial isn't very fun if you can't try the code out yourself. Alas, you
-don't have a Lox interpreter yet, since you haven't built one!
+직접 코드를 시도해 볼 수 없다면 튜토리얼은 별로 재미가 없습니다. 아아, 아직 Lox 인터프리터가 없습니다. 아직 만들지 않았기 때문입니다!
 
-Fear not. You can use [mine][repo].
+두려워하지 마세요. [제 것][repo]을 사용할 수 있습니다.
 
 [repo]: https://github.com/munificent/craftinginterpreters
 
 </aside>
 
-## Hello, Lox
+## 안녕, Lox
 
-Here's your very first taste of <span name="salmon">Lox</span>:
+여기 <span name="salmon">Lox</span>의 첫 맛보기가 있습니다:
 
 <aside name="salmon">
 
-Your first taste of Lox, the language, that is. I don't know if you've ever had
-the cured, cold-smoked salmon before. If not, give it a try too.
+언어인 Lox를 처음 맛보는 것입니다. 훈제 연어를 먹어본 적이 있는지 모르겠습니다. 안 드셔보셨다면 그것도 한번 드셔보세요.
 
 </aside>
 
 ```lox
-// Your first Lox program!
+// 첫 Lox 프로그램입니다!
 print "Hello, world!";
 ```
 
-As that `//` line comment and the trailing semicolon imply, Lox's syntax is a
-member of the C family. (There are no parentheses around the string because
-`print` is a built-in statement, and not a library function.)
+`//` 줄 주석과 뒤따르는 세미콜론이 암시하듯이, Lox의 구문은 C 계열의 일원입니다. (`print`는 내장 문장이지 라이브러리 함수가 아니기 때문에 문자열 주위에 괄호가 없습니다.)
 
-Now, I won't claim that <span name="c">C</span> has a *great* syntax. If we
-wanted something elegant, we'd probably mimic Pascal or Smalltalk. If we wanted
-to go full Scandinavian-furniture-minimalism, we'd do a Scheme. Those all have
-their virtues.
+이제, <span name="c">C</span>가 *훌륭한* 구문을 가지고 있다고 주장하지는 않겠습니다. 우아한 것을 원했다면 아마도 파스칼이나 스몰토크를 모방했을 것입니다. 완전한 스칸디나비아 가구 미니멀리즘을 원했다면 스킴을 했을 것입니다. 그것들은 모두 그들만의 장점이 있습니다.
 
 <aside name="c">
 
-I'm surely biased, but I think Lox's syntax is pretty clean. C's most egregious
-grammar problems are around types. Dennis Ritchie had this idea called
-"[declaration reflects use][use]", where variable declarations mirror the
-operations you would have to perform on the variable to get to a value of the
-base type. Clever idea, but I don't think it worked out great in practice.
+분명히 편견이 있겠지만, 저는 Lox의 구문이 꽤 깔끔하다고 생각합니다. C의 가장 지독한 문법 문제는 타입과 관련이 있습니다. 데니스 리치는 "[선언은 사용을 반영한다][use]"는 아이디어를 가지고 있었는데, 변수 선언은 기본 타입의 값에 도달하기 위해 변수에 수행해야 하는 연산을 반영합니다. 영리한 아이디어지만, 실제로는 잘 작동하지 않았다고 생각합니다.
 
 [use]: http://softwareengineering.stackexchange.com/questions/117024/why-was-the-c-syntax-for-arrays-pointers-and-functions-designed-this-way
 
-Lox doesn't have static types, so we avoid that.
+Lox는 정적 타입이 없으므로 그것을 피합니다.
 
 </aside>
 
-What C-like syntax has instead is something you'll often find more valuable
-in a language: *familiarity*. I know you are already comfortable with that style
-because the two languages we'll be using to *implement* Lox -- Java and C --
-also inherit it. Using a similar syntax for Lox gives you one less thing to
-learn.
+C와 유사한 구문이 대신 가지고 있는 것은 언어에서 종종 더 가치 있는 것을 발견하게 될 것입니다: *친숙함*. Lox를 *구현*하는 데 사용할 두 언어인 자바와 C도 그것을 상속하기 때문에 여러분이 이미 그 스타일에 익숙하다는 것을 압니다. Lox에 유사한 구문을 사용하면 배울 것이 하나 줄어듭니다.
 
-## A High-Level Language
+## 고수준 언어
 
-While this book ended up bigger than I was hoping, it's still not big enough to
-fit a huge language like Java in it. In order to fit two complete
-implementations of Lox in these pages, Lox itself has to be pretty compact.
+이 책이 제가 바랐던 것보다 더 커졌지만, 자바와 같은 거대한 언어를 담기에는 여전히 충분히 크지 않습니다. 이 페이지에 Lox의 두 가지 완전한 구현을 담기 위해서는 Lox 자체가 매우 간결해야 합니다.
 
-When I think of languages that are small but useful, what comes to mind are
-high-level "scripting" languages like <span name="js">JavaScript</span>, Scheme,
-and Lua. Of those three, Lox looks most like JavaScript, mainly because most
-C-syntax languages do. As we'll learn later, Lox's approach to scoping hews
-closely to Scheme. The C flavor of Lox we'll build in [Part III][] is heavily
-indebted to Lua's clean, efficient implementation.
+작지만 유용한 언어를 생각할 때 떠오르는 것은 <span name="js">자바스크립트</span>, 스킴, 루아와 같은 고수준 "스크립팅" 언어입니다. 이 세 가지 중에서 Lox는 대부분의 C 구문 언어가 그렇듯이 자바스크립트와 가장 유사해 보입니다. 나중에 배우겠지만, Lox의 스코핑에 대한 접근 방식은 스킴을 밀접하게 따릅니다. [3부][part iii]에서 만들 C 버전의 Lox는 루아의 깔끔하고 효율적인 구현에 크게 빚지고 있습니다.
 
 [part iii]: a-bytecode-virtual-machine.html
 
 <aside name="js">
 
-Now that JavaScript has taken over the world and is used to build ginormous
-applications, it's hard to think of it as a "little scripting language". But
-Brendan Eich hacked the first JS interpreter into Netscape Navigator in *ten
-days* to make buttons animate on web pages. JavaScript has grown up since then,
-but it was once a cute little language.
+이제 자바스크립트가 세계를 장악하고 거대한 애플리케이션을 구축하는 데 사용되면서 "작은 스크립팅 언어"로 생각하기는 어렵습니다. 하지만 브렌던 아이크는 웹 페이지에서 버튼을 애니메이션화하기 위해 *10일* 만에 첫 번째 JS 인터프리터를 넷스케이프 내비게이터에 해킹했습니다. 자바스크립트는 그 이후로 성장했지만, 한때는 귀여운 작은 언어였습니다.
 
-Because Eich slapped JS together with roughly the same raw materials and time as
-an episode of MacGyver, it has some weird semantic corners where the duct tape
-and paper clips show through. Things like variable hoisting, dynamically bound
-`this`, holes in arrays, and implicit conversions.
+아이크가 맥가이버의 한 에피소드와 거의 같은 원자재와 시간으로 JS를 급조했기 때문에, 덕트 테이프와 종이 클립이 보이는 이상한 의미론적 구석이 있습니다. 변수 호이스팅, 동적으로 바인딩된 `this`, 배열의 구멍, 암시적 변환과 같은 것들입니다.
 
-I had the luxury of taking my time on Lox, so it should be a little cleaner.
+저는 Lox에 시간을 들일 여유가 있었기 때문에 조금 더 깔끔해야 합니다.
 
 </aside>
 
-Lox shares two other aspects with those three languages:
+Lox는 이 세 언어와 두 가지 다른 측면을 공유합니다:
 
-### Dynamic typing
+### 동적 타이핑
 
-Lox is dynamically typed. Variables can store values of any type, and a single
-variable can even store values of different types at different times. If you try
-to perform an operation on values of the wrong type -- say, dividing a number by
-a string -- then the error is detected and reported at runtime.
+Lox는 동적 타입입니다. 변수는 모든 타입의 값을 저장할 수 있으며, 단일 변수는 다른 시간에 다른 타입의 값을 저장할 수도 있습니다. 잘못된 타입의 값에 대한 연산을 수행하려고 하면(예: 숫자를 문자열로 나누기) 오류가 런타임에 감지되어 보고됩니다.
 
-There are plenty of reasons to like <span name="static">static</span> types, but
-they don't outweigh the pragmatic reasons to pick dynamic types for Lox. A
-static type system is a ton of work to learn and implement. Skipping it gives
-you a simpler language and a shorter book. We'll get our interpreter up and
-executing bits of code sooner if we defer our type checking to runtime.
+<span name="static">정적</span> 타입을 좋아할 만한 이유는 많지만, Lox에 동적 타입을 선택하는 실용적인 이유를 능가하지는 않습니다. 정적 타입 시스템은 배우고 구현하는 데 많은 노력이 필요합니다. 그것을 건너뛰면 더 간단한 언어와 더 짧은 책을 얻을 수 있습니다. 타입 검사를 런타임으로 미루면 인터프리터를 더 빨리 실행하고 코드 조각을 실행할 수 있습니다.
 
 <aside name="static">
 
-After all, the two languages we'll be using to *implement* Lox are both
-statically typed.
+결국, Lox를 *구현*하는 데 사용할 두 언어는 모두 정적으로 타입이 지정됩니다.
 
 </aside>
 
-### Automatic memory management
+### 자동 메모리 관리
 
-High-level languages exist to eliminate error-prone, low-level drudgery, and what
-could be more tedious than manually managing the allocation and freeing of
-storage? No one rises and greets the morning sun with, "I can't wait to figure
-out the correct place to call `free()` for every byte of memory I allocate
-today!"
+고수준 언어는 오류가 발생하기 쉬운 저수준의 고된 작업을 제거하기 위해 존재하며, 스토리지 할당 및 해제를 수동으로 관리하는 것보다 더 지루한 것이 있을까요? "오늘 할당하는 모든 메모리 바이트에 대해 `free()`를 호출할 올바른 위치를 알아낼 생각에 잠 못 이룬다!"라고 말하며 아침 해를 맞이하는 사람은 아무도 없습니다.
 
-There are two main <span name="gc">techniques</span> for managing memory:
-**reference counting** and **tracing garbage collection** (usually just called
-**garbage collection** or **GC**). Ref counters are much simpler to implement --
-I think that's why Perl, PHP, and Python all started out using them. But, over
-time, the limitations of ref counting become too troublesome. All of those
-languages eventually ended up adding a full tracing GC, or at least enough of
-one to clean up object cycles.
+메모리를 관리하는 데는 두 가지 주요 <span name="gc">기술</span>이 있습니다: **참조 카운팅**과 **추적 가비지 컬렉션**(보통 **가비지 컬렉션** 또는 **GC**라고 함). 참조 카운터는 구현하기가 훨씬 간단합니다. 그래서 펄, PHP, 파이썬이 모두 그것들을 사용하여 시작했다고 생각합니다. 하지만 시간이 지남에 따라 참조 카운팅의 한계가 너무 번거로워집니다. 이 모든 언어는 결국 완전한 추적 GC를 추가하거나 적어도 객체 순환을 정리하기에 충분한 것을 추가하게 되었습니다.
 
 <aside name="gc">
 
-In practice, ref counting and tracing are more ends of a continuum than
-opposing sides. Most ref counting systems end up doing some tracing to handle
-cycles, and the write barriers of a generational collector look a bit like
-retain calls if you squint.
+실제로 참조 카운팅과 추적은 반대편이라기보다는 연속체의 양 끝에 가깝습니다. 대부분의 참조 카운팅 시스템은 순환을 처리하기 위해 일부 추적을 수행하게 되며, 세대별 수집기의 쓰기 장벽은 자세히 보면 리테인 호출과 약간 비슷해 보입니다.
 
-For lots more on this, see "[A Unified Theory of Garbage Collection][gc]" (PDF).
+이에 대한 자세한 내용은 "[가비지 컬렉션의 통일 이론][gc]"(PDF)을 참조하세요.
 
 [gc]: https://researcher.watson.ibm.com/researcher/files/us-bacon/Bacon04Unified.pdf
 
 </aside>
 
-Tracing garbage collection has a fearsome reputation. It *is* a little harrowing
-working at the level of raw memory. Debugging a GC can sometimes leave you
-seeing hex dumps in your dreams. But, remember, this book is about dispelling
-magic and slaying those monsters, so we *are* going to write our own garbage
-collector. I think you'll find the algorithm is quite simple and a lot of fun to
-implement.
+추적 가비지 컬렉션은 무시무시한 평판을 가지고 있습니다. 원시 메모리 수준에서 작업하는 것은 *약간* 끔찍합니다. GC를 디버깅하면 때때로 꿈에서 헥스 덤프를 보게 될 수도 있습니다. 하지만 이 책은 마법을 풀고 그 괴물들을 죽이는 것에 관한 것이므로, 우리는 *우리 자신*의 가비지 컬렉터를 작성할 것입니다. 알고리즘이 매우 간단하고 구현하는 데 많은 재미를 느낄 것이라고 생각합니다.
 
-## Data Types
+## 데이터 타입
 
-In Lox's little universe, the atoms that make up all matter are the built-in
-data types. There are only a few:
+Lox의 작은 우주에서 모든 물질을 구성하는 원자는 내장 데이터 타입입니다. 몇 가지밖에 없습니다:
 
-*   **<span name="bool">Booleans</span>.** You can't code without logic and you
-    can't logic without Boolean values. "True" and "false", the yin and yang of
-    software. Unlike some ancient languages that repurpose an existing type to
-    represent truth and falsehood, Lox has a dedicated Boolean type. We may
-    be roughing it on this expedition, but we aren't *savages*.
+*   **<span name="bool">불리언</span>.** 논리 없이는 코딩할 수 없고, 불리언 값 없이는 논리할 수 없습니다. "참"과 "거짓", 소프트웨어의 음과 양입니다. 참과 거짓을 나타내기 위해 기존 타입을 재사용하는 일부 고대 언어와 달리, Lox는 전용 불리언 타입을 가지고 있습니다. 우리는 이 탐험에서 거친 생활을 하고 있을지 모르지만, *야만인*은 아닙니다.
 
     <aside name="bool">
 
-    Boolean variables are the only data type in Lox named after a person, George
-    Boole, which is why "Boolean" is capitalized. He died in 1864, nearly a
-    century before digital computers turned his algebra into electricity. I
-    wonder what he'd think to see his name all over billions of lines of Java
-    code.
+    불리언 변수는 Lox에서 사람의 이름을 딴 유일한 데이터 타입으로, 조지 불의 이름을 따서 "Boolean"이 대문자로 표기됩니다. 그는 디지털 컴퓨터가 그의 대수를 전기로 바꾸기 거의 한 세기 전인 1864년에 사망했습니다. 수십억 줄의 자바 코드 전체에 그의 이름이 있는 것을 보면 그가 어떻게 생각할지 궁금합니다.
 
     </aside>
 
-    There are two Boolean values, obviously, and a literal for each one.
+    분명히 두 개의 불리언 값이 있으며, 각각에 대한 리터럴이 있습니다.
 
     ```lox
-    true;  // Not false.
-    false; // Not *not* false.
+    true;  // 거짓이 아님.
+    false; // *거짓이 아님*이 아님.
     ```
 
-*   **Numbers.** Lox has only one kind of number: double-precision floating
-    point. Since floating-point numbers can also represent a wide range of
-    integers, that covers a lot of territory, while keeping things simple.
+*   **숫자.** Lox에는 한 종류의 숫자만 있습니다: 배정밀도 부동 소수점. 부동 소수점 숫자는 넓은 범위의 정수도 나타낼 수 있으므로 많은 영역을 포괄하면서도 단순함을 유지합니다.
 
-    Full-featured languages have lots of syntax for numbers -- hexadecimal,
-    scientific notation, octal, all sorts of fun stuff. We'll settle for basic
-    integer and decimal literals.
+    모든 기능을 갖춘 언어에는 16진수, 과학적 표기법, 8진수 등 모든 종류의 재미있는 숫자 구문이 많이 있습니다. 우리는 기본적인 정수 및 10진수 리터럴로 만족할 것입니다.
 
     ```lox
-    1234;  // An integer.
-    12.34; // A decimal number.
+    1234;  // 정수.
+    12.34; // 10진수.
     ```
 
-*   **Strings.** We've already seen one string literal in the first example.
-    Like most languages, they are enclosed in double quotes.
+*   **문자열.** 첫 번째 예제에서 이미 문자열 리터럴 하나를 보았습니다. 대부분의 언어와 마찬가지로 큰따옴표로 묶습니다.
 
     ```lox
-    "I am a string";
-    "";    // The empty string.
-    "123"; // This is a string, not a number.
+    "나는 문자열입니다";
+    "";    // 빈 문자열.
+    "123"; // 이것은 숫자가 아니라 문자열입니다.
     ```
 
-    As we'll see when we get to implementing them, there is quite a lot of
-    complexity hiding in that innocuous sequence of <span
-    name="char">characters</span>.
+    구현할 때 보게 되겠지만, 그 무해해 보이는 <span name="char">문자</span> 시퀀스에는 상당한 복잡성이 숨어 있습니다.
 
     <aside name="char">
 
-    Even that word "character" is a trickster. Is it ASCII? Unicode? A
-    code point or a "grapheme cluster"? How are characters encoded? Is each
-    character a fixed size, or can they vary?
+    "문자"라는 단어조차도 까다롭습니다. ASCII인가요? 유니코드인가요? 코드 포인트인가요, 아니면 "서기소 클러스터"인가요? 문자는 어떻게 인코딩되나요? 각 문자는 고정된 크기인가요, 아니면 가변적인가요?
 
     </aside>
 
-*   **Nil.** There's one last built-in value who's never invited to the party
-    but always seems to show up. It represents "no value". It's called "null" in
-    many other languages. In Lox we spell it `nil`. (When we get to implementing
-    it, that will help distinguish when we're talking about Lox's `nil` versus
-    Java or C's `null`.)
+*   **Nil.** 파티에 초대받지 못했지만 항상 나타나는 마지막 내장 값이 하나 있습니다. "값이 없음"을 나타냅니다. 다른 많은 언어에서는 "null"이라고 합니다. Lox에서는 `nil`이라고 씁니다. (구현할 때가 되면, Lox의 `nil`과 자바나 C의 `null`을 구별하는 데 도움이 될 것입니다.)
 
-    There are good arguments for not having a null value in a language since
-    null pointer errors are the scourge of our industry. If we were doing a
-    statically typed language, it would be worth trying to ban it. In a
-    dynamically typed one, though, eliminating it is often more annoying
-    than having it.
+    널 포인터 오류가 우리 업계의 재앙이기 때문에 언어에 널 값을 두지 않는 것에 대한 좋은 주장이 있습니다. 정적으로 타입이 지정된 언어를 만들고 있다면 그것을 금지하려고 노력할 가치가 있을 것입니다. 하지만 동적으로 타입이 지정된 언어에서는 그것을 제거하는 것이 그것을 갖는 것보다 더 성가신 경우가 많습니다.
 
-## Expressions
+## 표현식
 
-If built-in data types and their literals are atoms, then **expressions** must
-be the molecules. Most of these will be familiar.
+내장 데이터 타입과 그 리터럴이 원자라면, **표현식**은 분자여야 합니다. 이들 대부분은 친숙할 것입니다.
 
-### Arithmetic
+### 산술
 
-Lox features the basic arithmetic operators you know and love from C and other
-languages:
+Lox는 C 및 다른 언어에서 알고 사랑하는 기본적인 산술 연산자를 제공합니다:
 
 ```lox
 add + me;
@@ -250,43 +160,31 @@ multiply * me;
 divide / me;
 ```
 
-The subexpressions on either side of the operator are **operands**. Because
-there are *two* of them, these are called **binary** operators. (It has nothing
-to do with the ones-and-zeroes use of "binary".) Because the operator is <span
-name="fixity">fixed</span> *in* the middle of the operands, these are also
-called **infix** operators (as opposed to **prefix** operators where the
-operator comes before the operands, and **postfix** where it comes after).
+연산자의 양쪽에 있는 하위 표현식은 **피연산자**입니다. *두 개*가 있기 때문에 **이항** 연산자라고 합니다. ("이진"의 1과 0 사용과는 아무 관련이 없습니다.) 연산자가 피연산자 중간에 <span name="fixity">고정</span>되어 있기 때문에 **중위** 연산자라고도 합니다(연산자가 피연산자 앞에 오는 **전위** 연산자와 피연산자 뒤에 오는 **후위** 연산자와 대조됨).
 
 <aside name="fixity">
 
-There are some operators that have more than two operands and the operators are
-interleaved between them. The only one in wide usage is the "conditional" or
-"ternary" operator of C and friends:
+두 개 이상의 피연산자를 가지고 연산자가 그 사이에 끼어 있는 연산자도 있습니다. 널리 사용되는 유일한 것은 C 및 친구들의 "조건부" 또는 "삼항" 연산자입니다:
 
 ```c
 condition ? thenArm : elseArm;
 ```
 
-Some call these **mixfix** operators. A few languages let you define your own
-operators and control how they are positioned -- their "fixity".
+어떤 사람들은 이것을 **혼합위** 연산자라고 부릅니다. 몇몇 언어는 자신만의 연산자를 정의하고 그것들이 어떻게 위치하는지, 즉 "고정성"을 제어할 수 있게 해줍니다.
 
 </aside>
 
-One arithmetic operator is actually *both* an infix and a prefix one. The `-`
-operator can also be used to negate a number.
+한 산술 연산자는 실제로 *중위*이면서 *전위*입니다. `-` 연산자는 숫자를 부정하는 데에도 사용할 수 있습니다.
 
 ```lox
 -negateMe;
 ```
 
-All of these operators work on numbers, and it's an error to pass any other
-types to them. The exception is the `+` operator -- you can also pass it two
-strings to concatenate them.
+이 모든 연산자는 숫자에서 작동하며, 다른 타입을 전달하는 것은 오류입니다. 예외는 `+` 연산자입니다. 두 문자열을 전달하여 연결할 수도 있습니다.
 
-### Comparison and equality
+### 비교 및 동등성
 
-Moving along, we have a few more operators that always return a Boolean result.
-We can compare numbers (and only numbers), using Ye Olde Comparison Operators.
+계속해서, 항상 불리언 결과를 반환하는 몇 가지 연산자가 더 있습니다. 우리는 숫자(그리고 오직 숫자만)를 비교할 수 있습니다. 예전의 비교 연산자를 사용합니다.
 
 ```lox
 less < than;
@@ -295,49 +193,44 @@ greater > than;
 greaterThan >= orEqual;
 ```
 
-We can test two values of any kind for equality or inequality.
+모든 종류의 두 값을 동등성 또는 비동등성에 대해 테스트할 수 있습니다.
 
 ```lox
 1 == 2;         // false.
 "cat" != "dog"; // true.
 ```
 
-Even different types.
+다른 타입도 가능합니다.
 
 ```lox
 314 == "pi"; // false.
 ```
 
-Values of different types are *never* equivalent.
+다른 타입의 값은 *절대* 동등하지 않습니다.
 
 ```lox
 123 == "123"; // false.
 ```
 
-I'm generally against implicit conversions.
+저는 일반적으로 암시적 변환에 반대합니다.
 
-### Logical operators
+### 논리 연산자
 
-The not operator, a prefix `!`, returns `false` if its operand is true, and vice
-versa.
+not 연산자인 전위 `!`는 피연산자가 참이면 `false`를 반환하고, 그 반대의 경우도 마찬가지입니다.
 
 ```lox
 !true;  // false.
 !false; // true.
 ```
 
-The other two logical operators really are control flow constructs in the guise
-of expressions. An <span name="and">`and`</span> expression determines if two
-values are *both* true. It returns the left operand if it's false, or the
-right operand otherwise.
+다른 두 논리 연산자는 실제로는 표현식의 탈을 쓴 제어 흐름 구조입니다. <span name="and">`and`</span> 표현식은 두 값이 *모두* 참인지 확인합니다. 왼쪽 피연산자가 거짓이면 왼쪽 피연산자를 반환하고, 그렇지 않으면 오른쪽 피연산자를 반환합니다.
 
 ```lox
 true and false; // false.
 true and true;  // true.
 ```
 
-And an `or` expression determines if *either* of two values (or both) are true.
-It returns the left operand if it is true and the right operand otherwise.
+그리고 `or` 표현식은 두 값 중 *하나*라도 (또는 둘 다) 참인지 확인합니다. 왼쪽 피연산자가 참이면 왼쪽 피연산자를 반환하고 그렇지 않으면 오른쪽 피연산자를 반환합니다.
 
 ```lox
 false or false; // false.
@@ -346,62 +239,41 @@ true or false;  // true.
 
 <aside name="and">
 
-I used `and` and `or` for these instead of `&&` and `||` because Lox doesn't use
-`&` and `|` for bitwise operators. It felt weird to introduce the
-double-character forms without the single-character ones.
+Lox는 비트 연산에 `&`와 `|`를 사용하지 않기 때문에 `&&`와 `||` 대신 `and`와 `or`를 사용했습니다. 단일 문자 형식을 도입하지 않고 이중 문자 형식을 도입하는 것이 이상하게 느껴졌습니다.
 
-I also kind of like using words for these since they are really control flow
-structures and not simple operators.
+이것들은 단순한 연산자가 아니라 실제로 제어 흐름 구조이기 때문에 단어를 사용하는 것도 어느 정도 마음에 듭니다.
 
 </aside>
 
-The reason `and` and `or` are like control flow structures is that they
-**short-circuit**. Not only does `and` return the left operand if it is false,
-it doesn't even *evaluate* the right one in that case. Conversely
-(contrapositively?), if the left operand of an `or` is true, the right is
-skipped.
+`and`와 `or`가 제어 흐름 구조와 같은 이유는 **단락(short-circuit)**하기 때문입니다. `and`는 왼쪽 피연산자가 거짓이면 왼쪽 피연산자를 반환할 뿐만 아니라, 그 경우에는 오른쪽 피연산자를 *평가*조차 하지 않습니다. 반대로(대우적으로?), `or`의 왼쪽 피연산자가 참이면 오른쪽은 건너뜁니다.
 
-### Precedence and grouping
+### 우선순위 및 그룹화
 
-All of these operators have the same precedence and associativity that you'd
-expect coming from C. (When we get to parsing, we'll get *way* more precise
-about that.) In cases where the precedence isn't what you want, you can use `()`
-to group stuff.
+이 모든 연산자는 C에서 기대할 수 있는 것과 동일한 우선순위와 결합성을 가집니다. (파싱에 들어가면 그것에 대해 *훨씬* 더 정확해질 것입니다.) 우선순위가 원하는 것이 아닌 경우에는 `()`를 사용하여 묶을 수 있습니다.
 
 ```lox
 var average = (min + max) / 2;
 ```
 
-Since they aren't very technically interesting, I've cut the remainder of the
-typical operator menagerie out of our little language. No bitwise, shift,
-modulo, or conditional operators. I'm not grading you, but you will get bonus
-points in my heart if you augment your own implementation of Lox with them.
+기술적으로 그다지 흥미롭지 않기 때문에, 우리 작은 언어에서 일반적인 연산자 모음의 나머지는 잘라냈습니다. 비트 연산자, 시프트 연산자, 모듈로 연산자, 조건부 연산자는 없습니다. 점수를 매기지는 않겠지만, Lox의 자신만의 구현에 그것들을 추가하면 제 마음속에서 보너스 포인트를 얻게 될 것입니다.
 
-Those are the expression forms (except for a couple related to specific features
-that we'll get to later), so let's move up a level.
+이것들은 표현식 형식입니다(나중에 다룰 특정 기능과 관련된 몇 가지를 제외하고). 이제 한 단계 위로 올라가 보겠습니다.
 
-## Statements
+## 문장
 
-Now we're at statements. Where an expression's main job is to produce a *value*,
-a statement's job is to produce an *effect*. Since, by definition, statements
-don't evaluate to a value, to be useful they have to otherwise change the world
-in some way -- usually modifying some state, reading input, or producing output.
+이제 문장입니다. 표현식의 주된 역할이 *값*을 생성하는 것이라면, 문장의 역할은 *효과*를 생성하는 것입니다. 정의상 문장은 값으로 평가되지 않으므로, 유용하려면 어떤 식으로든 세상을 바꿔야 합니다. 보통 일부 상태를 수정하거나, 입력을 읽거나, 출력을 생성합니다.
 
-You've seen a couple of kinds of statements already. The first one was:
+이미 몇 가지 종류의 문장을 보았습니다. 첫 번째는 다음과 같습니다:
 
 ```lox
 print "Hello, world!";
 ```
 
-A <span name="print">`print` statement</span> evaluates a single expression
-and displays the result to the user. You've also seen some statements like:
+<span name="print">`print` 문장</span>은 단일 표현식을 평가하고 그 결과를 사용자에게 표시합니다. 다음과 같은 문장도 보았습니다:
 
 <aside name="print">
 
-Baking `print` into the language instead of just making it a core library
-function is a hack. But it's a *useful* hack for us: it means our in-progress
-interpreter can start producing output before we've implemented all of the
-machinery required to define functions, look them up by name, and call them.
+`print`를 언어에 내장하는 것은 핵심 라이브러리 함수로 만드는 대신 해킹입니다. 하지만 우리에게는 *유용한* 해킹입니다. 진행 중인 인터프리터가 함수를 정의하고, 이름으로 조회하고, 호출하는 데 필요한 모든 메커니즘을 구현하기 전에 출력을 생성하기 시작할 수 있다는 의미입니다.
 
 </aside>
 
@@ -409,41 +281,35 @@ machinery required to define functions, look them up by name, and call them.
 "some expression";
 ```
 
-An expression followed by a semicolon (`;`) promotes the expression to
-statement-hood. This is called (imaginatively enough), an **expression
-statement**.
+세미콜론(`;`)이 뒤따르는 표현식은 표현식을 문장으로 승격시킵니다. 이것은 (상상력이 풍부하게도) **표현식 문장**이라고 합니다.
 
-If you want to pack a series of statements where a single one is expected, you
-can wrap them up in a **block**.
+단일 문장이 예상되는 곳에 일련의 문장을 채우고 싶다면 **블록**으로 묶을 수 있습니다.
 
 ```lox
 {
-  print "One statement.";
-  print "Two statements.";
+  print "하나의 문장.";
+  print "두 개의 문장.";
 }
 ```
 
-Blocks also affect scoping, which leads us to the next section...
+블록은 스코핑에도 영향을 미치며, 이는 다음 섹션으로 이어집니다...
 
-## Variables
+## 변수
 
-You declare variables using `var` statements. If you <span
-name="omit">omit</span> the initializer, the variable's value defaults to `nil`.
+`var` 문장을 사용하여 변수를 선언합니다. 초기화자를 <span name="omit">생략</span>하면 변수 값은 기본적으로 `nil`이 됩니다.
 
 <aside name="omit">
 
-This is one of those cases where not having `nil` and forcing every variable to
-be initialized to some value would be more annoying than dealing with `nil`
-itself.
+이것은 `nil`을 갖지 않고 모든 변수를 어떤 값으로 초기화하도록 강제하는 것이 `nil` 자체를 다루는 것보다 더 성가신 경우 중 하나입니다.
 
 </aside>
 
 ```lox
-var imAVariable = "here is my value";
+var imAVariable = "여기에 내 값이 있습니다";
 var iAmNil;
 ```
 
-Once declared, you can, naturally, access and assign a variable using its name.
+일단 선언되면, 당연히 이름을 사용하여 변수에 접근하고 할당할 수 있습니다.
 
 <span name="breakfast"></span>
 
@@ -456,35 +322,25 @@ print breakfast; // "beignets".
 
 <aside name="breakfast">
 
-Can you tell that I tend to work on this book in the morning before I've had
-anything to eat?
+제가 아침 식사 전에 이 책을 작업하는 경향이 있다는 것을 알 수 있나요?
 
 </aside>
 
-I won't get into the rules for variable scope here, because we're going to spend
-a surprising amount of time in later chapters mapping every square inch of the
-rules. In most cases, it works like you would expect coming from C or Java.
+변수 범위에 대한 규칙은 여기서 다루지 않겠습니다. 왜냐하면 나중 장에서 규칙의 모든 제곱인치를 매핑하는 데 놀라울 정도로 많은 시간을 할애할 것이기 때문입니다. 대부분의 경우 C나 자바에서 기대하는 것처럼 작동합니다.
 
-## Control Flow
+## 제어 흐름
 
-It's hard to write <span name="flow">useful</span> programs if you can't skip
-some code or execute some more than once. That means control flow. In addition
-to the logical operators we already covered, Lox lifts three statements straight
-from C.
+일부 코드를 건너뛰거나 일부 코드를 두 번 이상 실행할 수 없다면 <span name="flow">유용한</span> 프로그램을 작성하기 어렵습니다. 그것은 제어 흐름을 의미합니다. 이미 다룬 논리 연산자 외에도 Lox는 C에서 세 가지 문장을 그대로 가져옵니다.
 
 <aside name="flow">
 
-We already have `and` and `or` for branching, and we *could* use recursion to
-repeat code, so that's theoretically sufficient. It would be pretty awkward to
-program that way in an imperative-styled language, though.
+분기를 위해 이미 `and`와 `or`가 있고, 코드를 반복하기 위해 재귀를 *사용할 수* 있으므로 이론적으로는 충분합니다. 하지만 명령형 스타일 언어에서 그런 식으로 프로그래밍하는 것은 꽤 어색할 것입니다.
 
-Scheme, on the other hand, has no built-in looping constructs. It *does* rely on
-recursion for repetition. Smalltalk has no built-in branching constructs, and
-relies on dynamic dispatch for selectively executing code.
+반면에 스킴에는 내장된 반복 구조가 없습니다. 반복을 위해 재귀에 *의존*합니다. 스몰토크에는 내장된 분기 구조가 없으며, 코드를 선택적으로 실행하기 위해 동적 디스패치에 의존합니다.
 
 </aside>
 
-An `if` statement executes one of two statements based on some condition.
+`if` 문은 어떤 조건에 따라 두 문장 중 하나를 실행합니다.
 
 ```lox
 if (condition) {
@@ -494,8 +350,7 @@ if (condition) {
 }
 ```
 
-A `while` <span name="do">loop</span> executes the body repeatedly as long as
-the condition expression evaluates to true.
+`while` <span name="do">루프</span>는 조건 표현식이 참으로 평가되는 동안 본문을 반복적으로 실행합니다.
 
 ```lox
 var a = 1;
@@ -507,13 +362,11 @@ while (a < 10) {
 
 <aside name="do">
 
-I left `do while` loops out of Lox because they aren't that common and wouldn't
-teach you anything that you won't already learn from `while`. Go ahead and add
-it to your implementation if it makes you happy. It's your party.
+`do while` 루프는 그다지 일반적이지 않고 `while`에서 이미 배울 것 외에 새로운 것을 가르쳐주지 않기 때문에 Lox에서 제외했습니다. 행복하다면 구현에 추가하세요. 당신의 파티입니다.
 
 </aside>
 
-Finally, we have `for` loops.
+마지막으로 `for` 루프가 있습니다.
 
 ```lox
 for (var a = 1; a < 10; a = a + 1) {
@@ -521,46 +374,35 @@ for (var a = 1; a < 10; a = a + 1) {
 }
 ```
 
-This loop does the same thing as the previous `while` loop. Most modern
-languages also have some sort of <span name="foreach">`for-in`</span> or
-`foreach` loop for explicitly iterating over various sequence types. In a real
-language, that's nicer than the crude C-style `for` loop we got here. Lox keeps
-it basic.
+이 루프는 이전 `while` 루프와 동일한 작업을 수행합니다. 대부분의 현대 언어에는 다양한 시퀀스 타입을 명시적으로 반복하기 위한 <span name="foreach">`for-in`</span> 또는 `foreach` 루프도 있습니다. 실제 언어에서는 여기서 얻은 조잡한 C 스타일 `for` 루프보다 좋습니다. Lox는 기본을 유지합니다.
 
 <aside name="foreach">
 
-This is a concession I made because of how the implementation is split across
-chapters. A `for-in` loop needs some sort of dynamic dispatch in the iterator
-protocol to handle different kinds of sequences, but we don't get that until
-after we're done with control flow. We could circle back and add `for-in` loops
-later, but I didn't think doing so would teach you anything super interesting.
+이것은 구현이 여러 장에 걸쳐 분할되어 있기 때문에 제가 한 타협입니다. `for-in` 루프는 다른 종류의 시퀀스를 처리하기 위해 이터레이터 프로토콜에 어떤 종류의 동적 디스패치가 필요하지만, 제어 흐름을 마칠 때까지는 그것을 얻지 못합니다. 나중에 `for-in` 루프를 다시 추가할 수도 있었지만, 그렇게 하는 것이 여러분에게 특별히 흥미로운 것을 가르쳐 줄 것이라고 생각하지 않았습니다.
 
 </aside>
 
-## Functions
+## 함수
 
-A function call expression looks the same as it does in C.
+함수 호출 표현식은 C에서와 동일하게 보입니다.
 
 ```lox
 makeBreakfast(bacon, eggs, toast);
 ```
 
-You can also call a function without passing anything to it.
+아무것도 전달하지 않고 함수를 호출할 수도 있습니다.
 
 ```lox
 makeBreakfast();
 ```
 
-Unlike in, say, Ruby, the parentheses are mandatory in this case. If you leave them
-off, the name doesn't *call* the function, it just refers to it.
+예를 들어 루비와 달리, 이 경우 괄호는 필수입니다. 괄호를 생략하면 이름이 함수를 *호출*하는 것이 아니라 단지 참조할 뿐입니다.
 
-A language isn't very fun if you can't define your own functions. In Lox, you do
-that with <span name="fun">`fun`</span>.
+자신만의 함수를 정의할 수 없다면 언어는 별로 재미가 없습니다. Lox에서는 <span name="fun">`fun`</span>으로 그렇게 합니다.
 
 <aside name="fun">
 
-I've seen languages that use `fn`, `fun`, `func`, and `function`. I'm still
-hoping to discover a `funct`, `functi`, or `functio` somewhere.
+`fn`, `fun`, `func`, `function`을 사용하는 언어를 보았습니다. 어딘가에서 `funct`, `functi`, `functio`를 발견하기를 여전히 바라고 있습니다.
 
 </aside>
 
@@ -570,34 +412,21 @@ fun printSum(a, b) {
 }
 ```
 
-Now's a good time to clarify some <span name="define">terminology</span>. Some
-people throw around "parameter" and "argument" like they are interchangeable
-and, to many, they are. We're going to spend a lot of time splitting the finest
-of downy hairs around semantics, so let's sharpen our words. From here on out:
+이제 몇 가지 <span name="define">용어</span>를 명확히 할 좋은 시간입니다. 어떤 사람들은 "매개변수"와 "인수"를 서로 바꿔 쓸 수 있는 것처럼 사용하고, 많은 사람들에게는 그렇습니다. 우리는 의미론에 대한 가장 미세한 솜털을 가르는 데 많은 시간을 할애할 것이므로, 우리의 말을 날카롭게 합시다. 지금부터:
 
-*   An **argument** is an actual value you pass to a function when you call it.
-    So a function *call* has an *argument* list. Sometimes you hear **actual
-    parameter** used for these.
+*   **인수**는 함수를 호출할 때 전달하는 실제 값입니다. 따라서 함수 *호출*에는 *인수* 목록이 있습니다. 때로는 이것에 대해 **실제 매개변수**라는 용어를 사용하기도 합니다.
 
-*   A **parameter** is a variable that holds the value of the argument inside
-    the body of the function. Thus, a function *declaration* has a *parameter*
-    list. Others call these **formal parameters** or simply **formals**.
+*   **매개변수**는 함수 본문 내에서 인수의 값을 보유하는 변수입니다. 따라서 함수 *선언*에는 *매개변수* 목록이 있습니다. 다른 사람들은 이것을 **형식 매개변수** 또는 단순히 **형식**이라고 부릅니다.
 
 <aside name="define">
 
-Speaking of terminology, some statically typed languages like C make a
-distinction between *declaring* a function and *defining* it. A declaration
-binds the function's type to its name so that calls can be type-checked but does
-not provide a body. A definition declares the function and also fills in the
-body so that the function can be compiled.
+용어에 대해 말하자면, C와 같은 일부 정적으로 타입이 지정된 언어는 함수를 *선언*하는 것과 *정의*하는 것을 구별합니다. 선언은 호출이 타입 검사를 받을 수 있도록 함수의 타입을 이름에 바인딩하지만 본문을 제공하지는 않습니다. 정의는 함수를 선언하고 함수가 컴파일될 수 있도록 본문을 채웁니다.
 
-Since Lox is dynamically typed, this distinction isn't meaningful. A function
-declaration fully specifies the function including its body.
+Lox는 동적으로 타입이 지정되므로 이 구별은 의미가 없습니다. 함수 선언은 본문을 포함하여 함수를 완전히 지정합니다.
 
 </aside>
 
-The body of a function is always a block. Inside it, you can return a value
-using a `return` statement.
+함수의 본문은 항상 블록입니다. 그 안에서 `return` 문장을 사용하여 값을 반환할 수 있습니다.
 
 ```lox
 fun returnSum(a, b) {
@@ -605,19 +434,17 @@ fun returnSum(a, b) {
 }
 ```
 
-If execution reaches the end of the block without hitting a `return`, it
-<span name="sneaky">implicitly</span> returns `nil`.
+실행이 `return`을 만나지 않고 블록의 끝에 도달하면 <span name="sneaky">암시적으로</span> `nil`을 반환합니다.
 
 <aside name="sneaky">
 
-See, I told you `nil` would sneak in when we weren't looking.
+보세요, 우리가 보지 않을 때 `nil`이 몰래 들어올 것이라고 말했잖아요.
 
 </aside>
 
-### Closures
+### 클로저
 
-Functions are *first class* in Lox, which just means they are real values that
-you can get a reference to, store in variables, pass around, etc. This works:
+Lox에서 함수는 *일급*이며, 이는 참조를 얻고, 변수에 저장하고, 전달하는 등의 작업을 할 수 있는 실제 값이라는 의미입니다. 이것은 작동합니다:
 
 ```lox
 fun addPair(a, b) {
@@ -628,24 +455,22 @@ fun identity(a) {
   return a;
 }
 
-print identity(addPair)(1, 2); // Prints "3".
+print identity(addPair)(1, 2); // "3"을 출력합니다.
 ```
 
-Since function declarations are statements, you can declare local functions
-inside another function.
+함수 선언은 문장이므로 다른 함수 내에 지역 함수를 선언할 수 있습니다.
 
 ```lox
 fun outerFunction() {
   fun localFunction() {
-    print "I'm local!";
+    print "나는 지역 함수입니다!";
   }
 
   localFunction();
 }
 ```
 
-If you combine local functions, first-class functions, and block scope, you run
-into this interesting situation:
+지역 함수, 일급 함수, 블록 범위를 결합하면 다음과 같은 흥미로운 상황에 직면하게 됩니다:
 
 ```lox
 fun returnFunction() {
@@ -662,230 +487,147 @@ var fn = returnFunction();
 fn();
 ```
 
-Here, `inner()` accesses a local variable declared outside of its body in the
-surrounding function. Is this kosher? Now that lots of languages have borrowed
-this feature from Lisp, you probably know the answer is yes.
+여기서 `inner()`는 본문 외부의 주변 함수에 선언된 지역 변수에 접근합니다. 이것이 괜찮을까요? 이제 많은 언어가 리스프에서 이 기능을 빌려왔으므로 답이 '예'라는 것을 아마 알 것입니다.
 
-For that to work, `inner()` has to "hold on" to references to any surrounding
-variables that it uses so that they stay around even after the outer function
-has returned. We call functions that do this <span
-name="closure">**closures**</span>. These days, the term is often used for *any*
-first-class function, though it's sort of a misnomer if the function doesn't
-happen to close over any variables.
+그것이 작동하려면 `inner()`는 사용하는 모든 주변 변수에 대한 참조를 "유지"해야 외부 함수가 반환된 후에도 계속 남아 있습니다. 이렇게 하는 함수를 <span name="closure">**클로저**</span>라고 합니다. 요즘에는 이 용어가 *모든* 일급 함수에 사용되는 경우가 많지만, 함수가 우연히 변수를 닫지 않으면 일종의 잘못된 명칭입니다.
 
 <aside name="closure">
 
-Peter J. Landin coined the term "closure". Yes, he invented damn near half the
-terms in programming languages. Most of them came out of one incredible paper,
-"[The Next 700 Programming Languages][svh]".
+피터 J. 랜딘은 "클로저"라는 용어를 만들었습니다. 네, 그는 프로그래밍 언어 용어의 거의 절반을 발명했습니다. 대부분은 "[다음 700개의 프로그래밍 언어][svh]"라는 놀라운 논문에서 나왔습니다.
 
 [svh]: https://homepages.inf.ed.ac.uk/wadler/papers/papers-we-love/landin-next-700.pdf
 
-In order to implement these kind of functions, you need to create a data
-structure that bundles together the function's code and the surrounding
-variables it needs. He called this a "closure" because it *closes over* and
-holds on to the variables it needs.
+이러한 종류의 함수를 구현하려면 함수의 코드와 필요한 주변 변수를 함께 묶는 데이터 구조를 만들어야 합니다. 그는 이것을 필요한 변수를 *닫고* 유지하기 때문에 "클로저"라고 불렀습니다.
 
 </aside>
 
-As you can imagine, implementing these adds some complexity because we can no
-longer assume variable scope works strictly like a stack where local variables
-evaporate the moment the function returns. We're going to have a fun time
-learning how to make these work correctly and efficiently.
+상상할 수 있듯이, 이것들을 구현하면 지역 변수가 함수가 반환되는 순간 증발하는 스택처럼 엄격하게 작동한다고 더 이상 가정할 수 없기 때문에 약간의 복잡성이 추가됩니다. 이것들을 정확하고 효율적으로 만드는 방법을 배우는 데 즐거운 시간을 보낼 것입니다.
 
-## Classes
+## 클래스
 
-Since Lox has dynamic typing, lexical (roughly, "block") scope, and closures,
-it's about halfway to being a functional language. But as you'll see, it's
-*also* about halfway to being an object-oriented language. Both paradigms have a
-lot going for them, so I thought it was worth covering some of each.
+Lox는 동적 타이핑, 어휘적(대략적으로 "블록") 범위, 클로저를 가지고 있으므로 함수형 언어에 거의 절반 정도 도달했습니다. 하지만 보시다시피, *또한* 객체 지향 언어에 거의 절반 정도 도달했습니다. 두 패러다임 모두 장점이 많으므로 각각 일부를 다룰 가치가 있다고 생각했습니다.
 
-Since classes have come under fire for not living up to their hype, let me first
-explain why I put them into Lox and this book. There are really two questions:
+클래스가 과대 광고에 부응하지 못했다는 비판을 받았기 때문에, 먼저 왜 Lox와 이 책에 클래스를 넣었는지 설명하겠습니다. 실제로는 두 가지 질문이 있습니다:
 
-### Why might any language want to be object oriented?
+### 왜 어떤 언어든 객체 지향이 되기를 원할까요?
 
-Now that object-oriented languages like Java have sold out and only play arena
-shows, it's not cool to like them anymore. Why would anyone make a *new*
-language with objects? Isn't that like releasing music on 8-track?
+이제 자바와 같은 객체 지향 언어가 매진되어 경기장 쇼만 하기 때문에 더 이상 좋아하지 않는 것이 멋있습니다. 왜 누군가 객체를 가진 *새로운* 언어를 만들까요? 8트랙으로 음악을 발표하는 것과 같지 않나요?
 
-It is true that the "all inheritance all the time" binge of the '90s produced
-some monstrous class hierarchies, but **object-oriented programming** (**OOP**)
-is still pretty rad. Billions of lines of successful code have been written in
-OOP languages, shipping millions of apps to happy users. Likely a majority of
-working programmers today are using an object-oriented language. They can't all
-be *that* wrong.
+90년대의 "모든 상속 모든 시간" 폭주는 일부 괴물 같은 클래스 계층을 낳았다는 것은 사실이지만, **객체 지향 프로그래밍**(**OOP**)은 여전히 꽤 멋집니다. 수십억 줄의 성공적인 코드가 OOP 언어로 작성되었으며, 수백만 개의 앱을 행복한 사용자에게 제공했습니다. 오늘날 일하는 프로그래머의 대다수가 객체 지향 언어를 사용하고 있을 것입니다. 그들 모두가 *그렇게* 틀렸을 수는 없습니다.
 
-In particular, for a dynamically typed language, objects are pretty handy. We
-need *some* way of defining compound data types to bundle blobs of stuff
-together.
+특히 동적으로 타입이 지정된 언어의 경우 객체는 꽤 편리합니다. 덩어리를 함께 묶기 위해 복합 데이터 타입을 정의하는 *어떤* 방법이 필요합니다.
 
-If we can also hang methods off of those, then we avoid the need to prefix all
-of our functions with the name of the data type they operate on to avoid
-colliding with similar functions for different types. In, say, Racket, you end
-up having to name your functions like `hash-copy` (to copy a hash table) and
-`vector-copy` (to copy a vector) so that they don't step on each other. Methods
-are scoped to the object, so that problem goes away.
+그것들에 메소드를 걸 수 있다면, 다른 타입에 대한 유사한 함수와 충돌하지 않도록 모든 함수 이름 앞에 그것들이 작동하는 데이터 타입의 이름을 붙일 필요가 없습니다. 예를 들어, 래킷에서는 해시 테이블을 복사하기 위해 `hash-copy`와 벡터를 복사하기 위해 `vector-copy`와 같이 함수 이름을 지정해야 서로 밟지 않습니다. 메소드는 객체에 범위가 지정되므로 그 문제는 사라집니다.
 
-### Why is Lox object oriented?
+### 왜 Lox는 객체 지향인가?
 
-I could claim objects are groovy but still out of scope for the book. Most
-programming language books, especially ones that try to implement a whole
-language, leave objects out. To me, that means the topic isn't well covered.
-With such a widespread paradigm, that omission makes me sad.
+객체가 멋지다고 주장할 수는 있지만 여전히 책의 범위를 벗어납니다. 대부분의 프로그래밍 언어 책, 특히 전체 언어를 구현하려는 책은 객체를 제외합니다. 저에게는 그 주제가 잘 다루어지지 않았다는 의미입니다. 그렇게 널리 퍼진 패러다임에서 그 누락은 저를 슬프게 합니다.
 
-Given how many of us spend all day *using* OOP languages, it seems like the
-world could use a little documentation on how to *make* one. As you'll see, it
-turns out to be pretty interesting. Not as hard as you might fear, but not as
-simple as you might presume, either.
+우리 중 많은 사람들이 하루 종일 OOP 언어를 *사용*하는 것을 감안할 때, 세상은 그것을 *만드는* 방법에 대한 약간의 문서가 필요할 것 같습니다. 보시다시피, 꽤 흥미로운 것으로 판명되었습니다. 두려워할 만큼 어렵지는 않지만, 추측할 만큼 간단하지도 않습니다.
 
-### Classes or prototypes
+### 클래스 또는 프로토타입
 
-When it comes to objects, there are actually two approaches to them, [classes][]
-and [prototypes][]. Classes came first, and are more common thanks to C++, Java,
-C#, and friends. Prototypes were a virtually forgotten offshoot until JavaScript
-accidentally took over the world.
+객체에 관해서는 실제로 [클래스][]와 [프로토타입][]의 두 가지 접근 방식이 있습니다. 클래스가 먼저 나왔고 C++, 자바, C# 및 친구들 덕분에 더 일반적입니다. 프로토타입은 자바스크립트가 우연히 세계를 장악할 때까지 거의 잊혀진 파생물이었습니다.
 
 [classes]: https://en.wikipedia.org/wiki/Class-based_programming
 [prototypes]: https://en.wikipedia.org/wiki/Prototype-based_programming
 
-In class-based languages, there are two core concepts: instances and classes.
-Instances store the state for each object and have a reference to the instance's
-class. Classes contain the methods and inheritance chain. To call a method on an
-instance, there is always a level of indirection. You <span
-name="dispatch">look</span> up the instance's class and then you find the method
-*there*:
+클래스 기반 언어에는 인스턴스와 클래스라는 두 가지 핵심 개념이 있습니다. 인스턴스는 각 객체의 상태를 저장하고 인스턴스의 클래스에 대한 참조를 가집니다. 클래스는 메소드와 상속 체인을 포함합니다. 인스턴스에서 메소드를 호출하려면 항상 간접적인 수준이 있습니다. 인스턴스의 클래스를 <span name="dispatch">찾은</span> 다음 *거기서* 메소드를 찾습니다:
 
 <aside name="dispatch">
 
-In a statically typed language like C++, method lookup typically happens at
-compile time based on the *static* type of the instance, giving you **static
-dispatch**. In contrast, **dynamic dispatch** looks up the class of the actual
-instance object at runtime. This is how virtual methods in statically typed
-languages and all methods in a dynamically typed language like Lox work.
+C++와 같은 정적으로 타입이 지정된 언어에서는 메소드 조회가 일반적으로 인스턴스의 *정적* 타입을 기반으로 컴파일 타임에 발생하여 **정적 디스패치**를 제공합니다. 대조적으로, **동적 디스패치**는 런타임에 실제 인스턴스 객체의 클래스를 조회합니다. 이것이 정적으로 타입이 지정된 언어의 가상 메소드와 Lox와 같은 동적으로 타입이 지정된 언어의 모든 메소드가 작동하는 방식입니다.
 
 </aside>
 
-<img src="image/the-lox-language/class-lookup.png" alt="How fields and methods are looked up on classes and instances" />
+<img src="image/the-lox-language/class-lookup.png" alt="클래스와 인스턴스에서 필드와 메소드가 어떻게 조회되는지" />
 
-Prototype-based languages <span name="blurry">merge</span> these two concepts.
-There are only objects -- no classes -- and each individual object may contain
-state and methods. Objects can directly inherit from each other (or "delegate
-to" in prototypal lingo):
+프로토타입 기반 언어는 이 두 개념을 <span name="blurry">병합</span>합니다. 클래스 없이 객체만 있으며, 각 개별 객체는 상태와 메소드를 포함할 수 있습니다. 객체는 서로 직접 상속할 수 있습니다(또는 프로토타입 용어로 "위임할 수 있습니다"):
 
 <aside name="blurry">
 
-In practice the line between class-based and prototype-based languages blurs.
-JavaScript's "constructor function" notion [pushes you pretty hard][js new]
-towards defining class-like objects. Meanwhile, class-based Ruby is perfectly
-happy to let you attach methods to individual instances.
+실제로 클래스 기반 언어와 프로토타입 기반 언어 사이의 경계는 흐릿합니다. 자바스크립트의 "생성자 함수" 개념은 클래스와 유사한 객체를 정의하도록 [꽤 강하게 밀어붙입니다][js new]. 한편, 클래스 기반 루비는 개별 인스턴스에 메소드를 첨부하는 것을 완벽하게 허용합니다.
 
 [js new]: http://gameprogrammingpatterns.com/prototype.html#what-about-javascript
 
 </aside>
 
-<img src="image/the-lox-language/prototype-lookup.png" alt="How fields and methods are looked up in a prototypal system" />
+<img src="image/the-lox-language/prototype-lookup.png" alt="프로토타입 시스템에서 필드와 메소드가 어떻게 조회되는지" />
 
-This means that in some ways prototypal languages are more fundamental than
-classes. They are really neat to implement because they're *so* simple. Also,
-they can express lots of unusual patterns that classes steer you away from.
+이는 어떤 면에서 프로토타입 언어가 클래스보다 더 근본적이라는 것을 의미합니다. *너무* 간단하기 때문에 구현하기가 정말 깔끔합니다. 또한 클래스가 피하게 하는 많은 특이한 패턴을 표현할 수 있습니다.
 
-But I've looked at a *lot* of code written in prototypal languages -- including
-[some of my own devising][finch]. Do you know what people generally do with all
-of the power and flexibility of prototypes? ...They use them to reinvent
-classes.
+하지만 저는 프로토타입 언어로 작성된 *많은* 코드를 보았습니다. [제가 고안한 일부][finch]를 포함해서요. 사람들이 일반적으로 프로토타입의 모든 힘과 유연성으로 무엇을 하는지 아십니까? ...그들은 그것을 사용하여 클래스를 재창조합니다.
 
 [finch]: http://finch.stuffwithstuff.com/
 
-I don't know *why* that is, but people naturally seem to prefer a class-based
-(Classic? Classy?) style. Prototypes *are* simpler in the language, but they
-seem to accomplish that only by <span name="waterbed">pushing</span> the
-complexity onto the user. So, for Lox, we'll save our users the trouble and bake
-classes right in.
+*왜* 그런지는 모르겠지만, 사람들은 자연스럽게 클래스 기반(클래식? 고급?) 스타일을 선호하는 것 같습니다. 프로토타입은 언어에서는 *더 간단*하지만, 복잡성을 사용자에게 <span name="waterbed">떠넘김</span>으로써만 그것을 달성하는 것 같습니다. 그래서 Lox의 경우, 사용자들의 수고를 덜어주고 클래스를 바로 내장할 것입니다.
 
 <aside name="waterbed">
 
-Larry Wall, Perl's inventor/prophet calls this the "[waterbed theory][]". Some
-complexity is essential and cannot be eliminated. If you push it down in one
-place, it swells up in another.
+펄의 발명가/선지자인 래리 월은 이것을 "[물침대 이론][waterbed theory]"이라고 부릅니다. 일부 복잡성은 필수적이며 제거할 수 없습니다. 한 곳에서 그것을 누르면 다른 곳에서 부풀어 오릅니다.
 
 [waterbed theory]: http://wiki.c2.com/?WaterbedTheory
 
-Prototypal languages don't so much *eliminate* the complexity of classes as they
-do make the *user* take that complexity by building their own class-like
-metaprogramming libraries.
+프로토타입 언어는 클래스의 복잡성을 *제거*하는 것이 아니라, 사용자가 자신만의 클래스와 유사한 메타프로그래밍 라이브러리를 구축하여 그 복잡성을 *감수*하게 만듭니다.
 
 </aside>
 
-### Classes in Lox
+### Lox의 클래스
 
-Enough rationale, let's see what we actually have. Classes encompass a
-constellation of features in most languages. For Lox, I've selected what I think
-are the brightest stars. You declare a class and its methods like so:
+이론은 충분하고, 실제로 무엇이 있는지 봅시다. 클래스는 대부분의 언어에서 기능의 집합체를 포함합니다. Lox의 경우, 제가 가장 빛나는 별이라고 생각하는 것을 선택했습니다. 다음과 같이 클래스와 메소드를 선언합니다:
 
 ```lox
 class Breakfast {
   cook() {
-    print "Eggs a-fryin'!";
+    print "계란이 지글지글!";
   }
 
   serve(who) {
-    print "Enjoy your breakfast, " + who + ".";
+    print "아침 식사 맛있게 드세요, " + who + ".";
   }
 }
 ```
 
-The body of a class contains its methods. They look like function declarations
-but without the `fun` <span name="method">keyword</span>. When the class
-declaration is executed, Lox creates a class object and stores that in a
-variable named after the class. Just like functions, classes are first class in
-Lox.
+클래스의 본문에는 메소드가 포함됩니다. 함수 선언처럼 보이지만 `fun` <span name="method">키워드</span>가 없습니다. 클래스 선언이 실행되면 Lox는 클래스 객체를 만들고 클래스 이름을 딴 변수에 저장합니다. 함수와 마찬가지로 Lox에서 클래스는 일급입니다.
 
 <aside name="method">
 
-They are still just as fun, though.
+그래도 여전히 재미있습니다.
 
 </aside>
 
 ```lox
-// Store it in variables.
+// 변수에 저장합니다.
 var someVariable = Breakfast;
 
-// Pass it to functions.
+// 함수에 전달합니다.
 someFunction(Breakfast);
 ```
 
-Next, we need a way to create instances. We could add some sort of `new`
-keyword, but to keep things simple, in Lox the class itself is a factory
-function for instances. Call a class like a function, and it produces a new
-instance of itself.
+다음으로, 인스턴스를 생성하는 방법이 필요합니다. `new` 키워드 같은 것을 추가할 수도 있지만, 간단하게 하기 위해 Lox에서는 클래스 자체가 인스턴스의 팩토리 함수입니다. 클래스를 함수처럼 호출하면 자신을 새로운 인스턴스로 생성합니다.
 
 ```lox
 var breakfast = Breakfast();
 print breakfast; // "Breakfast instance".
 ```
 
-### Instantiation and initialization
+### 인스턴스화 및 초기화
 
-Classes that only have behavior aren't super useful. The idea behind
-object-oriented programming is encapsulating behavior *and state* together. To
-do that, you need fields. Lox, like other dynamically typed languages, lets you
-freely add properties onto objects.
+동작만 있는 클래스는 그다지 유용하지 않습니다. 객체 지향 프로그래밍의 이면에는 동작 *과 상태*를 함께 캡슐화하는 아이디어가 있습니다. 그렇게 하려면 필드가 필요합니다. Lox는 다른 동적으로 타입이 지정된 언어와 마찬가지로 객체에 속성을 자유롭게 추가할 수 있습니다.
 
 ```lox
 breakfast.meat = "sausage";
 breakfast.bread = "sourdough";
 ```
 
-Assigning to a field creates it if it doesn't already exist.
+필드에 할당하면 아직 존재하지 않는 경우 생성됩니다.
 
-If you want to access a field or method on the current object from within a
-method, you use good old `this`.
+메소드 내에서 현재 객체의 필드나 메소드에 접근하려면 오래된 `this`를 사용합니다.
 
 ```lox
 class Breakfast {
   serve(who) {
-    print "Enjoy your " + this.meat + " and " +
+    print "맛있게 드세요 " + this.meat + " and " +
         this.bread + ", " + who + ".";
   }
 
@@ -893,11 +635,7 @@ class Breakfast {
 }
 ```
 
-Part of encapsulating data within an object is ensuring the object is in a valid
-state when it's created. To do that, you can define an initializer. If your
-class has a method named `init()`, it is called automatically when the object is
-constructed. Any parameters passed to the class are forwarded to its
-initializer.
+객체 내에 데이터를 캡슐화하는 것의 일부는 객체가 생성될 때 유효한 상태인지 확인하는 것입니다. 그렇게 하려면 초기화자를 정의할 수 있습니다. 클래스에 `init()`이라는 이름의 메소드가 있으면 객체가 생성될 때 자동으로 호출됩니다. 클래스에 전달된 모든 매개변수는 초기화자로 전달됩니다.
 
 ```lox
 class Breakfast {
@@ -914,59 +652,44 @@ baconAndToast.serve("Dear Reader");
 // "Enjoy your bacon and toast, Dear Reader."
 ```
 
-### Inheritance
+### 상속
 
-Every object-oriented language lets you not only define methods, but reuse them
-across multiple classes or objects. For that, Lox supports single inheritance.
-When you declare a class, you can specify a class that it inherits from using a less-than
-<span name="less">(`<`)</span> operator.
+모든 객체 지향 언어는 메소드를 정의할 뿐만 아니라 여러 클래스나 객체에서 재사용할 수 있게 해줍니다. 이를 위해 Lox는 단일 상속을 지원합니다. 클래스를 선언할 때, 작다는 <span name="less">(`<`)</span> 연산자를 사용하여 상속할 클래스를 지정할 수 있습니다.
 
 ```lox
 class Brunch < Breakfast {
   drink() {
-    print "How about a Bloody Mary?";
+    print "블러디 메리는 어떠세요?";
   }
 }
 ```
 
 <aside name="less">
 
-Why the `<` operator? I didn't feel like introducing a new keyword like
-`extends`. Lox doesn't use `:` for anything else so I didn't want to reserve
-that either. Instead, I took a page from Ruby and used `<`.
+왜 `<` 연산자인가요? `extends`와 같은 새로운 키워드를 도입하고 싶지 않았습니다. Lox는 다른 용도로 `:`를 사용하지 않으므로 그것도 예약하고 싶지 않았습니다. 대신 루비에서 한 페이지를 가져와 `<`를 사용했습니다.
 
-If you know any type theory, you'll notice it's not a *totally* arbitrary
-choice. Every instance of a subclass is an instance of its superclass too, but
-there may be instances of the superclass that are not instances of the subclass.
-That means, in the universe of objects, the set of subclass objects is smaller
-than the superclass's set, though type nerds usually use `<:` for that relation.
+타입 이론을 조금이라도 안다면, 그것이 *완전히* 임의적인 선택이 아니라는 것을 알게 될 것입니다. 서브클래스의 모든 인스턴스는 슈퍼클래스의 인스턴스이기도 하지만, 서브클래스의 인스턴스가 아닌 슈퍼클래스의 인스턴스가 있을 수 있습니다. 즉, 객체의 우주에서 서브클래스 객체의 집합은 슈퍼클래스의 집합보다 작지만, 타입 전문가들은 보통 그 관계에 대해 `<:`를 사용합니다.
 
 </aside>
 
-Here, Brunch is the **derived class** or **subclass**, and Breakfast is the
-**base class** or **superclass**.
+여기서 Brunch는 **파생 클래스** 또는 **서브클래스**이고, Breakfast는 **기본 클래스** 또는 **슈퍼클래스**입니다.
 
-Every method defined in the superclass is also available to its subclasses.
+슈퍼클래스에 정의된 모든 메소드는 서브클래스에서도 사용할 수 있습니다.
 
 ```lox
 var benedict = Brunch("ham", "English muffin");
 benedict.serve("Noble Reader");
 ```
 
-Even the `init()` method gets <span name="init">inherited</span>. In practice,
-the subclass usually wants to define its own `init()` method too. But the
-original one also needs to be called so that the superclass can maintain its
-state. We need some way to call a method on our own *instance* without hitting
-our own *methods*.
+`init()` 메소드조차도 <span name="init">상속</span>됩니다. 실제로 서브클래스는 보통 자신만의 `init()` 메소드를 정의하고 싶어합니다. 하지만 슈퍼클래스가 상태를 유지할 수 있도록 원래의 메소드도 호출되어야 합니다. 우리 자신의 *메소드*를 건드리지 않고 우리 자신의 *인스턴스*에서 메소드를 호출할 방법이 필요합니다.
 
 <aside name="init">
 
-Lox is different from C++, Java, and C#, which do not inherit constructors, but
-similar to Smalltalk and Ruby, which do.
+Lox는 생성자를 상속하지 않는 C++, 자바, C#과는 다르지만, 상속하는 스몰토크와 루비와는 유사합니다.
 
 </aside>
 
-As in Java, you use `super` for that.
+자바에서처럼, 그것을 위해 `super`를 사용합니다.
 
 ```lox
 class Brunch < Breakfast {
@@ -977,120 +700,66 @@ class Brunch < Breakfast {
 }
 ```
 
-That's about it for object orientation. I tried to keep the feature set minimal.
-The structure of the book did force one compromise. Lox is not a *pure*
-object-oriented language. In a true OOP language every object is an instance of
-a class, even primitive values like numbers and Booleans.
+객체 지향에 대한 내용은 이 정도입니다. 기능 집합을 최소한으로 유지하려고 노력했습니다. 책의 구조는 한 가지 타협을 강요했습니다. Lox는 *순수한* 객체 지향 언어가 아닙니다. 진정한 OOP 언어에서는 숫자나 불리언과 같은 기본 값을 포함하여 모든 객체가 클래스의 인스턴스입니다.
 
-Because we don't implement classes until well after we start working with the
-built-in types, that would have been hard. So values of primitive types aren't
-real objects in the sense of being instances of classes. They don't have methods
-or properties. If I were trying to make Lox a real language for real users, I
-would fix that.
+내장 타입을 다루기 시작한 후 한참 뒤에 클래스를 구현하기 때문에 그것은 어려웠을 것입니다. 그래서 기본 타입의 값은 클래스의 인스턴스라는 의미에서 실제 객체가 아닙니다. 메소드나 속성이 없습니다. Lox를 실제 사용자를 위한 실제 언어로 만들려고 했다면 그것을 수정했을 것입니다.
 
-## The Standard Library
+## 표준 라이브러리
 
-We're almost done. That's the whole language, so all that's left is the "core"
-or "standard" library -- the set of functionality that is implemented directly
-in the interpreter and that all user-defined behavior is built on top of.
+거의 다 끝났습니다. 그것이 전체 언어이므로, 남은 것은 "핵심" 또는 "표준" 라이브러리, 즉 인터프리터에서 직접 구현되고 모든 사용자 정의 동작이 기반을 두는 기능 집합입니다.
 
-This is the saddest part of Lox. Its standard library goes beyond minimalism and
-veers close to outright nihilism. For the sample code in the book, we only need
-to demonstrate that code is running and doing what it's supposed to do. For
-that, we already have the built-in `print` statement.
+이것이 Lox의 가장 슬픈 부분입니다. 표준 라이브러리는 미니멀리즘을 넘어 노골적인 허무주의에 가깝습니다. 책의 샘플 코드의 경우, 코드가 실행되고 의도한 대로 작동한다는 것을 보여주기만 하면 됩니다. 이를 위해 이미 내장된 `print` 문장이 있습니다.
 
-Later, when we start optimizing, we'll write some benchmarks and see how long it
-takes to execute code. That means we need to track time, so we'll define one
-built-in function, `clock()`, that returns the number of seconds since the
-program started.
+나중에 최적화를 시작할 때, 몇 가지 벤치마크를 작성하고 코드를 실행하는 데 걸리는 시간을 볼 것입니다. 즉, 시간을 추적해야 하므로 프로그램이 시작된 이후의 초 수를 반환하는 내장 함수 `clock()`을 하나 정의할 것입니다.
 
-And... that's it. I know, right? It's embarrassing.
+그리고... 그게 다입니다. 알아요, 그렇죠? 창피합니다.
 
-If you wanted to turn Lox into an actual useful language, the very first thing
-you should do is flesh this out. String manipulation, trigonometric functions,
-file I/O, networking, heck, even *reading input from the user* would help. But we
-don't need any of that for this book, and adding it wouldn't teach you anything
-interesting, so I've left it out.
+Lox를 실제로 유용한 언어로 만들고 싶다면, 가장 먼저 해야 할 일은 이것을 구체화하는 것입니다. 문자열 조작, 삼각 함수, 파일 I/O, 네트워킹, 심지어 *사용자로부터 입력 읽기*도 도움이 될 것입니다. 하지만 이 책에는 그 중 어느 것도 필요하지 않으며, 추가해도 흥미로운 것을 가르쳐주지 않으므로 생략했습니다.
 
-Don't worry, we'll have plenty of exciting stuff in the language itself to keep
-us busy.
+걱정하지 마세요, 언어 자체에 우리를 바쁘게 할 흥미로운 것들이 많이 있을 것입니다.
 
 <div class="challenges">
 
-## Challenges
+## 도전 과제
 
-1. Write some sample Lox programs and run them (you can use the implementations
-   of Lox in [my repository][repo]). Try to come up with edge case behavior I
-   didn't specify here. Does it do what you expect? Why or why not?
+1. 몇 가지 샘플 Lox 프로그램을 작성하고 실행해 보세요([제 저장소][repo]에 있는 Lox 구현을 사용할 수 있습니다). 제가 여기서 지정하지 않은 엣지 케이스 동작을 생각해 보세요. 예상대로 작동하나요? 왜 그런가요, 아니면 왜 그렇지 않은가요?
 
-2. This informal introduction leaves a *lot* unspecified. List several open
-   questions you have about the language's syntax and semantics. What do you
-   think the answers should be?
+2. 이 비공식적인 소개는 *많은* 것을 명시하지 않은 채로 남겨둡니다. 언어의 구문과 의미에 대해 가지고 있는 몇 가지 미해결 질문을 나열해 보세요. 답이 무엇이라고 생각하시나요?
 
-3. Lox is a pretty tiny language. What features do you think it is missing that
-   would make it annoying to use for real programs? (Aside from the standard
-   library, of course.)
+3. Lox는 꽤 작은 언어입니다. 실제 프로그램에 사용하기에 성가시게 만들 수 있는 기능이 무엇이라고 생각하시나요? (물론 표준 라이브러리는 제외하고요.)
 
 </div>
 
 <div class="design-note">
 
-## Design Note: Expressions and Statements
+## 디자인 노트: 표현식과 문장
 
-Lox has both expressions and statements. Some languages omit the latter.
-Instead, they treat declarations and control flow constructs as expressions too.
-These "everything is an expression" languages tend to have functional pedigrees
-and include most Lisps, SML, Haskell, Ruby, and CoffeeScript.
+Lox에는 표현식과 문장이 모두 있습니다. 일부 언어는 후자를 생략합니다. 대신 선언과 제어 흐름 구조도 표현식으로 취급합니다. 이러한 "모든 것이 표현식"인 언어는 함수형 혈통을 가지고 있으며 대부분의 리스프, SML, 하스켈, 루비, 커피스크립트를 포함합니다.
 
-To do that, for each "statement-like" construct in the language, you need to
-decide what value it evaluates to. Some of those are easy:
+그렇게 하려면, 언어의 각 "문장과 유사한" 구조에 대해 어떤 값으로 평가되는지 결정해야 합니다. 그 중 일부는 쉽습니다:
 
-*   An `if` expression evaluates to the result of whichever branch is chosen.
-    Likewise, a `switch` or other multi-way branch evaluates to whichever case
-    is picked.
+*   `if` 표현식은 선택된 분기의 결과로 평가됩니다. 마찬가지로, `switch` 또는 다른 다중 분기는 선택된 케이스로 평가됩니다.
 
-*   A variable declaration evaluates to the value of the variable.
+*   변수 선언은 변수의 값으로 평가됩니다.
 
-*   A block evaluates to the result of the last expression in the sequence.
+*   블록은 시퀀스의 마지막 표현식의 결과로 평가됩니다.
 
-Some get a little stranger. What should a loop evaluate to? A `while` loop in
-CoffeeScript evaluates to an array containing each element that the body
-evaluated to. That can be handy, or a waste of memory if you don't need the
-array.
+일부는 조금 더 이상해집니다. 루프는 무엇으로 평가되어야 할까요? 커피스크립트의 `while` 루프는 본문이 평가된 각 요소를 포함하는 배열로 평가됩니다. 이것은 편리할 수도 있고, 배열이 필요하지 않으면 메모리 낭비일 수도 있습니다.
 
-You also have to decide how these statement-like expressions compose with other
-expressions -- you have to fit them into the grammar's precedence table. For
-example, Ruby allows:
+또한 이러한 문장과 유사한 표현식이 다른 표현식과 어떻게 구성되는지 결정해야 합니다. 문법의 우선순위 테이블에 맞춰야 합니다. 예를 들어, 루비는 다음을 허용합니다:
 
 ```ruby
 puts 1 + if true then 2 else 3 end + 4
 ```
 
-Is this what you'd expect? Is it what your *users* expect? How does this affect
-how you design the syntax for your "statements"? Note that Ruby has an explicit
-`end` to tell when the `if` expression is complete. Without it, the `+ 4` would
-likely be parsed as part of the `else` clause.
+이것이 기대했던 것인가요? *사용자*가 기대하는 것인가요? 이것이 "문장"의 구문을 어떻게 디자인하는 데 영향을 미칩니까? 루비는 `if` 표현식이 완료될 때를 알리기 위해 명시적인 `end`가 있다는 점에 유의하세요. 그것이 없으면 `+ 4`는 `else` 절의 일부로 구문 분석될 가능성이 높습니다.
 
-Turning every statement into an expression forces you to answer a few hairy
-questions like that. In return, you eliminate some redundancy. C has both blocks
-for sequencing statements, and the comma operator for sequencing expressions. It
-has both the `if` statement and the `?:` conditional operator. If everything was
-an expression in C, you could unify each of those.
+모든 문장을 표현식으로 바꾸면 그와 같은 몇 가지 까다로운 질문에 답해야 합니다. 그 대가로 일부 중복을 제거합니다. C에는 문장을 시퀀싱하기 위한 블록과 표현식을 시퀀싱하기 위한 쉼표 연산자가 모두 있습니다. `if` 문장과 `?:` 조건부 연산자가 모두 있습니다. C에서 모든 것이 표현식이었다면 각각을 통합할 수 있었을 것입니다.
 
-Languages that do away with statements usually also feature **implicit returns**
--- a function automatically returns whatever value its body evaluates to without
-need for some explicit `return` syntax. For small functions and methods, this is
-really handy. In fact, many languages that do have statements have added syntax
-like `=>` to be able to define functions whose body is the result of evaluating
-a single expression.
+문장을 없애는 언어는 일반적으로 **암시적 반환**도 특징으로 합니다. 함수는 명시적인 `return` 구문 없이 본문이 평가되는 모든 값을 자동으로 반환합니다. 작은 함수와 메소드의 경우 이것은 정말 편리합니다. 실제로 문장이 있는 많은 언어는 단일 표현식을 평가한 결과를 본문으로 하는 함수를 정의할 수 있도록 `=>`와 같은 구문을 추가했습니다.
 
-But making *all* functions work that way can be a little strange. If you aren't
-careful, your function will leak a return value even if you only intend it to
-produce a side effect. In practice, though, users of these languages don't find
-it to be a problem.
+하지만 *모든* 함수를 그런 식으로 작동하게 만드는 것은 약간 이상할 수 있습니다. 조심하지 않으면, 부작용만 생성하려는 의도라도 함수가 반환 값을 유출할 것입니다. 하지만 실제로 이러한 언어의 사용자는 그것이 문제라고 생각하지 않습니다.
 
-For Lox, I gave it statements for prosaic reasons. I picked a C-like syntax for
-familiarity's sake, and trying to take the existing C statement syntax and
-interpret it like expressions gets weird pretty fast.
+Lox의 경우, 평범한 이유로 문장을 주었습니다. 친숙함을 위해 C와 유사한 구문을 선택했고, 기존 C 문장 구문을 가져와 표현식처럼 해석하려고 하면 꽤 빨리 이상해집니다.
 
 </div>

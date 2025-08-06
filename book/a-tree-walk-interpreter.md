@@ -1,20 +1,8 @@
-With this part, we begin jlox, the first of our two interpreters. Programming
-languages are a huge topic with piles of concepts and terminology to cram into
-your brain all at once. Programming language theory requires a level of mental
-rigor that you probably haven't had to summon since your last calculus final.
-(Fortunately there isn't too much theory in this book.)
+이 부분에서는 두 인터프리터 중 첫 번째인 jlox를 시작합니다. 프로그래밍 언어는 한 번에 머릿속에 집어넣어야 할 개념과 용어가 산더미처럼 쌓여 있는 거대한 주제입니다. 프로그래밍 언어 이론은 아마도 마지막 미적분학 기말고사 이후로 소환할 필요가 없었던 수준의 정신적 엄격함을 요구합니다. (다행히 이 책에는 이론이 너무 많지는 않습니다.)
 
-Implementing an interpreter uses a few architectural tricks and design
-patterns uncommon in other kinds of applications, so we'll be getting used to
-the engineering side of things too. Given all of that, we'll keep the code we
-have to write as simple and plain as possible.
+인터프리터를 구현하는 것은 다른 종류의 애플리케이션에서는 흔하지 않은 몇 가지 아키텍처 트릭과 디자인 패턴을 사용하므로, 우리는 엔지니어링 측면에도 익숙해질 것입니다. 이 모든 것을 감안할 때, 우리는 작성해야 할 코드를 가능한 한 간단하고 평이하게 유지할 것입니다.
 
-In less than two thousand lines of clean Java code, we'll build a complete
-interpreter for Lox that implements every single feature of the language,
-exactly as we've specified. The first few chapters work front-to-back through
-the phases of the interpreter -- [scanning][], [parsing][], and
-[evaluating code][]. After that, we add language features one at a time,
-growing a simple calculator into a full-fledged scripting language.
+2천 줄 미만의 깔끔한 Java 코드로, 우리는 명시한 그대로 언어의 모든 단일 기능을 구현하는 Lox용 완전한 인터프리터를 만들 것입니다. 처음 몇 개의 챕터는 인터프리터의 단계 -- [스캐닝][], [파싱][], [코드 평가][] -- 를 앞에서부터 뒤로 작업합니다. 그 후, 우리는 한 번에 하나씩 언어 기능을 추가하여 간단한 계산기를 본격적인 스크립팅 언어로 성장시킵니다.
 
 [scanning]: scanning.html
 [parsing]: parsing-expressions.html

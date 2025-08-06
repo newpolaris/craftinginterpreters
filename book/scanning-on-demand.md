@@ -1,261 +1,178 @@
-> Literature is idiosyncratic arrangements in horizontal lines in only
-> twenty-six phonetic symbols, ten Arabic numbers, and about eight punctuation
-> marks.
+> 문학은 오직 스물여섯 개의 음성 기호, 열 개의 아라비아 숫자, 그리고 여덟 개 정도의 구두점으로 된 수평선상의 특이한 배열이다.
 >
-> <cite>Kurt Vonnegut, <em>Like Shaking Hands With God: A Conversation about Writing</em></cite>
+> <cite>커트 보니것, <em>신과 악수하는 것처럼: 글쓰기에 대한 대화</em></cite>
 
-Our second interpreter, clox, has three phases -- scanner, compiler, and virtual
-machine. A data structure joins each pair of phases. Tokens flow from scanner to
-compiler, and chunks of bytecode from compiler to VM. We began our
-implementation near the end with [chunks][] and the [VM][]. Now, we're going to
-hop back to the beginning and build a scanner that makes tokens. In the
-[next chapter][], we'll tie the two ends together with our bytecode compiler.
+우리의 두 번째 인터프리터인 clox는 스캐너, 컴파일러, 가상 머신의 세 단계를 가지고 있습니다. 데이터 구조가 각 단계 쌍을 연결합니다. 토큰은 스캐너에서 컴파일러로 흐르고, 바이트코드 청크는 컴파일러에서 VM으로 흐릅니다. 우리는 [청크][chunks]와 [VM][vm]으로 거의 끝에서 구현을 시작했습니다. 이제 우리는 처음으로 돌아가 토큰을 만드는 스캐너를 만들 것입니다. [다음 장][next chapter]에서는 바이트코드 컴파일러로 두 끝을 연결할 것입니다.
 
 [chunks]: chunks-of-bytecode.html
 [vm]: a-virtual-machine.html
 [next chapter]: compiling-expressions.html
 
-<img src="image/scanning-on-demand/pipeline.png" alt="Source code &rarr; scanner &rarr; tokens &rarr; compiler &rarr; bytecode chunk &rarr; VM." />
+<img src="image/scanning-on-demand/pipeline.png" alt="소스 코드 &rarr; 스캐너 &rarr; 토큰 &rarr; 컴파일러 &rarr; 바이트코드 청크 &rarr; VM." />
 
-I'll admit, this is not the most exciting chapter in the book. With two
-implementations of the same language, there's bound to be some redundancy. I did
-sneak in a few interesting differences compared to jlox's scanner. Read on to
-see what they are.
+이 장이 책에서 가장 흥미로운 장은 아니라는 것을 인정합니다. 동일한 언어의 두 가지 구현으로 인해 약간의 중복이 있을 수밖에 없습니다. jlox의 스캐너와 비교하여 몇 가지 흥미로운 차이점을 몰래 넣었습니다. 그것들이 무엇인지 계속 읽어보세요.
 
-## Spinning Up the Interpreter
+## 인터프리터 가동하기
 
-Now that we're building the front end, we can get clox running like a real
-interpreter. No more hand-authored chunks of bytecode. It's time for a REPL and
-script loading. Tear out most of the code in `main()` and replace it with:
+이제 프런트 엔드를 구축하고 있으므로 clox를 실제 인터프리터처럼 실행할 수 있습니다. 더 이상 손으로 작성한 바이트코드 청크는 없습니다. REPL과 스크립트 로딩의 시간입니다. `main()`의 대부분의 코드를 찢어내고 다음으로 바꾸십시오:
 
 ^code args (3 before, 2 after)
 
-If you pass <span name="args">no arguments</span> to the executable, you are
-dropped into the REPL. A single command line argument is understood to be the
-path to a script to run.
+실행 파일에 <span name="args">인수</span>를 전달하지 않으면 REPL로 들어갑니다. 단일 명령줄 인수는 실행할 스크립트의 경로로 이해됩니다.
 
 <aside name="args">
 
-The code tests for one and two arguments, not zero and one, because the first
-argument in `argv` is always the name of the executable being run.
+코드는 0과 1이 아닌 1과 2개의 인수를 테스트합니다. `argv`의 첫 번째 인수는 항상 실행 중인 실행 파일의 이름이기 때문입니다.
 
 </aside>
 
-We'll need a few system headers, so let's get them all out of the way.
+몇 가지 시스템 헤더가 필요하므로 모두 처리하겠습니다.
 
 ^code main-includes (1 after)
 
-Next, we get the REPL up and REPL-ing.
+다음으로 REPL을 가동하고 REPL-ing합니다.
 
 ^code repl (1 before)
 
-A quality REPL handles input that spans multiple lines gracefully and doesn't
-have a hardcoded line length limit. This REPL here is a little more, ahem,
-austere, but it's fine for our purposes.
+고품질 REPL은 여러 줄에 걸친 입력을 정상적으로 처리하고 하드코딩된 줄 길이 제한이 없습니다. 여기 이 REPL은 좀 더, 음, 간소하지만 우리 목적에는 충분합니다.
 
-The real work happens in `interpret()`. We'll get to that soon, but first let's
-take care of loading scripts.
+실제 작업은 `interpret()`에서 발생합니다. 곧 다루겠지만, 먼저 스크립트 로딩을 처리하겠습니다.
 
 ^code run-file
 
-We read the file and execute the resulting string of Lox source code. Then,
-based on the result of that, we set the exit code appropriately because we're
-scrupulous tool builders and care about little details like that.
+파일을 읽고 결과 Lox 소스 코드 문자열을 실행합니다. 그런 다음 그 결과에 따라 종료 코드를 적절하게 설정합니다. 우리는 꼼꼼한 도구 제작자이고 그런 작은 세부 사항에 신경 쓰기 때문입니다.
 
-We also need to free the source code string because `readFile()` dynamically
-allocates it and passes ownership to its caller. That function looks like this:
+또한 소스 코드 문자열을 해제해야 합니다. `readFile()`이 동적으로 할당하고 소유권을 호출자에게 전달하기 때문입니다. 해당 함수는 다음과 같습니다:
 
 <aside name="owner">
 
-C asks us not just to manage memory explicitly, but *mentally*. We programmers
-have to remember the ownership rules and hand-implement them throughout the
-program. Java just does it for us. C++ gives us tools to encode the policy
-directly so that the compiler validates it for us.
+C는 메모리를 명시적으로 관리할 뿐만 아니라 *정신적으로* 관리하도록 요구합니다. 우리 프로그래머는 소유권 규칙을 기억하고 프로그램 전체에 걸쳐 수동으로 구현해야 합니다. 자바는 그냥 우리를 위해 그것을 해줍니다. C++는 정책을 직접 인코딩하여 컴파일러가 우리를 위해 검증할 수 있는 도구를 제공합니다.
 
-I like C's simplicity, but we pay a real price for it -- the language requires
-us to be more conscientious.
+저는 C의 단순성을 좋아하지만, 그에 대한 대가를 치릅니다. 언어는 우리가 더 양심적이기를 요구합니다.
 
 </aside>
 
 ^code read-file
 
-Like a lot of C code, it takes more effort than it seems like it should,
-especially for a language expressly designed for operating systems. The
-difficult part is that we want to allocate a big enough string to read the whole
-file, but we don't know how big the file is until we've read it.
+많은 C 코드와 마찬가지로, 특히 운영 체제를 위해 명시적으로 설계된 언어의 경우, 생각보다 많은 노력이 필요합니다. 어려운 부분은 전체 파일을 읽을 만큼 충분히 큰 문자열을 할당하고 싶지만, 파일을 읽을 때까지 파일이 얼마나 큰지 모른다는 것입니다.
 
-The code here is the classic trick to solve that. We open the file, but before
-reading it, we seek to the very end using `fseek()`. Then we call `ftell()`
-which tells us how many bytes we are from the start of the file. Since we seeked
-(sought?) to the end, that's the size. We rewind back to the beginning, allocate
-a string of that <span name="one">size</span>, and read the whole file in a
-single batch.
+여기 코드는 그 문제를 해결하는 고전적인 트릭입니다. 파일을 열지만 읽기 전에 `fseek()`를 사용하여 맨 끝으로 이동합니다. 그런 다음 `ftell()`을 호출하여 파일 시작부터 얼마나 많은 바이트가 있는지 알려줍니다. 맨 끝으로 이동했으므로 그것이 크기입니다. 처음으로 되감고, 그 <span name="one">크기</span>의 문자열을 할당하고, 전체 파일을 한 번에 읽습니다.
 
 <aside name="one">
 
-Well, that size *plus one*. Always gotta remember to make room for the null
-byte.
+음, 그 크기 *더하기 1*입니다. 항상 널 바이트를 위한 공간을 만드는 것을 기억해야 합니다.
 
 </aside>
 
-So we're done, right? Not quite. These function calls, like most calls in the C
-standard library, can fail. If this were Java, the failures would be thrown as
-exceptions and automatically unwind the stack so we wouldn't *really* need to
-handle them. In C, if we don't check for them, they silently get ignored.
+그래서 끝났나요? 그렇지 않습니다. 이러한 함수 호출은 C 표준 라이브러리의 대부분의 호출과 마찬가지로 실패할 수 있습니다. 이것이 자바였다면, 실패는 예외로 던져지고 자동으로 스택을 풀어서 *정말로* 처리할 필요가 없을 것입니다. C에서는 확인하지 않으면 조용히 무시됩니다.
 
-This isn't really a book on good C programming practice, but I hate to encourage
-bad style, so let's go ahead and handle the errors. It's good for us, like
-eating our vegetables or flossing.
+이것은 좋은 C 프로그래밍 실습에 대한 책은 아니지만, 나쁜 스타일을 장려하는 것을 싫어하므로 오류를 처리하겠습니다. 야채를 먹거나 치실을 사용하는 것처럼 우리에게 좋습니다.
 
-Fortunately, we don't need to do anything particularly clever if a failure
-occurs. If we can't correctly read the user's script, all we can really do is
-tell the user and exit the interpreter gracefully. First of all, we might fail
-to open the file.
+다행히도 실패가 발생하면 특별히 영리한 작업을 할 필요가 없습니다. 사용자의 스크립트를 올바르게 읽을 수 없다면, 우리가 할 수 있는 일은 사용자에게 알리고 인터프리터를 정상적으로 종료하는 것뿐입니다. 우선, 파일을 열지 못할 수 있습니다.
 
 ^code no-file (1 before, 2 after)
 
-This can happen if the file doesn't exist or the user doesn't have access to it.
-It's pretty common -- people mistype paths all the time.
+파일이 존재하지 않거나 사용자가 액세스할 수 없는 경우 발생할 수 있습니다. 사람들이 경로를 잘못 입력하는 경우가 많기 때문에 매우 일반적입니다.
 
-This failure is much rarer:
+이 실패는 훨씬 드뭅니다:
 
 ^code no-buffer (1 before, 1 after)
 
-If we can't even allocate enough memory to read the Lox script, the user's
-probably got bigger problems to worry about, but we should do our best to at
-least let them know.
+Lox 스크립트를 읽을 만큼 충분한 메모리도 할당할 수 없다면, 사용자는 아마도 더 큰 문제를 걱정해야 할 것이지만, 적어도 알려주기 위해 최선을 다해야 합니다.
 
-Finally, the read itself may fail.
+마지막으로, 읽기 자체가 실패할 수 있습니다.
 
 ^code no-read (1 before, 1 after)
 
-This is also unlikely. Actually, the <span name="printf"> calls</span> to
-`fseek()`, `ftell()`, and `rewind()` could theoretically fail too, but let's not
-go too far off in the weeds, shall we?
+이것도 가능성이 낮습니다. 실제로, `fseek()`, `ftell()`, `rewind()`에 대한 <span name="printf">호출</span>도 이론적으로 실패할 수 있지만, 너무 깊이 들어가지 맙시다.
 
 <aside name="printf">
 
-Even good old `printf()` can fail. Yup. How many times have you handled *that*
-error?
+오래된 `printf()`도 실패할 수 있습니다. 네. *그* 오류를 몇 번이나 처리했습니까?
 
 </aside>
 
-### Opening the compilation pipeline
+### 컴파일 파이프라인 열기
 
-We've got ourselves a string of Lox source code, so now we're ready to set up a
-pipeline to scan, compile, and execute it. It's driven by `interpret()`. Right
-now, that function runs our old hardcoded test chunk. Let's change it to
-something closer to its final incarnation.
+Lox 소스 코드 문자열이 있으므로 이제 스캔, 컴파일 및 실행을 위한 파이프라인을 설정할 준비가 되었습니다. `interpret()`에 의해 구동됩니다. 지금은 해당 함수가 오래된 하드코딩된 테스트 청크를 실행합니다. 최종 형태에 더 가까운 것으로 변경하겠습니다.
 
 ^code vm-interpret-h (1 before, 1 after)
 
-Where before we passed in a Chunk, now we pass in the string of source code.
-Here's the new implementation:
+이전에는 Chunk를 전달했지만, 이제는 소스 코드 문자열을 전달합니다. 새로운 구현은 다음과 같습니다:
 
 ^code vm-interpret-c (1 after)
 
-We won't build the actual *compiler* yet in this chapter, but we can start
-laying out its structure. It lives in a new module.
+이 장에서는 실제 *컴파일러*를 만들지는 않겠지만, 그 구조를 배치하기 시작할 수 있습니다. 새 모듈에 있습니다.
 
 ^code vm-include-compiler (1 before, 1 after)
 
-For now, the one function in it is declared like so:
+지금은 그 안에 있는 유일한 함수가 다음과 같이 선언됩니다:
 
 ^code compiler-h
 
-That signature will change, but it gets us going.
+그 서명은 변경될 것이지만, 시작하는 데 도움이 됩니다.
 
-The first phase of compilation is scanning -- the thing we're doing in this
-chapter -- so right now all the compiler does is set that up.
+컴파일의 첫 번째 단계는 스캐닝입니다. 이 장에서 우리가 하는 일입니다. 그래서 지금 컴파일러가 하는 일은 그것을 설정하는 것뿐입니다.
 
 ^code compiler-c
 
-This will also grow in later chapters, naturally.
+이것은 나중 장에서 자연스럽게 성장할 것입니다.
 
-### The scanner scans
+### 스캐너 스캔
 
-There are still a few more feet of scaffolding to stand up before we can start
-writing useful code. First, a new header:
+유용한 코드를 작성하기 전에 아직 몇 피트의 비계를 세워야 합니다. 먼저, 새 헤더:
 
 ^code scanner-h
 
-And its corresponding implementation:
+그리고 해당 구현:
 
 ^code scanner-c
 
-As our scanner chews through the user's source code, it tracks how far it's
-gone. Like we did with the VM, we wrap that state in a struct and then create a
-single top-level module variable of that type so we don't have to pass it around
-all of the various functions.
+스캐너가 사용자의 소스 코드를 씹어 먹으면서 얼마나 멀리 갔는지 추적합니다. VM에서 했던 것처럼, 해당 상태를 구조체로 래핑한 다음 해당 유형의 단일 최상위 모듈 변수를 만들어 모든 다양한 함수에 전달할 필요가 없도록 합니다.
 
-There are surprisingly few fields. The `start` pointer marks the beginning of
-the current lexeme being scanned, and `current` points to the current character
-being looked at.
+놀랍게도 필드가 거의 없습니다. `start` 포인터는 스캔 중인 현재 어휘소의 시작을 표시하고, `current`는 현재 보고 있는 문자를 가리킵니다.
 
 <span name="fields"></span>
 
-<img src="image/scanning-on-demand/fields.png" alt="The start and current fields pointing at 'print bacon;'. Start points at 'b' and current points at 'o'." />
+<img src="image/scanning-on-demand/fields.png" alt="start 및 current 필드가 'print bacon;'을 가리킵니다. Start는 'b'를 가리키고 current는 'o'를 가리킵니다." />
 
 <aside name="fields">
 
-Here, we are in the middle of scanning the identifier `bacon`. The current
-character is `o` and the character we most recently consumed is `c`.
+여기서 우리는 `bacon` 식별자를 스캔하는 중입니다. 현재 문자는 `o`이고 가장 최근에 소비한 문자는 `c`입니다.
 
 </aside>
 
-We have a `line` field to track what line the current lexeme is on for error
-reporting. That's it! We don't even keep a pointer to the beginning of the
-source code string. The scanner works its way through the code once and is done
-after that.
+오류 보고를 위해 현재 어휘소가 있는 줄을 추적하는 `line` 필드가 있습니다. 그게 다입니다! 소스 코드 문자열의 시작에 대한 포인터조차 유지하지 않습니다. 스캐너는 코드를 한 번 통과하고 그 후에 끝납니다.
 
-Since we have some state, we should initialize it.
+상태가 있으므로 초기화해야 합니다.
 
 ^code init-scanner
 
-We start at the very first character on the very first line, like a runner
-crouched at the starting line.
+우리는 마치 출발선에 웅크리고 있는 주자처럼 첫 번째 줄의 첫 번째 문자에서 시작합니다.
 
-## A Token at a Time
+## 한 번에 토큰 하나씩
 
-In jlox, when the starting gun went off, the scanner raced ahead and eagerly
-scanned the whole program, returning a list of tokens. This would be a challenge
-in clox. We'd need some sort of growable array or list to store the tokens in.
-We'd need to manage allocating and freeing the tokens, and the collection
-itself. That's a lot of code, and a lot of memory churn.
+jlox에서는 출발 총이 울리면 스캐너가 앞서 달려가 전체 프로그램을 열심히 스캔하고 토큰 목록을 반환했습니다. 이것은 clox에서 어려운 일일 것입니다. 토큰을 저장하기 위해 일종의 확장 가능한 배열이나 목록이 필요할 것입니다. 토큰과 컬렉션 자체를 할당하고 해제하는 것을 관리해야 합니다. 그것은 많은 코드이고, 많은 메모리 변동입니다.
 
-At any point in time, the compiler needs only one or two tokens -- remember our
-grammar requires only a single token of lookahead -- so we don't need to keep
-them *all* around at the same time. Instead, the simplest solution is to not
-scan a token until the compiler needs one. When the scanner provides one, it
-returns the token by value. It doesn't need to dynamically allocate anything --
-it can just pass tokens around on the C stack.
+어떤 시점에서든 컴파일러는 하나 또는 두 개의 토큰만 필요합니다. 우리 문법은 단일 토큰의 미리보기만 필요하다는 것을 기억하십시오. 따라서 *모든* 토큰을 동시에 유지할 필요는 없습니다. 대신, 가장 간단한 해결책은 컴파일러가 필요할 때까지 토큰을 스캔하지 않는 것입니다. 스캐너가 하나를 제공하면 값으로 토큰을 반환합니다. 동적으로 아무것도 할당할 필요가 없습니다. C 스택에서 토큰을 전달할 수 있습니다.
 
-Unfortunately, we don't have a compiler yet that can ask the scanner for tokens,
-so the scanner will just sit there doing nothing. To kick it into action, we'll
-write some temporary code to drive it.
+불행히도, 스캐너에게 토큰을 요청할 수 있는 컴파일러가 아직 없으므로 스캐너는 아무것도 하지 않고 가만히 있을 것입니다. 작동시키기 위해 임시 코드를 작성하여 구동할 것입니다.
 
 ^code dump-tokens (1 before, 1 after)
 
 <aside name="format">
 
-That `%.*s` in the format string is a neat feature. Usually, you set the output
-precision -- the number of characters to show -- by placing a number inside the
-format string. Using `*` instead lets you pass the precision as an argument. So
-that `printf()` call prints the first `token.length` characters of the string at
-`token.start`. We need to limit the length like that because the lexeme points
-into the original source string and doesn't have a terminator at the end.
+형식 문자열의 `%.*s`는 멋진 기능입니다. 일반적으로 형식 문자열 내에 숫자를 배치하여 출력 정밀도(표시할 문자 수)를 설정합니다. `*`를 대신 사용하면 정밀도를 인수로 전달할 수 있습니다. 따라서 해당 `printf()` 호출은 `token.start`의 문자열에서 처음 `token.length` 문자를 인쇄합니다. 어휘소가 원래 소스 문자열을 가리키고 끝에 종결자가 없기 때문에 길이를 그렇게 제한해야 합니다.
 
 </aside>
 
-This loops indefinitely. Each turn through the loop, it scans one token and
-prints it. When it reaches a special "end of file" token or an error, it stops.
-For example, if we run the interpreter on this program:
+이것은 무한정 반복됩니다. 루프를 돌 때마다 토큰 하나를 스캔하고 인쇄합니다. 특수 "파일 끝" 토큰이나 오류에 도달하면 중지됩니다. 예를 들어, 이 프로그램에서 인터프리터를 실행하면:
 
 ```lox
 print 1 + 2;
 ```
 
-It prints out:
+다음과 같이 인쇄됩니다:
 
 ```text
    1 31 'print'
@@ -266,101 +183,63 @@ It prints out:
    2 39 ''
 ```
 
-The first column is the line number, the second is the numeric value of the
-token <span name="token">type</span>, and then finally the lexeme. That last
-empty lexeme on line 2 is the EOF token.
+첫 번째 열은 줄 번호, 두 번째는 토큰 <span name="token">유형</span>의 숫자 값, 그리고 마지막으로 어휘소입니다. 2행의 마지막 빈 어휘소는 EOF 토큰입니다.
 
 <aside name="token">
 
-Yeah, the raw index of the token type isn't exactly human readable, but it's all
-C gives us.
+네, 토큰 유형의 원시 인덱스는 정확히 사람이 읽을 수 있는 것은 아니지만, C가 우리에게 주는 전부입니다.
 
 </aside>
 
-The goal for the rest of the chapter is to make that blob of code work by
-implementing this key function:
+이 장의 나머지 부분의 목표는 이 핵심 함수를 구현하여 해당 코드 덩어리를 작동시키는 것입니다:
 
 ^code scan-token-h (1 before, 2 after)
 
-Each call scans and returns the next token in the source code. A token looks
-like this:
+각 호출은 소스 코드의 다음 토큰을 스캔하고 반환합니다. 토큰은 다음과 같습니다:
 
 ^code token-struct (1 before, 2 after)
 
-It's pretty similar to jlox's Token class. We have an enum identifying what type
-of token it is -- number, identifier, `+` operator, etc. The enum is virtually
-identical to the one in jlox, so let's just hammer out the whole thing.
+jlox의 Token 클래스와 매우 유사합니다. 토큰 유형을 식별하는 열거형이 있습니다. 숫자, 식별자, `+` 연산자 등입니다. 열거형은 jlox의 것과 거의 동일하므로 전체를 그냥 만들어 보겠습니다.
 
 ^code token-type (2 before, 2 after)
 
-Aside from prefixing all the names with `TOKEN_` (since C tosses enum names in
-the top-level namespace) the only difference is that extra `TOKEN_ERROR` type.
-What's that about?
+모든 이름 앞에 `TOKEN_`을 붙이는 것 외에(C는 열거형 이름을 최상위 네임스페이스에 넣기 때문에) 유일한 차이점은 추가 `TOKEN_ERROR` 유형입니다. 그게 무슨 일일까요?
 
-There are only a couple of errors that get detected during scanning:
-unterminated strings and unrecognized characters. In jlox, the scanner reports
-those itself. In clox, the scanner produces a synthetic "error" token for that
-error and passes it over to the compiler. This way, the compiler knows an error
-occurred and can kick off error recovery before reporting it.
+스캐닝 중에 감지되는 오류는 몇 가지뿐입니다: 종결되지 않은 문자열과 인식할 수 없는 문자입니다. jlox에서는 스캐너가 직접 보고합니다. clox에서는 스캐너가 해당 오류에 대한 합성 "오류" 토큰을 생성하여 컴파일러에 전달합니다. 이렇게 하면 컴파일러는 오류가 발생했음을 알고 보고하기 전에 오류 복구를 시작할 수 있습니다.
 
-The novel part in clox's Token type is how it represents the lexeme. In jlox,
-each Token stored the lexeme as its own separate little Java string. If we did
-that for clox, we'd have to figure out how to manage the memory for those
-strings. That's especially hard since we pass tokens by value
--- multiple tokens could point to the same lexeme string. Ownership gets weird.
+clox의 Token 유형에서 새로운 부분은 어휘소를 나타내는 방식입니다. jlox에서는 각 Token이 어휘소를 자체의 별도 작은 자바 문자열로 저장했습니다. clox에 대해 그렇게 한다면, 해당 문자열의 메모리를 관리하는 방법을 알아내야 할 것입니다. 토큰을 값으로 전달하기 때문에 특히 어렵습니다. 여러 토큰이 동일한 어휘소 문자열을 가리킬 수 있습니다. 소유권이 이상해집니다.
 
-Instead, we use the original source string as our character store. We represent
-a lexeme by a pointer to its first character and the number of characters it
-contains. This means we don't need to worry about managing memory for lexemes at
-all and we can freely copy tokens around. As long as the main source code string
-<span name="outlive">outlives</span> all of the tokens, everything works fine.
+대신, 원래 소스 문자열을 문자 저장소로 사용합니다. 첫 번째 문자에 대한 포인터와 포함된 문자 수로 어휘소를 나타냅니다. 이것은 어휘소에 대한 메모리 관리에 대해 전혀 걱정할 필요가 없으며 토큰을 자유롭게 복사할 수 있음을 의미합니다. 주 소스 코드 문자열이 모든 토큰보다 <span name="outlive">오래</span> 살아남는 한 모든 것이 잘 작동합니다.
 
 <aside name="outlive">
 
-I don't mean to sound flippant. We really do need to think about and ensure that
-the source string, which is created far away over in the "main" module, has a
-long enough lifetime. That's why `runFile()` doesn't free the string until
-`interpret()` finishes executing the code and returns.
+경솔하게 들리려는 것은 아닙니다. 우리는 "main" 모듈에서 멀리 떨어진 곳에서 생성된 소스 문자열이 충분히 긴 수명을 갖도록 생각하고 보장해야 합니다. 이것이 `runFile()`이 `interpret()`가 코드 실행을 마치고 반환할 때까지 문자열을 해제하지 않는 이유입니다.
 
 </aside>
 
-### Scanning tokens
+### 토큰 스캔
 
-We're ready to scan some tokens. We'll work our way up to the complete
-implementation, starting with this:
+토큰을 스캔할 준비가 되었습니다. 완전한 구현까지 차근차근 진행하겠습니다. 다음으로 시작합니다:
 
 ^code scan-token
 
-Since each call to this function scans a complete token, we know we are at the
-beginning of a new token when we enter the function. Thus, we set
-`scanner.start` to point to the current character so we remember where the
-lexeme we're about to scan starts.
+이 함수에 대한 각 호출은 완전한 토큰을 스캔하므로, 함수에 들어갈 때 새 토큰의 시작에 있다는 것을 압니다. 따라서 `scanner.start`를 현재 문자를 가리키도록 설정하여 스캔하려는 어휘소가 시작되는 위치를 기억합니다.
 
-Then we check to see if we've reached the end of the source code. If so, we
-return an EOF token and stop. This is a sentinel value that signals to the
-compiler to stop asking for more tokens.
+그런 다음 소스 코드의 끝에 도달했는지 확인합니다. 그렇다면 EOF 토큰을 반환하고 중지합니다. 이것은 컴파일러에게 더 이상 토큰을 요청하지 말라고 신호하는 센티넬 값입니다.
 
-If we aren't at the end, we do some... stuff... to scan the next token. But we
-haven't written that code yet. We'll get to that soon. If that code doesn't
-successfully scan and return a token, then we reach the end of the function.
-That must mean we're at a character that the scanner can't recognize, so we
-return an error token for that.
+끝이 아니라면, 다음 토큰을 스캔하기 위해... 어떤 작업을 수행합니다. 하지만 아직 그 코드를 작성하지 않았습니다. 곧 다룰 것입니다. 해당 코드가 성공적으로 토큰을 스캔하고 반환하지 않으면 함수 끝에 도달합니다. 그것은 스캐너가 인식할 수 없는 문자에 있다는 것을 의미하므로 해당 오류에 대한 오류 토큰을 반환합니다.
 
-This function relies on a couple of helpers, most of which are familiar from
-jlox. First up:
+이 함수는 대부분 jlox에서 익숙한 몇 가지 도우미에 의존합니다. 먼저:
 
 ^code is-at-end
 
-We require the source string to be a good null-terminated C string. If the
-current character is the null byte, then we've reached the end.
+소스 문자열이 좋은 널 종결 C 문자열이어야 합니다. 현재 문자가 널 바이트이면 끝에 도달한 것입니다.
 
-To create a token, we have this constructor-like function:
+토큰을 만들기 위해 이 생성자 같은 함수가 있습니다:
 
 ^code make-token
 
-It uses the scanner's `start` and `current` pointers to capture the token's
-lexeme. It sets a couple of other obvious fields then returns the token. It has
-a sister function for returning error tokens.
+스캐너의 `start` 및 `current` 포인터를 사용하여 토큰의 어휘소를 캡처합니다. 몇 가지 다른 명백한 필드를 설정한 다음 토큰을 반환합니다. 오류 토큰을 반환하기 위한 자매 함수가 있습니다.
 
 ^code error-token
 
@@ -368,360 +247,226 @@ a sister function for returning error tokens.
 
 <aside name="axolotl">
 
-This part of the chapter is pretty dry, so here's a picture of an axolotl.
+이 장의 이 부분은 꽤 건조하므로, 여기 아홀로틀 사진이 있습니다.
 
-<img src="image/scanning-on-demand/axolotl.png" alt="A drawing of an axolotl." />
+<img src="image/scanning-on-demand/axolotl.png" alt="아홀로틀 그림." />
 
 </aside>
 
-The only difference is that the "lexeme" points to the error message string
-instead of pointing into the user's source code. Again, we need to ensure that
-the error message sticks around long enough for the compiler to read it. In
-practice, we only ever call this function with C string literals. Those are
-constant and eternal, so we're fine.
+유일한 차이점은 "어휘소"가 사용자의 소스 코드를 가리키는 대신 오류 메시지 문자열을 가리킨다는 것입니다. 다시 말하지만, 컴파일러가 읽을 수 있을 만큼 충분히 오래 오류 메시지가 남아 있도록 해야 합니다. 실제로는 이 함수를 C 문자열 리터럴로만 호출합니다. 그것들은 상수이고 영원하므로 괜찮습니다.
 
-What we have now is basically a working scanner for a language with an empty
-lexical grammar. Since the grammar has no productions, every character is an
-error. That's not exactly a fun language to program in, so let's fill in the
-rules.
+지금 우리가 가진 것은 기본적으로 빈 어휘 문법을 가진 언어를 위한 작동하는 스캐너입니다. 문법에 프로덕션이 없으므로 모든 문자는 오류입니다. 그것은 프로그래밍하기에 정확히 재미있는 언어는 아니므로 규칙을 채워 보겠습니다.
 
-## A Lexical Grammar for Lox
+## Lox의 어휘 문법
 
-The simplest tokens are only a single character. We recognize those like so:
+가장 간단한 토큰은 단일 문자뿐입니다. 다음과 같이 인식합니다:
 
 ^code scan-char (1 before, 2 after)
 
-We read the next character from the source code, and then do a straightforward
-switch to see if it matches any of Lox's one-character lexemes. To read the next
-character, we use a new helper which consumes the current character and returns
-it.
+소스 코드에서 다음 문자를 읽은 다음, Lox의 한 문자 어휘소와 일치하는지 확인하기 위해 간단한 스위치를 수행합니다. 다음 문자를 읽으려면 현재 문자를 소비하고 반환하는 새 도우미를 사용합니다.
 
 ^code advance
 
-Next up are the two-character punctuation tokens like `!=` and `>=`. Each of
-these also has a corresponding single-character token. That means that when we
-see a character like `!`, we don't know if we're in a `!` token or a `!=` until
-we look at the next character too. We handle those like so:
+다음은 `!=` 및 `>=`와 같은 두 문자 구두점 토큰입니다. 이들 각각에는 해당 단일 문자 토큰도 있습니다. 즉, `!`와 같은 문자를 볼 때, 다음 문자도 볼 때까지 `!` 토큰에 있는지 `!=`에 있는지 모릅니다. 다음과 같이 처리합니다:
 
 ^code two-char (1 before, 1 after)
 
-After consuming the first character, we look for an `=`. If found, we consume it
-and return the corresponding two-character token. Otherwise, we leave the
-current character alone (so it can be part of the *next* token) and return the
-appropriate one-character token.
+첫 번째 문자를 소비한 후 `=`를 찾습니다. 발견되면 소비하고 해당 두 문자 토큰을 반환합니다. 그렇지 않으면 현재 문자를 그대로 두어(*다음* 토큰의 일부가 될 수 있도록) 적절한 한 문자 토큰을 반환합니다.
 
-That logic for conditionally consuming the second character lives here:
+두 번째 문자를 조건부로 소비하는 논리는 여기에 있습니다:
 
 ^code match
 
-If the current character is the desired one, we advance and return `true`.
-Otherwise, we return `false` to indicate it wasn't matched.
+현재 문자가 원하는 것이면 진행하고 `true`를 반환합니다. 그렇지 않으면 일치하지 않았음을 나타내기 위해 `false`를 반환합니다.
 
-Now our scanner supports all of the punctuation-like tokens. Before we get to
-the longer ones, let's take a little side trip to handle characters that aren't
-part of a token at all.
+이제 우리 스캐너는 모든 구두점 같은 토큰을 지원합니다. 더 긴 토큰으로 넘어가기 전에, 토큰의 일부가 아닌 문자를 처리하기 위해 잠시 옆길로 가겠습니다.
 
-### Whitespace
+### 공백
 
-Our scanner needs to handle spaces, tabs, and newlines, but those characters
-don't become part of any token's lexeme. We could check for those inside the
-main character switch in `scanToken()` but it gets a little tricky to ensure
-that the function still correctly finds the next token *after* the whitespace
-when you call it. We'd have to wrap the whole body of the function in a loop or
-something.
+우리 스캐너는 공백, 탭 및 줄 바꿈을 처리해야 하지만, 해당 문자는 어떤 토큰의 어휘소의 일부가 되지 않습니다. `scanToken()`의 주 문자 스위치 내에서 확인할 수도 있지만, 호출할 때 함수가 공백 *후에* 다음 토큰을 올바르게 찾도록 하는 것이 약간 까다로워집니다. 함수 전체 본문을 루프로 감싸야 할 것입니다.
 
-Instead, before starting the token, we shunt off to a separate function.
+대신, 토큰을 시작하기 전에 별도의 함수로 분기합니다.
 
 ^code call-skip-whitespace (1 before, 1 after)
 
-This advances the scanner past any leading whitespace. After this call returns,
-we know the very next character is a meaningful one (or we're at the end of the
-source code).
+이것은 스캐너를 선행 공백을 지나 진행시킵니다. 이 호출이 반환된 후, 바로 다음 문자가 의미 있는 문자이거나(또는 소스 코드의 끝에 있음) 알 수 있습니다.
 
 ^code skip-whitespace
 
-It's sort of a separate mini-scanner. It loops, consuming every whitespace
-character it encounters. We need to be careful that it does *not* consume any
-*non*-whitespace characters. To support that, we use this:
+일종의 별도 미니 스캐너입니다. 마주치는 모든 공백 문자를 소비하면서 반복됩니다. *비*공백 문자를 소비하지 않도록 주의해야 합니다. 이를 지원하기 위해 다음을 사용합니다:
 
 ^code peek
 
-This simply returns the current character, but doesn't consume it. The previous
-code handles all the whitespace characters except for newlines.
+이것은 단순히 현재 문자를 반환하지만 소비하지는 않습니다. 이전 코드는 줄 바꿈을 제외한 모든 공백 문자를 처리합니다.
 
 ^code newline (1 before, 2 after)
 
-When we consume one of those, we also bump the current line number.
+그 중 하나를 소비할 때 현재 줄 번호도 올립니다.
 
-### Comments
+### 주석
 
-Comments aren't technically "whitespace", if you want to get all precise with
-your terminology, but as far as Lox is concerned, they may as well be, so we
-skip those too.
+주석은 기술적으로 "공백"이 아니지만, 용어에 대해 정확하게 말하고 싶다면, Lox에 관한 한 그럴 수도 있으므로 그것도 건너뜁니다.
 
 ^code comment (1 before, 2 after)
 
-Comments start with `//` in Lox, so as with `!=` and friends, we need a second
-character of lookahead. However, with `!=`, we still wanted to consume the `!`
-even if the `=` wasn't found. Comments are different. If we don't find a second
-`/`, then `skipWhitespace()` needs to not consume the *first* slash either.
+Lox에서 주석은 `//`로 시작하므로 `!=` 및 친구들과 마찬가지로 두 번째 문자의 미리보기가 필요합니다. 그러나 `!=`의 경우 `=`가 발견되지 않더라도 `!`를 소비하고 싶었습니다. 주석은 다릅니다. 두 번째 `/`를 찾지 못하면 `skipWhitespace()`는 *첫 번째* 슬래시도 소비해서는 안 됩니다.
 
-To handle that, we add:
+이를 처리하기 위해 다음을 추가합니다:
 
 ^code peek-next
 
-This is like `peek()` but for one character past the current one. If the current
-character and the next one are both `/`, we consume them and then any other
-characters until the next newline or the end of the source code.
+이것은 `peek()`와 같지만 현재 문자보다 한 문자 뒤입니다. 현재 문자와 다음 문자가 모두 `/`이면 소비한 다음 다음 줄 바꿈이나 소스 코드 끝까지 다른 문자를 소비합니다.
 
-We use `peek()` to check for the newline but not consume it. That way, the
-newline will be the current character on the next turn of the outer loop in
-`skipWhitespace()` and we'll recognize it and increment `scanner.line`.
+`peek()`를 사용하여 줄 바꿈을 확인하지만 소비하지는 않습니다. 그렇게 하면 줄 바꿈이 `skipWhitespace()`의 외부 루프의 다음 차례에 현재 문자가 되고, 우리는 그것을 인식하고 `scanner.line`을 증가시킬 것입니다.
 
-### Literal tokens
+### 리터럴 토큰
 
-Number and string tokens are special because they have a runtime value
-associated with them. We'll start with strings because they are easy to
-recognize -- they always begin with a double quote.
+숫자 및 문자열 토큰은 런타임 값이 연관되어 있기 때문에 특별합니다. 문자열은 항상 큰따옴표로 시작하기 때문에 인식하기 쉬우므로 문자열부터 시작하겠습니다.
 
 ^code scan-string (1 before, 1 after)
 
-That calls a new function.
+새 함수를 호출합니다.
 
 ^code string
 
-Similar to jlox, we consume characters until we reach the closing quote. We also
-track newlines inside the string literal. (Lox supports multi-line strings.)
-And, as ever, we gracefully handle running out of source code before we find the
-end quote.
+jlox와 마찬가지로 닫는 따옴표에 도달할 때까지 문자를 소비합니다. 또한 문자열 리터럴 내의 줄 바꿈을 추적합니다. (Lox는 여러 줄 문자열을 지원합니다.) 그리고 언제나처럼, 끝 따옴표를 찾기 전에 소스 코드가 부족한 경우를 정상적으로 처리합니다.
 
-The main change here in clox is something that's *not* present. Again, it
-relates to memory management. In jlox, the Token class had a field of type
-Object to store the runtime value converted from the literal token's lexeme.
+clox에서 여기서 주된 변경 사항은 *없는* 것입니다. 다시 말하지만, 메모리 관리와 관련이 있습니다. jlox에서는 Token 클래스에 리터럴 토큰의 어휘소에서 변환된 런타임 값을 저장하기 위해 Object 유형의 필드가 있었습니다.
 
-Implementing that in C would require a lot of work. We'd need some sort of union
-and type tag to tell whether the token contains a string or double value. If
-it's a string, we'd need to manage the memory for the string's character array
-somehow.
+C에서 그것을 구현하려면 많은 작업이 필요할 것입니다. 토큰에 문자열 또는 double 값이 포함되어 있는지 여부를 알려주는 일종의 공용체와 유형 태그가 필요할 것입니다. 문자열인 경우 문자열의 문자 배열에 대한 메모리를 어떻게든 관리해야 합니다.
 
-Instead of adding that complexity to the scanner, we defer <span
-name="convert">converting</span> the literal lexeme to a runtime value until
-later. In clox, tokens only store the lexeme -- the character sequence exactly
-as it appears in the user's source code. Later in the compiler, we'll convert
-that lexeme to a runtime value right when we are ready to store it in the
-chunk's constant table.
+스캐너에 그 복잡성을 추가하는 대신, 리터럴 어휘소를 런타임 값으로 <span name="convert">변환</span>하는 것을 나중으로 미룹니다. clox에서는 토큰이 사용자의 소스 코드에 나타나는 그대로의 문자 시퀀스인 어휘소만 저장합니다. 나중에 컴파일러에서 해당 어휘소를 청크의 상수 테이블에 저장할 준비가 되었을 때 런타임 값으로 변환할 것입니다.
 
 <aside name="convert">
 
-Doing the lexeme-to-value conversion in the compiler does introduce some
-redundancy. The work to scan a number literal is awfully similar to the work
-required to convert a sequence of digit characters to a number value. But there
-isn't *that* much redundancy, it isn't in anything performance critical, and it
-keeps our scanner simpler.
+컴파일러에서 어휘소-값 변환을 수행하면 약간의 중복이 발생합니다. 숫자 리터럴을 스캔하는 작업은 숫자 문자 시퀀스를 숫자 값으로 변환하는 데 필요한 작업과 매우 유사합니다. 하지만 중복이 *그렇게* 많지는 않고, 성능에 중요한 것도 아니며, 스캐너를 더 간단하게 유지합니다.
 
 </aside>
 
-Next up, numbers. Instead of adding a switch case for each of the ten digits
-that can start a number, we handle them here:
+다음은 숫자입니다. 숫자를 시작할 수 있는 10개의 각 숫자에 대한 스위치 케이스를 추가하는 대신 여기서 처리합니다:
 
 ^code scan-number (1 before, 2 after)
 
-That uses this obvious utility function:
+이 명백한 유틸리티 함수를 사용합니다:
 
 ^code is-digit
 
-We finish scanning the number using this:
+다음을 사용하여 숫자 스캔을 마칩니다:
 
 ^code number
 
-It's virtually identical to jlox's version except, again, we don't convert the
-lexeme to a double yet.
+jlox의 버전과 거의 동일하지만, 다시 말하지만, 어휘소를 아직 double로 변환하지 않습니다.
 
-## Identifiers and Keywords
+## 식별자 및 키워드
 
-The last batch of tokens are identifiers, both user-defined and reserved. This
-section should be fun -- the way we recognize keywords in clox is quite
-different from how we did it in jlox, and touches on some important data
-structures.
+마지막 토큰 묶음은 사용자 정의 및 예약된 식별자입니다. 이 섹션은 재미있을 것입니다. clox에서 키워드를 인식하는 방식은 jlox에서 했던 방식과 상당히 다르며 몇 가지 중요한 데이터 구조를 다룹니다.
 
-First, though, we have to scan the lexeme. Names start with a letter or
-underscore.
+먼저, 어휘소를 스캔해야 합니다. 이름은 문자나 밑줄로 시작합니다.
 
 ^code scan-identifier (1 before, 1 after)
 
-We recognize those using this:
+다음을 사용하여 인식합니다:
 
 ^code is-alpha
 
-Once we've found an identifier, we scan the rest of it here:
+식별자를 찾으면 나머지를 여기서 스캔합니다:
 
 ^code identifier
 
-After the first letter, we allow digits too, and we keep consuming alphanumerics
-until we run out of them. Then we produce a token with the proper type.
-Determining that "proper" type is the unique part of this chapter.
+첫 글자 뒤에는 숫자도 허용하며, 영숫자가 떨어질 때까지 계속 소비합니다. 그런 다음 적절한 유형의 토큰을 생성합니다. 그 "적절한" 유형을 결정하는 것이 이 장의 독특한 부분입니다.
 
 ^code identifier-type
 
-Okay, I guess that's not very exciting yet. That's what it looks like if we
-have no reserved words at all. How should we go about recognizing keywords? In
-jlox, we stuffed them all in a Java Map and looked them up by name. We don't
-have any sort of hash table structure in clox, at least not yet.
+좋아요, 아직 그다지 흥미롭지는 않다고 생각합니다. 예약어가 전혀 없는 경우 이렇습니다. 키워드를 인식하려면 어떻게 해야 할까요? jlox에서는 모두 자바 맵에 넣고 이름으로 조회했습니다. clox에는 적어도 아직은 해시 테이블 구조가 없습니다.
 
-A hash table would be overkill anyway. To look up a string in a hash <span
-name="hash">table</span>, we need to walk the string to calculate its hash code,
-find the corresponding bucket in the hash table, and then do a
-character-by-character equality comparison on any string it happens to find
-there.
+해시 테이블은 어쨌든 과도할 것입니다. 해시 <span name="hash">테이블</span>에서 문자열을 조회하려면, 해시 코드를 계산하기 위해 문자열을 탐색하고, 해시 테이블에서 해당 버킷을 찾은 다음, 우연히 발견한 모든 문자열에 대해 문자별 동등성 비교를 수행해야 합니다.
 
 <aside name="hash">
 
-Don't worry if this is unfamiliar to you. When we get to [building our own hash
-table from scratch][hash], we'll learn all about it in exquisite detail.
+이것이 익숙하지 않더라도 걱정하지 마십시오. [처음부터 우리 자신의 해시 테이블을 구축][hash]할 때, 우리는 그것에 대해 정교한 세부 사항으로 모든 것을 배울 것입니다.
 
 [hash]: hash-tables.html
 
 </aside>
 
-Let's say we've scanned the identifier "gorgonzola". How much work *should* we
-need to do to tell if that's a reserved word? Well, no Lox keyword starts with
-"g", so looking at the first character is enough to definitively answer no.
-That's a lot simpler than a hash table lookup.
+"gorgonzola"라는 식별자를 스캔했다고 가정해 보겠습니다. 그것이 예약어인지 확인하는 데 얼마나 많은 작업이 *필요*할까요? 음, "g"로 시작하는 Lox 키워드는 없으므로 첫 글자를 보는 것만으로도 아니오라고 확실하게 대답할 수 있습니다. 그것은 해시 테이블 조회보다 훨씬 간단합니다.
 
-What about "cardigan"? We do have a keyword in Lox that starts with "c":
-"class". But the second character in "cardigan", "a", rules that out. What about
-"forest"? Since "for" is a keyword, we have to go farther in the string before
-we can establish that we don't have a reserved word. But, in most cases, only a
-character or two is enough to tell we've got a user-defined name on our hands.
-We should be able to recognize that and fail fast.
+"cardigan"은 어떻습니까? Lox에는 "c"로 시작하는 키워드가 있습니다: "class". 하지만 "cardigan"의 두 번째 문자인 "a"는 그것을 배제합니다. "forest"는 어떻습니까? "for"가 키워드이므로, 예약어가 없다는 것을 확립하기 전에 문자열에서 더 멀리 가야 합니다. 하지만 대부분의 경우, 사용자 정의 이름이 있다는 것을 알기 위해 한두 문자만으로도 충분합니다. 우리는 그것을 인식하고 빨리 실패할 수 있어야 합니다.
 
-Here's a visual representation of that branching character-inspection logic:
+다음은 해당 분기 문자 검사 논리의 시각적 표현입니다:
 
 <span name="down"></span>
 
-<img src="image/scanning-on-demand/keywords.png" alt="A trie that contains all of Lox's keywords." />
+<img src="image/scanning-on-demand/keywords.png" alt="Lox의 모든 키워드를 포함하는 트라이입니다." />
 
 <aside name="down">
 
-Read down each chain of nodes and you'll see Lox's keywords emerge.
+각 노드 체인을 따라 읽으면 Lox의 키워드가 나타납니다.
 
 </aside>
 
-We start at the root node. If there is a child node whose letter matches the
-first character in the lexeme, we move to that node. Then repeat for the next
-letter in the lexeme and so on. If at any point the next letter in the lexeme
-doesn't match a child node, then the identifier must not be a keyword and we
-stop. If we reach a double-lined box, and we're at the last character of the
-lexeme, then we found a keyword.
+루트 노드에서 시작합니다. 어휘소의 첫 문자와 일치하는 문자를 가진 자식 노드가 있으면 해당 노드로 이동합니다. 그런 다음 어휘소의 다음 문자에 대해 반복합니다. 어떤 시점에서든 어휘소의 다음 문자가 자식 노드와 일치하지 않으면 식별자는 키워드가 아니어야 하므로 중지합니다. 이중선 상자에 도달하고 어휘소의 마지막 문자에 있으면 키워드를 찾은 것입니다.
 
-### Tries and state machines
+### 트라이 및 상태 머신
 
-This tree diagram is an example of a thing called a <span
-name="trie">[**trie**][trie]</span>. A trie stores a set of strings. Most other
-data structures for storing strings contain the raw character arrays and then
-wrap them inside some larger construct that helps you search faster. A trie is
-different. Nowhere in the trie will you find a whole string.
+이 트리 다이어그램은 <span name="trie">[**트라이**][trie]</span>라고 불리는 것의 예입니다. 트라이는 문자열 집합을 저장합니다. 문자열을 저장하는 대부분의 다른 데이터 구조는 원시 문자 배열을 포함한 다음 더 빨리 검색하는 데 도움이 되는 더 큰 구조체 내에 래핑합니다. 트라이는 다릅니다. 트라이 어디에서도 전체 문자열을 찾을 수 없습니다.
 
 [trie]: https://en.wikipedia.org/wiki/Trie
 
 <aside name="trie">
 
-"Trie" is one of the most confusing names in CS. Edward Fredkin yanked it out of
-the middle of the word "retrieval", which means it should be pronounced like
-"tree". But, uh, there is already a pretty important data structure pronounced
-"tree" *which tries are a special case of*, so unless you never speak of these
-things out loud, no one can tell which one you're talking about. Thus, people
-these days often pronounce it like "try" to avoid the headache.
+"Trie"는 CS에서 가장 혼란스러운 이름 중 하나입니다. Edward Fredkin은 "retrieval"이라는 단어의 중간에서 그것을 뽑아냈으므로 "tree"처럼 발음해야 합니다. 하지만, 음, 이미 "tree"라고 발음되는 매우 중요한 데이터 구조가 있습니다. *트라이는 그 특별한 경우입니다*. 그래서 이 물건에 대해 소리 내어 말하지 않는 한, 어느 것을 말하는지 아무도 알 수 없습니다. 따라서 요즘 사람들은 두통을 피하기 위해 "try"처럼 발음하는 경우가 많습니다.
 
 </aside>
 
-Instead, each string the trie "contains" is represented as a *path* through the
-tree of character nodes, as in our traversal above. Nodes that match the last
-character in a string have a special marker -- the double lined boxes in the
-illustration. That way, if your trie contains, say, "banquet" and "ban", you are
-able to tell that it does *not* contain "banque" -- the "e" node won't have that
-marker, while the "n" and "t" nodes will.
+대신, 트라이가 "포함"하는 각 문자열은 위에서 설명한 순회와 같이 문자 노드의 트리를 통한 *경로*로 표시됩니다. 문자열의 마지막 문자와 일치하는 노드에는 특별한 마커가 있습니다. 그림의 이중선 상자입니다. 그렇게 하면 트라이에 "banquet"과 "ban"이 포함되어 있는 경우, "banque"는 포함되어 있지 않다는 것을 알 수 있습니다. "e" 노드에는 해당 마커가 없지만 "n"과 "t" 노드에는 있습니다.
 
-Tries are a special case of an even more fundamental data structure: a
-[**deterministic finite automaton**][dfa] (**DFA**). You might also know these
-by other names: **finite state machine**, or just **state machine**. State
-machines are rad. They end up useful in everything from [game
-programming][state] to implementing networking protocols.
+트라이는 훨씬 더 기본적인 데이터 구조인 [**결정적 유한 오토마타**][dfa](**DFA**)의 특별한 경우입니다. **유한 상태 머신** 또는 그냥 **상태 머신**이라는 다른 이름으로도 알고 있을 수 있습니다. 상태 머신은 멋집니다. [게임 프로그래밍][state]에서 네트워킹 프로토콜 구현에 이르기까지 모든 것에 유용합니다.
 
 [dfa]: https://en.wikipedia.org/wiki/Deterministic_finite_automaton
 [state]: http://gameprogrammingpatterns.com/state.html
 
-In a DFA, you have a set of *states* with *transitions* between them, forming a
-graph. At any point in time, the machine is "in" exactly one state. It gets to
-other states by following transitions. When you use a DFA for lexical analysis,
-each transition is a character that gets matched from the string. Each state
-represents a set of allowed characters.
+DFA에서는 *상태* 집합과 그 사이의 *전환*이 있어 그래프를 형성합니다. 어떤 시점에서든 머신은 정확히 하나의 상태에 "있습니다". 전환을 따라 다른 상태로 이동합니다. 어휘 분석에 DFA를 사용할 때 각 전환은 문자열에서 일치하는 문자입니다. 각 상태는 허용되는 문자 집합을 나타냅니다.
 
-Our keyword tree is exactly a DFA that recognizes Lox keywords. But DFAs are
-more powerful than simple trees because they can be arbitrary *graphs*.
-Transitions can form cycles between states. That lets you recognize arbitrarily
-long strings. For example, here's a DFA that recognizes number literals:
+우리의 키워드 트리는 Lox 키워드를 인식하는 DFA입니다. 하지만 DFA는 임의의 *그래프*일 수 있기 때문에 단순한 트리보다 더 강력합니다. 전환은 상태 간에 주기를 형성할 수 있습니다. 이를 통해 임의로 긴 문자열을 인식할 수 있습니다. 예를 들어, 다음은 숫자 리터럴을 인식하는 DFA입니다:
 
 <span name="railroad"></span>
 
-<img src="image/scanning-on-demand/numbers.png" alt="A syntax diagram that recognizes integer and floating point literals." />
+<img src="image/scanning-on-demand/numbers.png" alt="정수 및 부동 소수점 리터럴을 인식하는 구문 다이어그램입니다." />
 
 <aside name="railroad">
 
-This style of diagram is called a [**syntax diagram**][syntax diagram] or the
-more charming **railroad diagram**. The latter name is because it looks
-something like a switching yard for trains.
+이 스타일의 다이어그램은 [**구문 다이어그램**][syntax diagram] 또는 더 매력적인 **철도 다이어그램**이라고 합니다. 후자의 이름은 기차의 전환장과 비슷하게 생겼기 때문입니다.
 
-Back before Backus-Naur Form was a thing, this was one of the predominant ways
-of documenting a language's grammar. These days, we mostly use text, but there's
-something delightful about the official specification for a *textual language*
-relying on an *image*.
+Backus-Naur Form이 있기 전에 이것은 언어의 문법을 문서화하는 주요 방법 중 하나였습니다. 요즘에는 대부분 텍스트를 사용하지만, *텍스트 언어*에 대한 공식 사양이 *이미지*에 의존한다는 점에는 즐거운 점이 있습니다.
 
 [syntax diagram]: https://en.wikipedia.org/wiki/Syntax_diagram
 
 </aside>
 
-I've collapsed the nodes for the ten digits together to keep it more readable,
-but the basic process works the same -- you work through the path, entering
-nodes whenever you consume a corresponding character in the lexeme. If we were
-so inclined, we could construct one big giant DFA that does *all* of the lexical
-analysis for Lox, a single state machine that recognizes and spits out all of
-the tokens we need.
+더 읽기 쉽게 만들기 위해 10개 숫자에 대한 노드를 축소했지만, 기본 프로세스는 동일하게 작동합니다. 경로를 따라 작업하면서 어휘소에서 해당 문자를 소비할 때마다 노드에 들어갑니다. 원한다면 Lox에 대한 *모든* 어휘 분석을 수행하는 하나의 거대한 DFA를 구성할 수 있습니다. 필요한 모든 토큰을 인식하고 내보내는 단일 상태 머신입니다.
 
-However, crafting that mega-DFA by <span name="regex">hand</span> would be
-challenging. That's why [Lex][] was created. You give it a simple textual
-description of your lexical grammar -- a bunch of regular expressions -- and it
-automatically generates a DFA for you and produces a pile of C code that
-implements it.
+그러나 그 메가-DFA를 <span name="regex">손으로</span> 만드는 것은 어려울 것입니다. 이것이 [Lex][]가 만들어진 이유입니다. 어휘 문법에 대한 간단한 텍스트 설명(정규 표현식 묶음)을 제공하면 자동으로 DFA를 생성하고 이를 구현하는 C 코드 더미를 생성합니다.
 
 [lex]: https://en.wikipedia.org/wiki/Lex_(software)
 
 <aside name="regex">
 
-This is also how most regular expression engines in programming languages and
-text editors work under the hood. They take your regex string and convert it to
-a DFA, which they then use to match strings.
+이것은 또한 프로그래밍 언어 및 텍스트 편집기의 대부분의 정규 표현식 엔진이 내부적으로 작동하는 방식입니다. 정규식 문자열을 가져와 DFA로 변환한 다음 이를 사용하여 문자열을 일치시킵니다.
 
-If you want to learn the algorithm to convert a regular expression into a DFA,
-[the dragon book][dragon] has you covered.
+정규 표현식을 DFA로 변환하는 알고리즘을 배우고 싶다면, [드래곤 북][dragon]이 도와줄 것입니다.
 
 [dragon]: https://en.wikipedia.org/wiki/Compilers:_Principles,_Techniques,_and_Tools
 
 </aside>
 
-We won't go down that road. We already have a perfectly serviceable hand-rolled
-scanner. We just need a tiny trie for recognizing keywords. How should we map
-that to code?
+우리는 그 길을 가지 않을 것입니다. 우리는 이미 완벽하게 서비스 가능한 수작업 스캐너를 가지고 있습니다. 키워드를 인식하기 위한 작은 트라이만 필요합니다. 그것을 코드로 어떻게 매핑해야 할까요?
 
-The absolute simplest <span name="v8">solution</span> is to use a switch
-statement for each node with cases for each branch. We'll start with the root
-node and handle the easy keywords.
+가장 간단한 <span name="v8">해결책</span>은 각 분기에 대한 케이스가 있는 각 노드에 대해 스위치 문을 사용하는 것입니다. 루트 노드에서 시작하여 쉬운 키워드를 처리하겠습니다.
 
 <aside name="v8">
 
-Simple doesn't mean dumb. The same approach is [essentially what V8 does][v8],
-and that's currently one of the world's most sophisticated, fastest language
-implementations.
+단순하다고 해서 어리석다는 의미는 아닙니다. 동일한 접근 방식이 [본질적으로 V8이 하는 일][v8]이며, 현재 세계에서 가장 정교하고 빠른 언어 구현 중 하나입니다.
 
 [v8]: https://github.com/v8/v8/blob/e77eebfe3b747fb315bd3baad09bec0953e53e68/src/parsing/scanner.cc#L1643
 
@@ -729,66 +474,41 @@ implementations.
 
 ^code keywords (1 before, 1 after)
 
-These are the initial letters that correspond to a single keyword. If we see an
-"s", the only keyword the identifier could possibly be is `super`. It might not
-be, though, so we still need to check the rest of the letters too. In the tree
-diagram, this is basically that straight path hanging off the "s".
+이것들은 단일 키워드에 해당하는 초기 문자입니다. "s"를 보면 식별자가 될 수 있는 유일한 키워드는 `super`입니다. 하지만 아닐 수도 있으므로 나머지 문자도 확인해야 합니다. 트리 다이어그램에서 이것은 기본적으로 "s"에서 매달려 있는 직선 경로입니다.
 
-We won't roll a switch for each of those nodes. Instead, we have a utility
-function that tests the rest of a potential keyword's lexeme.
+각 노드에 대해 스위치를 사용하지는 않을 것입니다. 대신, 잠재적인 키워드 어휘소의 나머지 부분을 테스트하는 유틸리티 함수가 있습니다.
 
 ^code check-keyword
 
-We use this for all of the unbranching paths in the tree. Once we've found a
-prefix that could only be one possible reserved word, we need to verify two
-things. The lexeme must be exactly as long as the keyword. If the first letter
-is "s", the lexeme could still be "sup" or "superb". And the remaining
-characters must match exactly -- "supar" isn't good enough.
+트리의 모든 분기되지 않는 경로에 대해 이것을 사용합니다. 하나의 가능한 예약어일 수 있는 접두사를 찾으면 두 가지를 확인해야 합니다. 어휘소는 키워드와 정확히 같은 길이여야 합니다. 첫 글자가 "s"이면 어휘소는 여전히 "sup" 또는 "superb"일 수 있습니다. 그리고 나머지 문자는 정확히 일치해야 합니다. "supar"는 충분하지 않습니다.
 
-If we do have the right number of characters, and they're the ones we want, then
-it's a keyword, and we return the associated token type. Otherwise, it must be a
-normal identifier.
+올바른 수의 문자가 있고 원하는 문자인 경우 키워드이며 관련 토큰 유형을 반환합니다. 그렇지 않으면 일반 식별자여야 합니다.
 
-We have a couple of keywords where the tree branches again after the first
-letter. If the lexeme starts with "f", it could be `false`, `for`, or `fun`. So
-we add another switch for the branches coming off the "f" node.
+첫 글자 뒤에 트리가 다시 분기하는 몇 가지 키워드가 있습니다. 어휘소가 "f"로 시작하면 `false`, `for` 또는 `fun`일 수 있습니다. 따라서 "f" 노드에서 나오는 분기에 대해 다른 스위치를 추가합니다.
 
 ^code keyword-f (1 before, 1 after)
 
-Before we switch, we need to check that there even *is* a second letter. "f" by
-itself is a valid identifier too, after all. The other letter that branches is
-"t".
+스위치하기 전에 두 번째 문자가 있는지 확인해야 합니다. "f" 자체도 유효한 식별자입니다. 분기하는 다른 문자는 "t"입니다.
 
 ^code keyword-t (1 before, 1 after)
 
-That's it. A couple of nested `switch` statements. Not only is this code <span
-name="short">short</span>, but it's very, very fast. It does the minimum amount
-of work required to detect a keyword, and bails out as soon as it can tell the
-identifier will not be a reserved one.
+그게 다입니다. 몇 개의 중첩된 `switch` 문입니다. 이 코드는 <span name="short">짧을</span> 뿐만 아니라 매우 빠릅니다. 키워드를 감지하는 데 필요한 최소한의 작업을 수행하고 식별자가 예약어가 아닐 것이라고 알 수 있는 즉시 중단합니다.
 
-And with that, our scanner is complete.
+그리고 이것으로 우리 스캐너는 완성되었습니다.
 
 <aside name="short">
 
-We sometimes fall into the trap of thinking that performance comes from
-complicated data structures, layers of caching, and other fancy optimizations.
-But, many times, all that's required is to do less work, and I often find that
-writing the simplest code I can is sufficient to accomplish that.
+우리는 때때로 성능이 복잡한 데이터 구조, 캐싱 계층 및 기타 멋진 최적화에서 비롯된다고 생각하는 함정에 빠집니다. 하지만 많은 경우, 필요한 것은 더 적은 작업을 수행하는 것뿐이며, 가능한 가장 간단한 코드를 작성하는 것이 그것을 달성하기에 충분하다는 것을 종종 발견합니다.
 
 </aside>
 
 <div class="challenges">
 
-## Challenges
+## 도전 과제
 
-1.  Many newer languages support [**string interpolation**][interp]. Inside a
-    string literal, you have some sort of special delimiters -- most commonly
-    `${` at the beginning and `}` at the end. Between those delimiters, any
-    expression can appear. When the string literal is executed, the inner
-    expression is evaluated, converted to a string, and then merged with the
-    surrounding string literal.
+1.  많은 최신 언어는 [**문자열 보간**][interp]을 지원합니다. 문자열 리터럴 내에는 일반적으로 `${`로 시작하고 `}`로 끝나는 일종의 특수 구분 기호가 있습니다. 해당 구분 기호 사이에는 모든 표현식이 나타날 수 있습니다. 문자열 리터럴이 실행될 때 내부 표현식이 평가되고 문자열로 변환된 다음 주변 문자열 리터럴과 병합됩니다.
 
-    For example, if Lox supported string interpolation, then this...
+    예를 들어, Lox가 문자열 보간을 지원했다면 다음과 같습니다...
 
     ```lox
     var drink = "Tea";
@@ -797,50 +517,37 @@ writing the simplest code I can is sufficient to accomplish that.
     print "${drink} will be ready in ${steep + cool} minutes.";
     ```
 
-    ...would print:
+    ...다음과 같이 인쇄됩니다:
 
     ```text
     Tea will be ready in 6 minutes.
     ```
 
-    What token types would you define to implement a scanner for string
-    interpolation? What sequence of tokens would you emit for the above string
-    literal?
+    문자열 보간을 위한 스캐너를 구현하기 위해 어떤 토큰 유형을 정의하시겠습니까? 위 문자열 리터럴에 대해 어떤 토큰 시퀀스를 내보내시겠습니까?
 
-    What tokens would you emit for:
+    다음에 대해 어떤 토큰을 내보내시겠습니까:
 
     ```text
     "Nested ${"interpolation?! Are you ${"mad?!"}"}"
     ```
 
-    Consider looking at other language implementations that support
-    interpolation to see how they handle it.
+    보간을 지원하는 다른 언어 구현을 살펴보고 어떻게 처리하는지 확인하는 것을 고려하십시오.
 
-2.  Several languages use angle brackets for generics and also have a `>>` right
-    shift operator. This led to a classic problem in early versions of C++:
+2.  여러 언어는 제네릭에 꺾쇠괄호를 사용하고 `>>` 오른쪽 시프트 연산자도 있습니다. 이로 인해 초기 버전의 C++에서 고전적인 문제가 발생했습니다:
 
     ```c++
     vector<vector<string>> nestedVectors;
     ```
 
-    This would produce a compile error because the `>>` was lexed to a single
-    right shift token, not two `>` tokens. Users were forced to avoid this by
-    putting a space between the closing angle brackets.
+    `>>`가 두 개의 `>` 토큰이 아닌 단일 오른쪽 시프트 토큰으로 어휘 분석되었기 때문에 컴파일 오류가 발생합니다. 사용자는 닫는 꺾쇠괄호 사이에 공백을 넣어 이를 피해야 했습니다.
 
-    Later versions of C++ are smarter and can handle the above code. Java and C#
-    never had the problem. How do those languages specify and implement this?
+    최신 버전의 C++는 더 똑똑하고 위 코드를 처리할 수 있습니다. 자바와 C#은 이 문제가 없었습니다. 해당 언어는 이것을 어떻게 지정하고 구현합니까?
 
-3.  Many languages, especially later in their evolution, define "contextual
-    keywords". These are identifiers that act like reserved words in some
-    contexts but can be normal user-defined identifiers in others.
+3.  많은 언어, 특히 진화 후반에 "문맥 키워드"를 정의합니다. 이것은 일부 문맥에서는 예약어처럼 작동하지만 다른 문맥에서는 일반 사용자 정의 식별자가 될 수 있는 식별자입니다.
 
-    For example, `await` is a keyword inside an `async` method in C#, but
-    in other methods, you can use `await` as your own identifier.
+    예를 들어, `await`는 C#의 `async` 메소드 내에서 키워드이지만, 다른 메소드에서는 `await`를 자신의 식별자로 사용할 수 있습니다.
 
-    Name a few contextual keywords from other languages, and the context where
-    they are meaningful. What are the pros and cons of having contextual
-    keywords? How would you implement them in your language's front end if you
-    needed to?
+    다른 언어의 몇 가지 문맥 키워드와 그것들이 의미 있는 문맥을 나열하십시오. 문맥 키워드를 갖는 것의 장단점은 무엇입니까? 필요한 경우 언어의 프런트 엔드에서 어떻게 구현하시겠습니까?
 
 [interp]: https://en.wikipedia.org/wiki/String_interpolation
 

@@ -1,694 +1,436 @@
-> When you are a Bear of Very Little Brain, and you Think of Things, you find
-> sometimes that a Thing which seemed very Thingish inside you is quite
-> different when it gets out into the open and has other people looking at it.
+> 당신이 아주 작은 뇌를 가진 곰이고, 무언가를 생각할 때, 당신 안에서 매우 실체적인 것처럼 보였던 것이 밖으로 나와 다른 사람들이 보게 되면 아주 다르다는 것을 때때로 발견하게 됩니다.
 >
-> <cite>A. A. Milne, <em>Winnie-the-Pooh</em></cite>
+> <cite>A. A. 밀른, <em>곰돌이 푸</em></cite>
 
-The past few chapters were huge, packed full of complex techniques and pages of
-code. In this chapter, there's only one new concept to learn and a scattering of
-straightforward code. You've earned a respite.
+지난 몇 장은 복잡한 기술과 수많은 코드로 가득 찬 거대한 장이었습니다. 이번 장에서는 배워야 할 새로운 개념이 하나뿐이고 간단한 코드가 조금 흩어져 있습니다. 당신은 쉴 자격이 있습니다.
 
-Lox is <span name="unityped">dynamically</span> typed. A single variable can
-hold a Boolean, number, or string at different points in time. At least, that's
-the idea. Right now, in clox, all values are numbers. By the end of the chapter,
-it will also support Booleans and `nil`. While those aren't super interesting,
-they force us to figure out how our value representation can dynamically handle
-different types.
+Lox는 <span name="unityped">동적</span> 타입 언어입니다. 하나의 변수는 서로 다른 시점에 불리언, 숫자 또는 문자열을 담을 수 있습니다. 적어도 아이디어는 그렇습니다. 지금 clox에서 모든 값은 숫자입니다. 이 장이 끝날 때쯤에는 불리언과 `nil`도 지원하게 될 것입니다. 이것들이 그다지 흥미롭지는 않지만, 값 표현이 어떻게 다른 타입을 동적으로 처리할 수 있는지 알아내도록 우리를 강요합니다.
 
 <aside name="unityped">
 
-There is a third category next to statically typed and dynamically typed:
-**unityped**. In that paradigm, all variables have a single type, usually a
-machine register integer. Unityped languages aren't common today, but some
-Forths and BCPL, the language that inspired C, worked like this.
+정적 타입과 동적 타입 옆에 세 번째 범주가 있습니다: **유니타입(unityped)**. 이 패러다임에서는 모든 변수가 단일 타입을 가지며, 보통 머신 레지스터 정수입니다. 유니타입 언어는 오늘날 흔하지 않지만, 일부 Forth와 C에 영감을 준 언어인 BCPL은 이런 식으로 작동했습니다.
 
-As of this moment, clox is unityped.
+현재로서는 clox는 유니타입입니다.
 
 </aside>
 
-## Tagged Unions
+## 태그된 유니온(Tagged Unions)
 
-The nice thing about working in C is that we can build our data structures from
-the raw bits up. The bad thing is that we *have* to do that. C doesn't give you
-much for free at compile time and even less at runtime. As far as C is
-concerned, the universe is an undifferentiated array of bytes. It's up to us to
-decide how many of those bytes to use and what they mean.
+C로 작업할 때 좋은 점은 원시 비트부터 데이터 구조를 구축할 수 있다는 것입니다. 나쁜 점은 우리가 그렇게 *해야만* 한다는 것입니다. C는 컴파일 타임에 많은 것을 무료로 제공하지 않으며 런타임에는 더욱 그렇습니다. C에 관한 한, 우주는 미분화된 바이트 배열입니다. 그 바이트 중 얼마나 많이 사용하고 무엇을 의미하는지 결정하는 것은 우리에게 달려 있습니다.
 
-In order to choose a value representation, we need to answer two key questions:
+값 표현을 선택하기 위해 두 가지 핵심 질문에 답해야 합니다:
 
-1.  **How do we represent the type of a value?** If you try to, say, multiply a
-    number by `true`, we need to detect that error at runtime and report it. In
-    order to do that, we need to be able to tell what a value's type is.
+1.  **값의 타입을 어떻게 표현할까요?** 예를 들어, 숫자에 `true`를 곱하려고 하면 런타임에 해당 오류를 감지하고 보고해야 합니다. 그렇게 하려면 값의 타입이 무엇인지 알 수 있어야 합니다.
 
-2.  **How do we store the value itself?** We need to not only be able to tell
-    that three is a number, but that it's different from the number four. I
-    know, seems obvious, right? But we're operating at a level where it's good
-    to spell these things out.
+2.  **값 자체를 어떻게 저장할까요?** 3이 숫자라는 것을 알 수 있을 뿐만 아니라 숫자 4와 다르다는 것도 알 수 있어야 합니다. 당연해 보이죠? 하지만 우리는 이런 것들을 명확히 하는 것이 좋은 수준에서 작업하고 있습니다.
 
-Since we're not just designing this language but building it ourselves, when
-answering these two questions we also have to keep in mind the implementer's
-eternal quest: to do it *efficiently*.
+우리는 이 언어를 설계할 뿐만 아니라 직접 구축하고 있기 때문에, 이 두 가지 질문에 답할 때 구현자의 영원한 탐구, 즉 *효율적으로* 수행하는 것을 명심해야 합니다.
 
-Language hackers over the years have come up with a variety of clever ways to
-pack the above information into as few bits as possible. For now, we'll start
-with the simplest, classic solution: a **tagged union**. A value contains two
-parts: a type "tag", and a payload for the actual value. To store the value's
-type, we define an enum for each kind of value the VM supports.
+수년에 걸쳐 언어 해커들은 위의 정보를 가능한 한 적은 비트에 담기 위한 다양하고 영리한 방법을 고안해 냈습니다. 지금은 가장 간단하고 고전적인 해결책인 **태그된 유니온(tagged union)**부터 시작하겠습니다. 값은 타입 "태그"와 실제 값을 위한 페이로드(payload)의 두 부분으로 구성됩니다. 값의 타입을 저장하기 위해 VM이 지원하는 각 값 종류에 대한 열거형(enum)을 정의합니다.
 
 ^code value-type (2 before, 1 after)
 
 <aside name="user-types">
 
-The cases here cover each kind of value that has *built-in support in the VM*.
-When we get to adding classes to the language, each class the user defines
-doesn't need its own entry in this enum. As far as the VM is concerned, every
-instance of a class is the same type: "instance".
+여기 있는 케이스들은 *VM에서 내장 지원*하는 각 값의 종류를 다룹니다. 언어에 클래스를 추가할 때, 사용자가 정의하는 각 클래스는 이 열거형에 자체 항목이 필요하지 않습니다. VM에 관한 한, 클래스의 모든 인스턴스는 "인스턴스"라는 동일한 타입입니다.
 
-In other words, this is the VM's notion of "type", not the user's.
+즉, 이것은 사용자의 "타입" 개념이 아니라 VM의 "타입" 개념입니다.
 
 </aside>
 
-For now, we have only a couple of cases, but this will grow as we add strings,
-functions, and classes to clox. In addition to the type, we also need to store
-the data for the value -- the `double` for a number, `true` or `false` for a
-Boolean. We could define a struct with fields for each possible type.
+지금은 몇 가지 케이스만 있지만, clox에 문자열, 함수, 클래스를 추가하면서 늘어날 것입니다. 타입 외에도 값에 대한 데이터, 즉 숫자의 경우 `double`, 불리언의 경우 `true` 또는 `false`를 저장해야 합니다. 가능한 모든 타입에 대한 필드가 있는 구조체를 정의할 수 있습니다.
 
-<img src="image/types-of-values/struct.png" alt="A struct with two fields laid next to each other in memory." />
+<img src="image/types-of-values/struct.png" alt="메모리에서 서로 옆에 배치된 두 개의 필드를 가진 구조체입니다." />
 
-But this is a waste of memory. A value can't simultaneously be both a number and
-a Boolean. So at any point in time, only one of those fields will be used. C
-lets you optimize this by defining a <span name="sum">union</span>. A union
-looks like a struct except that all of its fields overlap in memory.
+하지만 이것은 메모리 낭비입니다. 값은 동시에 숫자이면서 불리언일 수 없습니다. 따라서 어느 시점에서든 해당 필드 중 하나만 사용됩니다. C에서는 <span name="sum">유니온(union)</span>을 정의하여 이를 최적화할 수 있습니다. 유니온은 모든 필드가 메모리에서 겹친다는 점을 제외하면 구조체와 비슷합니다.
 
 <aside name="sum">
 
-If you're familiar with a language in the ML family, structs and unions in C
-roughly mirror the difference between product and sum types, between tuples
-and algebraic data types.
+ML 계열 언어에 익숙하다면 C의 구조체와 유니온은 대략적으로 곱 타입(product type)과 합 타입(sum type), 튜플과 대수적 데이터 타입(algebraic data type)의 차이를 반영합니다.
 
 </aside>
 
-<img src="image/types-of-values/union.png" alt="A union with two fields overlapping in memory." />
+<img src="image/types-of-values/union.png" alt="메모리에서 두 필드가 겹치는 유니온입니다." />
 
-The size of a union is the size of its largest field. Since the fields all reuse
-the same bits, you have to be very careful when working with them. If you store
-data using one field and then access it using <span
-name="reinterpret">another</span>, you will reinterpret what the underlying bits
-mean.
+유니온의 크기는 가장 큰 필드의 크기입니다. 모든 필드가 동일한 비트를 재사용하므로 작업할 때 매우 조심해야 합니다. 한 필드를 사용하여 데이터를 저장한 다음 <span name="reinterpret">다른</span> 필드를 사용하여 액세스하면 기본 비트가 의미하는 바를 재해석하게 됩니다.
 
 <aside name="reinterpret">
 
-Using a union to interpret bits as different types is the quintessence of C. It
-opens up a number of clever optimizations and lets you slice and dice each byte
-of memory in ways that memory-safe languages disallow. But it is also wildly
-unsafe and will happily saw your fingers off if you don't watch out.
+유니온을 사용하여 비트를 다른 타입으로 해석하는 것은 C의 정수입니다. 이는 여러 가지 영리한 최적화를 가능하게 하고 메모리 안전 언어가 허용하지 않는 방식으로 메모리의 각 바이트를 자르고 쪼갤 수 있게 해줍니다. 하지만 이것은 또한 매우 안전하지 않으며 조심하지 않으면 손가락을 잘라버릴 수도 있습니다.
 
 </aside>
 
-As the name "tagged union" implies, our new value representation combines these
-two parts into a single struct.
+"태그된 유니온"이라는 이름에서 알 수 있듯이, 우리의 새로운 값 표현은 이 두 부분을 단일 구조체로 결합합니다.
 
 ^code value (2 before, 2 after)
 
-There's a field for the type tag, and then a second field containing the union
-of all of the underlying values. On a 64-bit machine with a typical C compiler,
-the layout looks like this:
+타입 태그를 위한 필드가 있고, 그 다음 모든 기본 값의 유니온을 포함하는 두 번째 필드가 있습니다. 일반적인 C 컴파일러를 사용하는 64비트 머신에서 레이아웃은 다음과 같습니다:
 
 <aside name="as">
 
-A smart language hacker gave me the idea to use "as" for the name of the union
-field because it reads nicely, almost like a cast, when you pull the various
-values out.
+한 똑똑한 언어 해커가 유니온 필드의 이름으로 "as"를 사용하라는 아이디어를 주었는데, 다양한 값을 꺼낼 때 캐스트처럼 멋지게 읽히기 때문입니다.
 
 </aside>
 
-<img src="image/types-of-values/value.png" alt="The full value struct, with the type and as fields next to each other in memory." />
+<img src="image/types-of-values/value.png" alt="타입과 as 필드가 메모리에서 서로 옆에 있는 전체 값 구조체입니다." />
 
-The four-byte type tag comes first, then the union. Most architectures prefer
-values be aligned to their size. Since the union field contains an eight-byte
-double, the compiler adds four bytes of <span name="pad">padding</span> after
-the type field to keep that double on the nearest eight-byte boundary. That
-means we're effectively spending eight bytes on the type tag, which only needs
-to represent a number between zero and three. We could stuff the enum in a
-smaller size, but all that would do is increase the padding.
+4바이트 타입 태그가 먼저 오고 그 다음 유니온이 옵니다. 대부분의 아키텍처는 값이 크기에 맞춰 정렬되는 것을 선호합니다. 유니온 필드에는 8바이트 double이 포함되어 있으므로 컴파일러는 타입 필드 뒤에 4바이트의 <span name="pad">패딩</span>을 추가하여 해당 double을 가장 가까운 8바이트 경계에 유지합니다. 즉, 0에서 3 사이의 숫자만 나타내면 되는 타입 태그에 사실상 8바이트를 소비하고 있는 셈입니다. 열거형을 더 작은 크기로 채울 수도 있지만, 그렇게 하면 패딩만 늘어날 뿐입니다.
 
 <aside name="pad">
 
-We could move the tag field *after* the union, but that doesn't help much
-either. Whenever we create an array of Values -- which is where most of our
-memory usage for Values will be -- the C compiler will insert that same padding
-*between* each Value to keep the doubles aligned.
+태그 필드를 유니온 *뒤*로 옮길 수도 있지만, 그것도 별로 도움이 되지 않습니다. 값 배열을 만들 때마다(대부분의 값 메모리 사용량이 여기에 해당됨) C 컴파일러는 double을 정렬 상태로 유지하기 위해 각 값 *사이에* 동일한 패딩을 삽입합니다.
 
 </aside>
 
-So our Values are 16 bytes, which seems a little large. We'll improve it
-[later][optimization]. In the meantime, they're still small enough to store on
-the C stack and pass around by value. Lox's semantics allow that because the
-only types we support so far are **immutable**. If we pass a copy of a Value
-containing the number three to some function, we don't need to worry about the
-caller seeing modifications to the value. You can't "modify" three. It's three
-forever.
+따라서 우리의 값은 16바이트인데, 약간 커 보입니다. [나중에][optimization] 개선할 것입니다. 그 동안에는 C 스택에 저장하고 값으로 전달하기에 충분히 작습니다. Lox의 의미 체계는 지금까지 지원하는 유일한 타입이 **불변(immutable)**이기 때문에 이를 허용합니다. 숫자 3을 포함하는 값의 복사본을 어떤 함수에 전달하더라도 호출자가 값의 수정을 볼까 걱정할 필요가 없습니다. 3을 "수정"할 수는 없습니다. 영원히 3입니다.
 
 [optimization]: optimization.html
 
-## Lox Values and C Values
+## Lox 값과 C 값
 
-That's our new value representation, but we aren't done. Right now, the rest of
-clox assumes Value is an alias for `double`. We have code that does a straight C
-cast from one to the other. That code is all broken now. So sad.
+이것이 우리의 새로운 값 표현이지만, 아직 끝나지 않았습니다. 지금 clox의 나머지 부분은 Value가 `double`의 별칭이라고 가정합니다. 하나에서 다른 것으로 직접 C 캐스트를 수행하는 코드가 있습니다. 그 코드는 이제 모두 깨졌습니다. 정말 슬프네요.
 
-With our new representation, a Value can *contain* a double, but it's not
-*equivalent* to it. There is a mandatory conversion step to get from one to the
-other. We need to go through the code and insert those conversions to get clox
-working again.
+새로운 표현을 사용하면 Value는 double을 *포함*할 수 있지만 그와 *동등*하지는 않습니다. 하나에서 다른 것으로 가려면 필수적인 변환 단계가 있습니다. clox를 다시 작동시키려면 코드를 살펴보고 해당 변환을 삽입해야 합니다.
 
-We'll implement these conversions as a handful of macros, one for each type and
-operation. First, to promote a native C value to a clox Value:
+이러한 변환을 각 타입과 연산에 대해 하나씩, 소수의 매크로로 구현할 것입니다. 먼저, 네이티브 C 값을 clox 값으로 승격시키려면:
 
 ^code value-macros (1 before, 2 after)
 
-Each one of these takes a C value of the appropriate type and produces a Value
-that has the correct type tag and contains the underlying value. This hoists
-statically typed values up into clox's dynamically typed universe. In order to
-*do* anything with a Value, though, we need to unpack it and get the C value
-back out.
+이들 각각은 적절한 타입의 C 값을 받아 올바른 타입 태그를 갖고 기본 값을 포함하는 Value를 생성합니다. 이것은 정적으로 타입이 지정된 값을 clox의 동적으로 타입이 지정된 세계로 끌어올립니다. 하지만 Value로 무언가를 *하기* 위해서는 그것을 풀고 C 값을 다시 꺼내야 합니다.
 
 ^code as-macros (1 before, 2 after)
 
 <aside name="as-null">
 
-There's no `AS_NIL` macro because there is only one `nil` value, so a Value with
-type `VAL_NIL` doesn't carry any extra data.
+`nil` 값은 하나뿐이므로 `VAL_NIL` 타입의 Value는 추가 데이터를 전달하지 않기 때문에 `AS_NIL` 매크로는 없습니다.
 
 </aside>
 
-<span name="as-null">These</span> macros go in the opposite direction. Given a
-Value of the right type, they unwrap it and return the corresponding raw C
-value. The "right type" part is important! These macros directly access the
-union fields. If we were to do something like:
+<span name="as-null">이</span> 매크로들은 반대 방향으로 갑니다. 올바른 타입의 Value가 주어지면, 그것을 풀어서 해당하는 원시 C 값을 반환합니다. "올바른 타입" 부분이 중요합니다! 이 매크로들은 유니온 필드에 직접 접근합니다. 만약 다음과 같이 한다면:
 
 ```c
 Value value = BOOL_VAL(true);
 double number = AS_NUMBER(value);
 ```
 
-Then we may open a smoldering portal to the Shadow Realm. It's not safe to use
-any of the `AS_` macros unless we know the Value contains the appropriate type.
-To that end, we define a last few macros to check a Value's type.
+그러면 우리는 어둠의 영역으로 가는 이글거리는 포털을 열 수도 있습니다. Value가 적절한 타입을 포함하고 있다는 것을 알지 못하는 한 `AS_` 매크로를 사용하는 것은 안전하지 않습니다. 이를 위해 Value의 타입을 확인하는 마지막 몇 개의 매크로를 정의합니다.
 
 ^code is-macros (1 before, 2 after)
 
-<span name="universe">These</span> macros return `true` if the Value has that
-type. Any time we call one of the `AS_` macros, we need to guard it behind a
-call to one of these first. With these eight macros, we can now safely shuttle
-data between Lox's dynamic world and C's static one.
+<span name="universe">이</span> 매크로들은 Value가 해당 타입을 가지고 있으면 `true`를 반환합니다. `AS_` 매크로 중 하나를 호출할 때마다, 먼저 이들 중 하나를 호출하여 보호해야 합니다. 이 여덟 개의 매크로를 사용하면 이제 Lox의 동적 세계와 C의 정적 세계 사이에서 데이터를 안전하게 주고받을 수 있습니다.
 
 <aside name="universe">
 
-<img src="image/types-of-values/universe.png" alt="The earthly C firmament with the Lox heavens above." />
+<img src="image/types-of-values/universe.png" alt="위에는 Lox의 천상이 있고 아래에는 지상의 C 창공이 있습니다." />
 
-The `_VAL` macros lift a C value into the heavens. The `AS_` macros bring it
-back down.
+`_VAL` 매크로는 C 값을 천상으로 들어 올립니다. `AS_` 매크로는 그것을 다시 내려놓습니다.
 
 </aside>
 
-## Dynamically Typed Numbers
+## 동적 타입의 숫자
 
-We've got our value representation and the tools to convert to and from it. All
-that's left to get clox running again is to grind through the code and fix every
-place where data moves across that boundary. This is one of those sections of
-the book that isn't exactly mind-blowing, but I promised I'd show you every
-single line of code, so here we are.
+값 표현과 이를 변환하는 도구를 갖추었습니다. clox를 다시 실행하기 위해 남은 일은 코드를 샅샅이 뒤져 데이터가 경계를 넘나드는 모든 곳을 수정하는 것뿐입니다. 이 부분은 책에서 그다지 놀라운 부분은 아니지만, 모든 코드 한 줄 한 줄을 보여주겠다고 약속했으니, 여기 있습니다.
 
-The first values we create are the constants generated when we compile number
-literals. After we convert the lexeme to a C double, we simply wrap it in a
-Value before storing it in the constant table.
+우리가 만드는 첫 번째 값은 숫자 리터럴을 컴파일할 때 생성되는 상수입니다. 어휘소(lexeme)를 C double로 변환한 후, 상수 테이블에 저장하기 전에 간단히 Value로 감쌉니다.
 
 ^code const-number-val (1 before, 1 after)
 
-Over in the runtime, we have a function to print values.
+런타임 쪽에는 값을 출력하는 함수가 있습니다.
 
 ^code print-number-value (1 before, 1 after)
 
-Right before we send the Value to `printf()`, we unwrap it and extract the
-double value. We'll revisit this function shortly to add the other types, but
-let's get our existing code working first.
+Value를 `printf()`로 보내기 직전에, 그것을 풀어서 double 값을 추출합니다. 다른 타입을 추가하기 위해 이 함수를 곧 다시 방문하겠지만, 먼저 기존 코드를 작동시키겠습니다.
 
-### Unary negation and runtime errors
+### 단항 부정과 런타임 오류
 
-The next simplest operation is unary negation. It pops a value off the stack,
-negates it, and pushes the result. Now that we have other types of values, we
-can't assume the operand is a number anymore. The user could just as well do:
+다음으로 가장 간단한 연산은 단항 부정입니다. 스택에서 값을 꺼내(pop) 부정하고 결과를 푸시합니다. 이제 다른 타입의 값이 있으므로 피연산자가 숫자라고 더 이상 가정할 수 없습니다. 사용자는 다음과 같이 할 수도 있습니다:
 
 ```lox
-print -false; // Uh...
+print -false; // 어...
 ```
 
-We need to handle that gracefully, which means it's time for *runtime errors*.
-Before performing an operation that requires a certain type, we need to make
-sure the Value *is* that type.
+우리는 그것을 우아하게 처리해야 하며, 이는 *런타임 오류*의 시간이라는 것을 의미합니다. 특정 타입을 요구하는 연산을 수행하기 전에, Value가 *그* 타입인지 확인해야 합니다.
 
-For unary negation, the check looks like this:
+단항 부정의 경우, 확인은 다음과 같습니다:
 
 ^code op-negate (1 before, 1 after)
 
-First, we check to see if the Value on top of the stack is a number. If it's
-not, we report the runtime error and <span name="halt">stop</span> the
-interpreter. Otherwise, we keep going. Only after this validation do we unwrap
-the operand, negate it, wrap the result and push it.
+먼저, 스택 맨 위의 Value가 숫자인지 확인합니다. 그렇지 않으면 런타임 오류를 보고하고 인터프리터를 <span name="halt">중지</span>합니다. 그렇지 않으면 계속 진행합니다. 이 유효성 검사 후에만 피연산자를 풀고, 부정하고, 결과를 감싸서 푸시합니다.
 
 <aside name="halt">
 
-Lox's approach to error-handling is rather... *spare*. All errors are fatal and
-immediately halt the interpreter. There's no way for user code to recover from
-an error. If Lox were a real language, this is one of the first things I would
-remedy.
+Lox의 오류 처리 방식은 다소... *부족*합니다. 모든 오류는 치명적이며 즉시 인터프리터를 중단시킵니다. 사용자 코드가 오류에서 복구할 방법이 없습니다. Lox가 실제 언어였다면, 이것이 제가 가장 먼저 개선할 것 중 하나일 것입니다.
 
 </aside>
 
-To access the Value, we use a new little function.
+Value에 접근하기 위해, 새로운 작은 함수를 사용합니다.
 
 ^code peek
 
-It returns a Value from the stack but doesn't <span name="peek">pop</span> it.
-The `distance` argument is how far down from the top of the stack to look: zero
-is the top, one is one slot down, etc.
+스택에서 Value를 반환하지만 <span name="peek">꺼내지는(pop)</span> 않습니다. `distance` 인수는 스택 맨 위에서 얼마나 아래를 볼 것인지를 나타냅니다: 0은 맨 위, 1은 한 슬롯 아래 등입니다.
 
 <aside name="peek">
 
-Why not just pop the operand and then validate it? We could do that. In later
-chapters, it will be important to leave operands on the stack to ensure the
-garbage collector can find them if a collection is triggered in the middle of
-the operation. I do the same thing here mostly out of habit.
+피연산자를 그냥 꺼내서(pop) 유효성을 검사하면 안 될까요? 그렇게 할 수도 있습니다. 나중 장에서는 연산 중간에 가비지 컬렉션이 트리거될 경우 가비지 컬렉터가 피연산자를 찾을 수 있도록 스택에 남겨두는 것이 중요해질 것입니다. 저는 여기서 주로 습관적으로 같은 방식을 사용합니다.
 
 </aside>
 
-We report the runtime error using a new function that we'll get a lot of mileage
-out of over the remainder of the book.
+우리는 책의 나머지 부분에서 많이 사용하게 될 새로운 함수를 사용하여 런타임 오류를 보고합니다.
 
 ^code runtime-error
 
-You've certainly *called* variadic functions -- ones that take a varying number
-of arguments -- in C before: `printf()` is one. But you may not have *defined*
-your own. This book isn't a C <span name="tutorial">tutorial</span>, so I'll
-skim over it here, but basically the `...` and `va_list` stuff let us pass an
-arbitrary number of arguments to `runtimeError()`. It forwards those on to
-`vfprintf()`, which is the flavor of `printf()` that takes an explicit
-`va_list`.
+여러분은 C에서 가변 인자 함수, 즉 가변 개수의 인수를 받는 함수를 확실히 *호출*해 본 적이 있을 것입니다: `printf()`가 그 중 하나입니다. 하지만 직접 *정의*해 본 적은 없을 수도 있습니다. 이 책은 C <span name="tutorial">튜토리얼</span>이 아니므로 여기서는 간단히 넘어가겠지만, 기본적으로 `...`와 `va_list`는 `runtimeError()`에 임의의 개수의 인수를 전달할 수 있게 해줍니다. 이것은 명시적인 `va_list`를 받는 `printf()`의 한 종류인 `vfprintf()`로 전달됩니다.
 
 <aside name="tutorial">
 
-If you are looking for a C tutorial, I love *[The C Programming Language][kr]*,
-usually called "K&R" in honor of its authors. It's not entirely up to date, but
-the quality of the writing more than makes up for it.
+C 튜토리얼을 찾고 있다면, 저자들을 기리기 위해 보통 "K&R"이라고 불리는 *[The C Programming Language][kr]*를 좋아합니다. 완전히 최신 내용은 아니지만, 글의 질이 그것을 충분히 보완합니다.
 
 [kr]: https://www.cs.princeton.edu/~bwk/cbook.html
 
 </aside>
 
-Callers can pass a format string to `runtimeError()` followed by a number of
-arguments, just like they can when calling `printf()` directly. `runtimeError()`
-then formats and prints those arguments. We won't take advantage of that in this
-chapter, but later chapters will produce formatted runtime error messages that
-contain other data.
+호출자는 `printf()`를 직접 호출할 때처럼 `runtimeError()`에 형식 문자열과 여러 인수를 전달할 수 있습니다. 그러면 `runtimeError()`는 해당 인수의 형식을 지정하고 출력합니다. 이 장에서는 이를 활용하지 않겠지만, 나중 장에서는 다른 데이터를 포함하는 형식화된 런타임 오류 메시지를 생성할 것입니다.
 
-After we show the hopefully helpful error message, we tell the user which <span
-name="stack">line</span> of their code was being executed when the error
-occurred. Since we left the tokens behind in the compiler, we look up the line
-in the debug information compiled into the chunk. If our compiler did its job
-right, that corresponds to the line of source code that the bytecode was
-compiled from.
+도움이 될 만한 오류 메시지를 보여준 후, 오류가 발생했을 때 실행 중이던 코드의 <span name="stack">줄</span>을 사용자에게 알려줍니다. 컴파일러에 토큰을 남겨두었으므로, 청크에 컴파일된 디버그 정보에서 해당 줄을 찾습니다. 컴파일러가 제대로 작동했다면, 이는 바이트코드가 컴파일된 소스 코드의 줄에 해당합니다.
 
-We look into the chunk's debug line array using the current bytecode instruction
-index *minus one*. That's because the interpreter advances past each instruction
-before executing it. So, at the point that we call `runtimeError()`, the failed
-instruction is the previous one.
+현재 바이트코드 명령어 인덱스 *빼기 1*을 사용하여 청크의 디버그 라인 배열을 살펴봅니다. 이는 인터프리터가 각 명령어를 실행하기 전에 다음으로 진행하기 때문입니다. 따라서 `runtimeError()`를 호출하는 시점에서 실패한 명령어는 이전 명령어입니다.
 
 <aside name="stack">
 
-Just showing the immediate line where the error occurred doesn't provide much
-context. Better would be a full stack trace. But we don't even have functions to
-call yet, so there is no call stack to trace.
+오류가 발생한 즉각적인 줄만 보여주는 것은 많은 컨텍스트를 제공하지 않습니다. 전체 스택 추적이 더 나을 것입니다. 하지만 아직 호출할 함수조차 없으므로 추적할 호출 스택이 없습니다.
 
 </aside>
 
-In order to use `va_list` and the macros for working with it, we need to bring
-in a standard header.
+`va_list`와 이를 다루는 매크로를 사용하려면 표준 헤더를 가져와야 합니다.
 
 ^code include-stdarg (1 after)
 
-With this, our VM can not only do the right thing when we negate numbers (like
-it used to before we broke it), but it also gracefully handles erroneous
-attempts to negate other types (which we don't have yet, but still).
+이것으로 우리 VM은 숫자를 부정할 때 올바른 일을 할 수 있을 뿐만 아니라(우리가 망가뜨리기 전처럼), 다른 타입을 부정하려는 잘못된 시도도 우아하게 처리할 수 있습니다(아직 그런 타입은 없지만, 그래도).
 
-### Binary arithmetic operators
+### 이항 산술 연산자
 
-We have our runtime error machinery in place now, so fixing the binary operators
-is easier even though they're more complex. We support four binary operators
-today: `+`, `-`, `*`, and `/`. The only difference between them is which
-underlying C operator they use. To minimize redundant code between the four
-operators, we wrapped up the commonality in a big preprocessor macro that takes
-the operator token as a parameter.
+이제 런타임 오류 처리 장치가 마련되었으므로, 이항 연산자가 더 복잡하더라도 수정하기가 더 쉽습니다. 현재 `+`, `-`, `*`, `/` 네 가지 이항 연산자를 지원합니다. 이들 사이의 유일한 차이점은 사용하는 기본 C 연산자입니다. 네 연산자 간의 중복 코드를 최소화하기 위해, 연산자 토큰을 매개변수로 받는 큰 전처리기 매크로로 공통점을 묶었습니다.
 
-That macro seemed like overkill a [few chapters ago][], but we get the benefit
-from it today. It lets us add the necessary type checking and conversions in one
-place.
+그 매크로는 [몇 장 전][few chapters ago]에는 과도해 보였지만, 오늘 그 혜택을 봅니다. 이를 통해 필요한 타입 검사와 변환을 한 곳에 추가할 수 있습니다.
 
 [few chapters ago]: a-virtual-machine.html#binary-operators
 
 ^code binary-op (1 before, 2 after)
 
-Yeah, I realize that's a monster of a macro. It's not what I'd normally consider
-good C practice, but let's roll with it. The changes are similar to what we did
-for unary negate. First, we check that the two operands are both numbers. If
-either isn't, we report a runtime error and yank the ejection seat lever.
+네, 저것이 거대한 매크로라는 것을 압니다. 제가 보통 좋은 C 관행이라고 생각하는 것은 아니지만, 그냥 넘어가겠습니다. 변경 사항은 단항 부정에서 했던 것과 유사합니다. 먼저, 두 피연산자가 모두 숫자인지 확인합니다. 둘 중 하나라도 아니면 런타임 오류를 보고하고 비상 탈출 레버를 당깁니다.
 
-If the operands are fine, we pop them both and unwrap them. Then we apply the
-given operator, wrap the result, and push it back on the stack. Note that we
-don't wrap the result by directly using `NUMBER_VAL()`. Instead, the wrapper to
-use is passed in as a macro <span name="macro">parameter</span>. For our
-existing arithmetic operators, the result is a number, so we pass in the
-`NUMBER_VAL` macro.
+피연산자가 괜찮으면, 둘 다 꺼내서(pop) 풉니다. 그런 다음 주어진 연산자를 적용하고, 결과를 감싸서 스택에 다시 푸시합니다. `NUMBER_VAL()`을 직접 사용하여 결과를 감싸지 않는다는 점에 유의하세요. 대신, 사용할 래퍼(wrapper)가 매크로 <span name="macro">매개변수</span>로 전달됩니다. 기존 산술 연산자의 경우 결과는 숫자이므로 `NUMBER_VAL` 매크로를 전달합니다.
 
 <aside name="macro">
 
-Did you know you can pass macros as parameters to macros? Now you do!
+매크로에 매개변수로 매크로를 전달할 수 있다는 것을 알고 있었나요? 이제 알게 되었습니다!
 
 </aside>
 
 ^code op-arithmetic (1 before, 1 after)
 
-Soon, I'll show you why we made the wrapping macro an argument.
+곧 래핑 매크로를 인수로 만든 이유를 보여드리겠습니다.
 
-## Two New Types
+## 두 가지 새로운 타입
 
-All of our existing clox code is back in working order. Finally, it's time to
-add some new types. We've got a running numeric calculator that now does a
-number of pointless paranoid runtime type checks. We can represent other types
-internally, but there's no way for a user's program to ever create a Value of
-one of those types.
+기존 clox 코드가 모두 정상으로 돌아왔습니다. 드디어 새로운 타입을 추가할 시간입니다. 이제 우리는 수많은 불필요하고 편집증적인 런타임 타입 검사를 수행하는 숫자 계산기를 실행하고 있습니다. 내부적으로 다른 타입을 표현할 수는 있지만, 사용자 프로그램이 해당 타입의 값을 생성할 방법은 없습니다.
 
-Not until now, that is. We'll start by adding compiler support for the three new
-literals: `true`, `false`, and `nil`. They're all pretty simple, so we'll do all
-three in a single batch.
+지금까지는 그랬습니다. 세 가지 새로운 리터럴인 `true`, `false`, `nil`에 대한 컴파일러 지원을 추가하는 것부터 시작하겠습니다. 모두 매우 간단하므로 세 가지를 한 번에 처리하겠습니다.
 
-With number literals, we had to deal with the fact that there are billions of
-possible numeric values. We attended to that by storing the literal's value in
-the chunk's constant table and emitting a bytecode instruction that simply
-loaded that constant. We could do the same thing for the new types. We'd store,
-say, `true`, in the constant table, and use an `OP_CONSTANT` to read it out.
+숫자 리터럴의 경우, 수십억 개의 가능한 숫자 값이 있다는 사실을 처리해야 했습니다. 우리는 리터럴의 값을 청크의 상수 테이블에 저장하고 해당 상수를 로드하는 바이트코드 명령어를 내보내는 것으로 처리했습니다. 새로운 타입에 대해서도 동일한 작업을 수행할 수 있습니다. 예를 들어, `true`를 상수 테이블에 저장하고 `OP_CONSTANT`를 사용하여 읽어올 수 있습니다.
 
-But given that there are literally (heh) only three possible values we need to
-worry about with these new types, it's gratuitous -- and <span
-name="small">slow!</span> -- to waste a two-byte instruction and a constant
-table entry on them. Instead, we'll define three dedicated instructions to push
-each of these literals on the stack.
+하지만 이 새로운 타입들로 걱정해야 할 값이 문자 그대로(헤) 세 개뿐이라는 점을 감안할 때, 2바이트 명령어와 상수 테이블 항목을 낭비하는 것은 불필요하고 <span name="small">느립니다!</span> 대신, 이 리터럴들을 각각 스택에 푸시하는 세 개의 전용 명령어를 정의할 것입니다.
 
 <aside name="small" class="bottom">
 
-I'm not kidding about dedicated operations for certain constant values being
-faster. A bytecode VM spends much of its execution time reading and decoding
-instructions. The fewer, simpler instructions you need for a given piece of
-behavior, the faster it goes. Short instructions dedicated to common operations
-are a classic optimization.
+특정 상수 값에 대한 전용 연산이 더 빠르다는 것은 농담이 아닙니다. 바이트코드 VM은 실행 시간의 상당 부분을 명령어를 읽고 디코딩하는 데 소비합니다. 주어진 동작에 필요한 명령어가 더 적고 간단할수록 더 빨라집니다. 공통 연산에 전용된 짧은 명령어는 고전적인 최적화입니다.
 
-For example, the Java bytecode instruction set has dedicated instructions for
-loading 0.0, 1.0, 2.0, and the integer values from -1 through 5. (This ends up
-being a vestigial optimization given that most mature JVMs now JIT-compile the
-bytecode to machine code before execution anyway.)
+예를 들어, 자바 바이트코드 명령어 집합에는 0.0, 1.0, 2.0 및 -1에서 5까지의 정수 값을 로드하기 위한 전용 명령어가 있습니다. (대부분의 성숙한 JVM이 이제 실행 전에 바이트코드를 기계 코드로 JIT 컴파일하기 때문에 이것은 흔적만 남은 최적화가 됩니다.)
 
 </aside>
 
 ^code literal-ops (1 before, 1 after)
 
-Our scanner already treats `true`, `false`, and `nil` as keywords, so we can
-skip right to the parser. With our table-based Pratt parser, we just need to
-slot parser functions into the rows associated with those keyword token types.
-We'll use the same function in all three slots. Here:
+스캐너는 이미 `true`, `false`, `nil`을 키워드로 처리하므로 파서로 바로 넘어갈 수 있습니다. 테이블 기반 프랫 파서를 사용하면 해당 키워드 토큰 타입과 관련된 행에 파서 함수를 넣기만 하면 됩니다. 세 슬롯 모두에 동일한 함수를 사용할 것입니다. 여기:
 
 ^code table-false (1 before, 1 after)
 
-Here:
+여기:
 
 ^code table-true (1 before, 1 after)
 
-And here:
+그리고 여기:
 
 ^code table-nil (1 before, 1 after)
 
-When the parser encounters `false`, `nil`, or `true`, in prefix position, it
-calls this new parser function:
+파서가 접두사 위치에서 `false`, `nil` 또는 `true`를 만나면 이 새로운 파서 함수를 호출합니다:
 
 ^code parse-literal
 
-Since `parsePrecedence()` has already consumed the keyword token, all we need to
-do is output the proper instruction. We <span name="switch">figure</span> that
-out based on the type of token we parsed. Our front end can now compile Boolean
-and nil literals to bytecode. Moving down the execution pipeline, we reach the
-interpreter.
+`parsePrecedence()`가 이미 키워드 토큰을 소비했으므로, 우리가 해야 할 일은 적절한 명령어를 출력하는 것뿐입니다. 우리는 파싱한 토큰의 타입에 따라 그것을 <span name="switch">알아냅니다</span>. 이제 프론트엔드는 불리언 및 nil 리터럴을 바이트코드로 컴파일할 수 있습니다. 실행 파이프라인을 따라 내려가면 인터프리터에 도달합니다.
 
 <aside name="switch">
 
-We could have used separate parser functions for each literal and saved
-ourselves a switch but that felt needlessly verbose to me. I think it's mostly a
-matter of taste.
+각 리터럴에 대해 별도의 파서 함수를 사용하고 스위치를 사용하지 않을 수도 있었지만, 그것은 저에게 불필요하게 장황하게 느껴졌습니다. 저는 이것이 대부분 취향의 문제라고 생각합니다.
 
 </aside>
 
 ^code interpret-literals (5 before, 1 after)
 
-This is pretty self-explanatory. Each instruction summons the appropriate value
-and pushes it onto the stack. We shouldn't forget our disassembler either.
+이것은 매우 자명합니다. 각 명령어는 적절한 값을 소환하여 스택에 푸시합니다. 디스어셈블러도 잊지 말아야 합니다.
 
 ^code disassemble-literals (2 before, 1 after)
 
-With this in place, we can run this Earth-shattering program:
+이것으로, 우리는 이 지축을 흔드는 프로그램을 실행할 수 있습니다:
 
 ```lox
 true
 ```
 
-Except that when the interpreter tries to print the result, it blows up. We need
-to extend `printValue()` to handle the new types too:
+단, 인터프리터가 결과를 출력하려고 할 때 폭발한다는 점만 빼면요. 새로운 타입도 처리하도록 `printValue()`를 확장해야 합니다:
 
 ^code print-value (1 before, 1 after)
 
-There we go! Now we have some new types. They just aren't very useful yet. Aside
-from the literals, you can't really *do* anything with them. It will be a while
-before `nil` comes into play, but we can start putting Booleans to work in the
-logical operators.
+됐습니다! 이제 새로운 타입이 생겼습니다. 아직 그다지 유용하지는 않습니다. 리터럴 외에는 실제로 할 수 있는 일이 없습니다. `nil`이 사용되기까지는 시간이 좀 걸리겠지만, 논리 연산자에서 불리언을 사용하기 시작할 수 있습니다.
 
-### Logical not and falsiness
+### 논리적 not과 거짓다움(falsiness)
 
-The simplest logical operator is our old exclamatory friend unary not.
+가장 간단한 논리 연산자는 우리의 오랜 감탄사 친구인 단항 not입니다.
 
 ```lox
 print !true; // "false"
 ```
 
-This new operation gets a new instruction.
+이 새로운 연산은 새로운 명령어를 얻습니다.
 
 ^code not-op (1 before, 1 after)
 
-We can reuse the `unary()` parser function we wrote for unary negation to
-compile a not expression. We just need to slot it into the parsing table.
+단항 부정을 위해 작성한 `unary()` 파서 함수를 재사용하여 not 표현식을 컴파일할 수 있습니다. 파싱 테이블에 넣기만 하면 됩니다.
 
 ^code table-not (1 before, 1 after)
 
-Because I knew we were going to do this, the `unary()` function already has a
-switch on the token type to figure out which bytecode instruction to output. We
-merely add another case.
+제가 이렇게 할 것을 알고 있었기 때문에, `unary()` 함수에는 이미 토큰 타입에 따라 어떤 바이트코드 명령어를 출력할지 결정하는 스위치가 있습니다. 우리는 단지 다른 케이스를 추가하기만 하면 됩니다.
 
 ^code compile-not (1 before, 3 after)
 
-That's it for the front end. Let's head over to the VM and conjure this
-instruction into life.
+프론트엔드는 여기까지입니다. VM으로 가서 이 명령어를 생생하게 만들어 봅시다.
 
 ^code op-not (1 before, 1 after)
 
-Like our previous unary operator, it pops the one operand, performs the
-operation, and pushes the result. And, as we did there, we have to worry about
-dynamic typing. Taking the logical not of `true` is easy, but there's nothing
-preventing an unruly programmer from writing something like this:
+이전 단항 연산자처럼, 피연산자 하나를 꺼내(pop) 연산을 수행하고 결과를 푸시합니다. 그리고 거기서 했던 것처럼, 동적 타이핑에 대해 걱정해야 합니다. `true`의 논리적 not을 취하는 것은 쉽지만, 버릇없는 프로그래머가 다음과 같이 작성하는 것을 막을 방법은 없습니다:
 
 ```lox
 print !nil;
 ```
 
-For unary minus, we made it an error to negate anything that isn't a <span
-name="negate">number</span>. But Lox, like most scripting languages, is more
-permissive when it comes to `!` and other contexts where a Boolean is expected.
-The rule for how other types are handled is called "falsiness", and we implement
-it here:
+단항 마이너스의 경우, <span name="negate">숫자</span>가 아닌 것을 부정하는 것을 오류로 만들었습니다. 하지만 Lox는 대부분의 스크립팅 언어처럼 `!` 및 불리언이 예상되는 다른 컨텍스트에 대해 더 관대합니다. 다른 타입이 처리되는 방식에 대한 규칙을 "거짓다움(falsiness)"이라고 하며, 여기서 구현합니다:
 
 <aside name="negate">
 
-Now I can't help but try to figure out what it would mean to negate other types
-of values. `nil` is probably its own negation, sort of like a weird pseudo-zero.
-Negating a string could, uh, reverse it?
+이제 다른 타입의 값을 부정하는 것이 무엇을 의미하는지 알아내려고 하지 않을 수 없습니다. `nil`은 아마도 이상한 의사-영(pseudo-zero)처럼 자체 부정일 것입니다. 문자열을 부정하면, 음, 뒤집을 수 있을까요?
 
 </aside>
 
 ^code is-falsey
 
-Lox follows Ruby in that `nil` and `false` are falsey and every other value
-behaves like `true`. We've got a new instruction we can generate, so we also
-need to be able to *un*generate it in the disassembler.
+Lox는 `nil`과 `false`가 거짓(falsey)이고 다른 모든 값은 `true`처럼 동작한다는 점에서 Ruby를 따릅니다. 생성할 수 있는 새로운 명령어가 생겼으므로, 디스어셈블러에서 이를 *역생성*할 수도 있어야 합니다.
 
 ^code disassemble-not (2 before, 1 after)
 
-### Equality and comparison operators
+### 동등 및 비교 연산자
 
-That wasn't too bad. Let's keep the momentum going and knock out the equality
-and comparison operators too: `==`, `!=`, `<`, `>`, `<=`, and `>=`. That covers
-all of the operators that return Boolean results except the logical operators
-`and` and `or`. Since those need to short-circuit (basically do a little
-control flow) we aren't ready for them yet.
+그리 나쁘지 않았습니다. 이 기세를 몰아 동등 및 비교 연산자도 처리해 봅시다: `==`, `!=`, `<`, `>`, `<=`, `>=`. 이것은 논리 연산자 `and`와 `or`를 제외하고 불리언 결과를 반환하는 모든 연산자를 다룹니다. 그것들은 단락(short-circuit)해야 하므로(기본적으로 약간의 제어 흐름을 수행) 아직 준비가 되지 않았습니다.
 
-Here are the new instructions for those operators:
+해당 연산자에 대한 새로운 명령어는 다음과 같습니다:
 
 ^code comparison-ops (1 before, 1 after)
 
-Wait, only three? What about `!=`, `<=`, and `>=`? We could create instructions
-for those too. Honestly, the VM would execute faster if we did, so we *should*
-do that if the goal is performance.
+잠깐, 세 개뿐인가요? `!=`, `<=`, `>=`는요? 그것들을 위한 명령어를 만들 수도 있습니다. 솔직히, 그렇게 하면 VM이 더 빨리 실행될 것이므로, 성능이 목표라면 그렇게 *해야* 합니다.
 
-But my main goal is to teach you about bytecode compilers. I want you to start
-internalizing the idea that the bytecode instructions don't need to closely
-follow the user's source code. The VM has total freedom to use whatever
-instruction set and code sequences it wants as long as they have the right
-user-visible behavior.
+하지만 제 주된 목표는 여러분에게 바이트코드 컴파일러에 대해 가르치는 것입니다. 저는 여러분이 바이트코드 명령어가 사용자의 소스 코드를 밀접하게 따를 필요가 없다는 생각을 내재화하기 시작하기를 바랍니다. VM은 올바른 사용자 가시적 동작을 하는 한, 원하는 어떤 명령어 집합과 코드 시퀀스든 사용할 완전한 자유를 가집니다.
 
-The expression `a != b` has the same semantics as `!(a == b)`, so the compiler
-is free to compile the former as if it were the latter. Instead of a dedicated
-`OP_NOT_EQUAL` instruction, it can output an `OP_EQUAL` followed by an `OP_NOT`.
-Likewise, `a <= b` is the <span name="same">same</span> as `!(a > b)` and `a >=
-b` is `!(a < b)`. Thus, we only need three new instructions.
+`a != b` 표현식은 `!(a == b)`와 동일한 의미를 가지므로, 컴파일러는 전자를 후자인 것처럼 자유롭게 컴파일할 수 있습니다. 전용 `OP_NOT_EQUAL` 명령어 대신, `OP_EQUAL` 다음에 `OP_NOT`을 출력할 수 있습니다. 마찬가지로, `a <= b`는 `!(a > b)`와 <span name="same">같고</span> `a >= b`는 `!(a < b)`입니다. 따라서 세 개의 새로운 명령어만 필요합니다.
 
 <aside name="same" class="bottom">
 
-*Is* `a <= b` always the same as `!(a > b)`? According to [IEEE 754][], all
-comparison operators return false when an operand is NaN. That means `NaN <= 1`
-is false and `NaN > 1` is also false. But our desugaring assumes the latter is
-always the negation of the former.
+*Is* `a <= b` always the same as `!(a > b)`? According to [IEEE 754][ieee 754], all comparison operators return false when an operand is NaN. That means `NaN <= 1` is false and `NaN > 1` is also false. But our desugaring assumes the latter is always the negation of the former.
 
-For the book, we won't get hung up on this, but these kinds of details will
-matter in your real language implementations.
+For the book, we won't get hung up on this, but these kinds of details will matter in your real language implementations.
 
 [ieee 754]: https://en.wikipedia.org/wiki/IEEE_754
 
 </aside>
 
-Over in the parser, though, we do have six new operators to slot into the parse
-table. We use the same `binary()` parser function from before. Here's the row
-for `!=`:
+하지만 파서에서는 파스 테이블에 넣을 여섯 개의 새로운 연산자가 있습니다. 이전과 동일한 `binary()` 파서 함수를 사용합니다. `!=`에 대한 행은 다음과 같습니다:
 
 ^code table-equal (1 before, 1 after)
 
-The remaining five operators are a little farther down in the table.
+나머지 다섯 연산자는 테이블에서 조금 더 아래에 있습니다.
 
 ^code table-comparisons (1 before, 1 after)
 
-Inside `binary()` we already have a switch to generate the right bytecode for
-each token type. We add cases for the six new operators.
+`binary()` 내부에는 이미 각 토큰 타입에 맞는 바이트코드를 생성하는 스위치가 있습니다. 여섯 개의 새로운 연산자에 대한 케이스를 추가합니다.
 
 ^code comparison-operators (1 before, 1 after)
 
-The `==`, `<`, and `>` operators output a single instruction. The others output
-a pair of instructions, one to evalute the inverse operation, and then an
-`OP_NOT` to flip the result. Six operators for the price of three instructions!
+`==`, `<`, `>` 연산자는 단일 명령어를 출력합니다. 다른 연산자들은 역 연산을 평가하는 명령어 하나와 결과를 뒤집는 `OP_NOT` 하나, 즉 한 쌍의 명령어를 출력합니다. 세 개의 명령어로 여섯 개의 연산자를 처리하는 셈입니다!
 
-That means over in the VM, our job is simpler. Equality is the most general
-operation.
+이는 VM에서 우리의 작업이 더 간단해진다는 것을 의미합니다. 동등성은 가장 일반적인 연산입니다.
 
 ^code interpret-equal (1 before, 1 after)
 
-You can evaluate `==` on any pair of objects, even objects of different types.
-There's enough complexity that it makes sense to shunt that logic over to a
-separate function. That function always returns a C `bool`, so we can safely
-wrap the result in a `BOOL_VAL`. The function relates to Values, so it lives
-over in the "value" module.
+서로 다른 타입의 객체를 포함하여 모든 쌍의 객체에 대해 `==`를 평가할 수 있습니다. 그 로직을 별도의 함수로 옮기는 것이 합리적일 만큼 충분히 복잡합니다. 그 함수는 항상 C `bool`을 반환하므로, 결과를 `BOOL_VAL`로 안전하게 감쌀 수 있습니다. 이 함수는 값(Value)과 관련이 있으므로 "value" 모듈에 있습니다.
 
 ^code values-equal-h (2 before, 1 after)
 
-And here's the implementation:
+그리고 여기 구현이 있습니다:
 
 ^code values-equal
 
-First, we check the types. If the Values have <span
-name="equal">different</span> types, they are definitely not equal. Otherwise,
-we unwrap the two Values and compare them directly.
+먼저, 타입을 확인합니다. 값들이 <span name="equal">다른</span> 타입을 가지고 있다면, 그것들은 확실히 같지 않습니다. 그렇지 않으면, 두 값을 풀어서 직접 비교합니다.
 
 <aside name="equal">
 
-Some languages have "implicit conversions" where values of different types may
-be considered equal if one can be converted to the other's type. For example,
-the number 0 is equivalent to the string "0" in JavaScript. This looseness was a
-large enough source of pain that JS added a separate "strict equality" operator,
-`===`.
+일부 언어에는 "암시적 변환"이 있어, 한 타입이 다른 타입으로 변환될 수 있는 경우 다른 타입의 값이 동일하다고 간주될 수 있습니다. 예를 들어, 자바스크립트에서는 숫자 0이 문자열 "0"과 동일합니다. 이러한 느슨함은 JS가 별도의 "엄격한 동등" 연산자인 `===`를 추가할 만큼 큰 고통의 원인이었습니다.
 
-PHP considers the strings "1" and "01" to be equivalent because both can be
-converted to equivalent numbers, though the ultimate reason is because PHP was
-designed by a Lovecraftian eldritch god to destroy the mind.
+PHP는 문자열 "1"과 "01"을 동일하다고 간주하는데, 둘 다 동등한 숫자로 변환될 수 있기 때문입니다. 하지만 궁극적인 이유는 PHP가 정신을 파괴하기 위해 러브크래프트적인 엘드리치 신에 의해 설계되었기 때문입니다.
 
-Most dynamically typed languages that have separate integer and floating-point
-number types consider values of different number types equal if the numeric
-values are the same (so, say, 1.0 is equal to 1), though even that seemingly
-innocuous convenience can bite the unwary.
+별도의 정수 및 부동 소수점 숫자 타입을 가진 대부분의 동적 타입 언어는 숫자 값이 동일한 경우 다른 숫자 타입의 값을 동일하다고 간주합니다(예: 1.0은 1과 같음). 하지만 겉보기에 무해해 보이는 이 편리함조차 부주의한 사람을 물 수 있습니다.
 
 </aside>
 
-For each value type, we have a separate case that handles comparing the value
-itself. Given how similar the cases are, you might wonder why we can't simply
-`memcmp()` the two Value structs and be done with it. The problem is that
-because of padding and different-sized union fields, a Value contains unused
-bits. C gives no guarantee about what is in those, so it's possible that two
-equal Values actually differ in memory that isn't used.
+각 값 타입에 대해, 값 자체를 비교하는 별도의 케이스가 있습니다. 케이스들이 얼마나 비슷한지를 감안할 때, 왜 단순히 두 Value 구조체를 `memcmp()`하고 끝낼 수 없는지 궁금할 것입니다. 문제는 패딩과 크기가 다른 유니온 필드 때문에 Value에 사용되지 않는 비트가 포함되어 있다는 것입니다. C는 그 비트들에 무엇이 들어 있는지 보장하지 않으므로, 두 개의 동일한 Value가 실제로는 사용되지 않는 메모리에서 다를 수 있습니다.
 
-<img src="image/types-of-values/memcmp.png" alt="The memory respresentations of two equal values that differ in unused bytes." />
+<img src="image/types-of-values/memcmp.png" alt="사용되지 않는 바이트에서 다른 두 개의 동일한 값의 메모리 표현입니다." />
 
-(You wouldn't believe how much pain I went through before learning this fact.)
+(이 사실을 알기 전까지 얼마나 많은 고통을 겪었는지 믿지 못할 것입니다.)
 
-Anyway, as we add more types to clox, this function will grow new cases. For
-now, these three are sufficient. The other comparison operators are easier since
-they work only on numbers.
+어쨌든, clox에 더 많은 타입을 추가함에 따라 이 함수는 새로운 케이스가 늘어날 것입니다. 지금은 이 세 가지로 충분합니다. 다른 비교 연산자들은 숫자에서만 작동하므로 더 쉽습니다.
 
 ^code interpret-comparison (3 before, 1 after)
 
-We already extended the `BINARY_OP` macro to handle operators that return
-non-numeric types. Now we get to use that. We pass in `BOOL_VAL` since the
-result value type is Boolean. Otherwise, it's no different from plus or minus.
+우리는 이미 `BINARY_OP` 매크로를 확장하여 숫자 이외의 타입을 반환하는 연산자를 처리하도록 했습니다. 이제 그것을 사용할 차례입니다. 결과 값 타입이 불리언이므로 `BOOL_VAL`을 전달합니다. 그렇지 않으면 더하기나 빼기와 다르지 않습니다.
 
-As always, the coda to today's aria is disassembling the new instructions.
+언제나처럼, 오늘의 아리아의 코다는 새로운 명령어를 디스어셈블하는 것입니다.
 
 ^code disassemble-comparison (2 before, 1 after)
 
-With that, our numeric calculator has become something closer to a general
-expression evaluator. Fire up clox and type in:
+이것으로 우리의 숫자 계산기는 일반적인 표현식 평가기에 더 가까워졌습니다. clox를 실행하고 다음을 입력해 보세요:
 
 ```lox
 !(5 - 4 > 3 * 2 == !nil)
 ```
 
-OK, I'll admit that's maybe not the most *useful* expression, but we're making
-progress. We have one missing built-in type with its own literal form: strings.
-Those are much more complex because strings can vary in size. That tiny
-difference turns out to have implications so large that we give strings [their
-very own chapter][strings].
+좋아요, 아마도 가장 *유용한* 표현식은 아니라는 것을 인정하지만, 우리는 진전을 이루고 있습니다. 자체 리터럴 형식을 가진 내장 타입이 하나 빠졌습니다: 문자열. 문자열은 크기가 다를 수 있기 때문에 훨씬 더 복잡합니다. 그 작은 차이가 너무나 큰 영향을 미치기 때문에 문자열에는 [별도의 장][strings]을 할애합니다.
 
 [strings]: strings.html
 
 <div class="challenges">
 
-## Challenges
+## 도전 과제
 
-1. We could reduce our binary operators even further than we did here. Which
-   other instructions can you eliminate, and how would the compiler cope with
-   their absence?
+1. 우리는 여기서 했던 것보다 이항 연산자를 더 줄일 수 있습니다. 어떤 다른 명령어들을 제거할 수 있으며, 컴파일러는 그것들의 부재에 어떻게 대처할까요?
 
-2. Conversely, we can improve the speed of our bytecode VM by adding more
-   specific instructions that correspond to higher-level operations. What
-   instructions would you define to speed up the kind of user code we added
-   support for in this chapter?
+2. 반대로, 더 높은 수준의 연산에 해당하는 더 구체적인 명령어를 추가하여 바이트코드 VM의 속도를 향상시킬 수 있습니다. 이 장에서 지원을 추가한 종류의 사용자 코드를 가속화하기 위해 어떤 명령어들을 정의하시겠습니까?
 
 </div>

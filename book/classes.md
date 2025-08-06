@@ -1,42 +1,23 @@
-> One has no right to love or hate anything if one has not acquired a thorough
-> knowledge of its nature. Great love springs from great knowledge of the
-> beloved object, and if you know it but little you will be able to love it only
-> a little or not at all.
+> 어떤 것의 본질에 대한 철저한 지식을 습득하지 않았다면, 그것을 사랑하거나 미워할 권리가 없다. 위대한 사랑은 사랑하는 대상에 대한 위대한 지식에서 비롯되며, 그것을 거의 알지 못하면 거의 또는 전혀 사랑할 수 없을 것이다.
 >
-> <cite>Leonardo da Vinci</cite>
+> <cite>레오나르도 다빈치</cite>
 
-We're eleven chapters in, and the interpreter sitting on your machine is nearly
-a complete scripting language. It could use a couple of built-in data structures
-like lists and maps, and it certainly needs a core library for file I/O, user
-input, etc. But the language itself is sufficient. We've got a little procedural
-language in the same vein as BASIC, Tcl, Scheme (minus macros), and early
-versions of Python and Lua.
+우리는 11개의 챕터를 거쳤고, 당신의 기계에 있는 인터프리터는 거의 완전한 스크립팅 언어입니다. 목록 및 맵과 같은 몇 가지 내장 데이터 구조를 사용할 수 있으며, 파일 I/O, 사용자 입력 등을 위한 핵심 라이브러리가 확실히 필요합니다. 하지만 언어 자체는 충분합니다. 우리는 BASIC, Tcl, 스킴(매크로 제외) 및 초기 버전의 파이썬 및 루아와 같은 맥락에서 작은 절차적 언어를 가지고 있습니다.
 
-If this were the '80s, we'd stop here. But today, many popular languages support
-"object-oriented programming". Adding that to Lox will give users a familiar set
-of tools for writing larger programs. Even if you personally don't <span
-name="hate">like</span> OOP, this chapter and [the next][inheritance] will help
-you understand how others design and build object systems.
+이것이 80년대였다면, 여기서 멈췄을 것입니다. 하지만 오늘날, 많은 인기 있는 언어는 "객체 지향 프로그래밍"을 지원합니다. Lox에 그것을 추가하면 사용자에게 더 큰 프로그램을 작성하기 위한 익숙한 도구 집합을 제공할 것입니다. 개인적으로 OOP를 <span
+name="hate">좋아하지</span> 않더라도, 이 장과 [다음 장][inheritance]은 다른 사람들이 객체 시스템을 어떻게 설계하고 구축하는지 이해하는 데 도움이 될 것입니다.
 
 [inheritance]: inheritance.html
 
 <aside name="hate">
 
-If you *really* hate classes, though, you can skip these two chapters. They are
-fairly isolated from the rest of the book. Personally, I find it's good to learn
-more about the things I dislike. Things look simple at a distance, but as I get
-closer, details emerge and I gain a more nuanced perspective.
+하지만 클래스를 *정말로* 싫어한다면, 이 두 장을 건너뛸 수 있습니다. 그것들은 책의 나머지 부분과 상당히 분리되어 있습니다. 개인적으로, 저는 제가 싫어하는 것에 대해 더 많이 배우는 것이 좋다고 생각합니다. 멀리서 보면 사물이 단순해 보이지만, 가까이 다가갈수록 세부 사항이 나타나고 더 미묘한 관점을 얻게 됩니다.
 
 </aside>
 
-## OOP and Classes
+## OOP와 클래스
 
-There are three broad paths to object-oriented programming: classes,
-[prototypes][], and <span name="multimethods">[multimethods][]</span>. Classes
-came first and are the most popular style. With the rise of JavaScript (and to a
-lesser extent [Lua][]), prototypes are more widely known than they used to be.
-I'll talk more about those [later][]. For Lox, we're taking the, ahem, classic
-approach.
+객체 지향 프로그래밍에는 클래스, [프로토타입][], 그리고 <span name="multimethods">[다중 메소드][]</span>라는 세 가지 넓은 경로가 있습니다. 클래스가 먼저 나왔고 가장 인기 있는 스타일입니다. 자바스크립트(그리고 덜하지만 [루아][])의 부상으로, 프로토타입은 예전보다 더 널리 알려져 있습니다. 그것들에 대해서는 [나중에][] 더 이야기할 것입니다. Lox의 경우, 우리는 고전적인 접근 방식을 취할 것입니다.
 
 [prototypes]: http://gameprogrammingpatterns.com/prototype.html
 [multimethods]: https://en.wikipedia.org/wiki/Multiple_dispatch
@@ -45,11 +26,7 @@ approach.
 
 <aside name="multimethods">
 
-Multimethods are the approach you're least likely to be familiar with. I'd love
-to talk more about them -- I designed [a hobby language][magpie] around them
-once and they are *super rad* -- but there are only so many pages I can fit in.
-If you'd like to learn more, take a look at [CLOS][] (the object system in
-Common Lisp), [Dylan][], [Julia][], or [Raku][].
+다중 메소드는 당신이 가장 익숙하지 않을 가능성이 있는 접근 방식입니다. 그것들에 대해 더 이야기하고 싶지만(저는 한때 그것들을 중심으로 [취미 언어][magpie]를 설계했고, 그것들은 *정말 멋집니다*), 제가 담을 수 있는 페이지는 한정되어 있습니다. 더 배우고 싶다면, [CLOS][](Common Lisp의 객체 시스템), [Dylan][], [Julia][] 또는 [Raku][]를 살펴보십시오.
 
 [clos]: https://en.wikipedia.org/wiki/Common_Lisp_Object_System
 [magpie]: http://magpie-lang.org/
@@ -59,41 +36,31 @@ Common Lisp), [Dylan][], [Julia][], or [Raku][].
 
 </aside>
 
-Since you've written about a thousand lines of Java code with me already, I'm
-assuming you don't need a detailed introduction to object orientation. The main
-goal is to bundle data with the code that acts on it. Users do that by declaring
-a *class* that:
+이미 저와 함께 천 줄 정도의 자바 코드를 작성했으므로, 객체 지향에 대한 자세한 소개가 필요하지 않다고 가정합니다. 주요 목표는 데이터와 그것에 작용하는 코드를 함께 묶는 것입니다. 사용자는 다음을 수행하는 *클래스*를 선언하여 그렇게 합니다:
 
 <span name="circle"></span>
 
-1. Exposes a *constructor* to create and initialize new *instances* of the
-   class
+1. 클래스의 새로운 *인스턴스*를 생성하고 초기화하는 *생성자*를 노출합니다.
 
-1. Provides a way to store and access *fields* on instances
+1. 인스턴스에 *필드*를 저장하고 액세스하는 방법을 제공합니다.
 
-1. Defines a set of *methods* shared by all instances of the class that
-   operate on each instances' state.
+1. 각 인스턴스의 상태에 대해 작동하는 클래스의 모든 인스턴스가 공유하는 *메소드* 집합을 정의합니다.
 
-That's about as minimal as it gets. Most object-oriented languages, all the way
-back to Simula, also do inheritance to reuse behavior across classes. We'll add
-that in the [next chapter][inheritance]. Even kicking that out, we still have a
-lot to get through. This is a big chapter and everything doesn't quite come
-together until we have all of the above pieces, so gather your stamina.
+그것이 거의 최소한입니다. Simula까지 거슬러 올라가 대부분의 객체 지향 언어는 클래스 간에 동작을 재사용하기 위해 상속도 합니다. [다음 장][inheritance]에서 그것을 추가할 것입니다. 그것을 제외하더라도, 여전히 통과해야 할 것이 많습니다. 이것은 큰 장이며, 위의 모든 조각을 가질 때까지 모든 것이 완전히 합쳐지지 않으므로, 체력을 모으십시오.
 
 <aside name="circle">
 
-<img src="image/classes/circle.png" alt="The relationships between classes, methods, instances, constructors, and fields." />
+<img src="image/classes/circle.png" alt="클래스, 메소드, 인스턴스, 생성자 및 필드 간의 관계입니다." />
 
-It's like the circle of life, *sans* Sir Elton John.
+엘튼 존 경이 없는 삶의 순환과 같습니다.
 
 </aside>
 
 [inheritance]: inheritance.html
 
-## Class Declarations
+## 클래스 선언
 
-Like we do, we're gonna start with syntax. A `class` statement introduces a new
-name, so it lives in the `declaration` grammar rule.
+우리가 하는 것처럼, 구문부터 시작하겠습니다. `class` 문은 새로운 이름을 도입하므로, `declaration` 문법 규칙에 있습니다.
 
 ```ebnf
 declaration    → classDecl
@@ -104,8 +71,7 @@ declaration    → classDecl
 classDecl      → "class" IDENTIFIER "{" function* "}" ;
 ```
 
-The new `classDecl` rule relies on the `function` rule we defined
-[earlier][function rule]. To refresh your memory:
+새로운 `classDecl` 규칙은 [이전에][function rule] 정의한 `function` 규칙에 의존합니다. 기억을 되살리기 위해:
 
 [function rule]: functions.html#function-declarations
 
@@ -114,15 +80,12 @@ function       → IDENTIFIER "(" parameters? ")" block ;
 parameters     → IDENTIFIER ( "," IDENTIFIER )* ;
 ```
 
-In plain English, a class declaration is the `class` keyword, followed by the
-class's name, then a curly-braced body. Inside that body is a list of method
-declarations. Unlike function declarations, methods don't have a leading <span
-name="fun">`fun`</span> keyword. Each method is a name, parameter list, and
-body. Here's an example:
+평이한 영어로, 클래스 선언은 `class` 키워드, 클래스 이름, 그리고 중괄호로 묶인 본문입니다. 해당 본문 안에는 메소드 선언 목록이 있습니다. 함수 선언과 달리, 메소드에는 선행 <span
+name="fun">`fun`</span> 키워드가 없습니다. 각 메소드는 이름, 매개변수 목록 및 본문입니다. 예는 다음과 같습니다:
 
 <aside name="fun">
 
-Not that I'm trying to say methods aren't fun or anything.
+메소드가 재미없다는 말은 아닙니다.
 
 </aside>
 
@@ -138,81 +101,53 @@ class Breakfast {
 }
 ```
 
-Like most dynamically typed languages, fields are not explicitly listed in the
-class declaration. Instances are loose bags of data and you can freely add
-fields to them as you see fit using normal imperative code.
+대부분의 동적으로 타입이 지정된 언어와 마찬가지로, 필드는 클래스 선언에 명시적으로 나열되지 않습니다. 인스턴스는 느슨한 데이터 모음이며, 일반적인 명령형 코드를 사용하여 원하는 대로 필드를 자유롭게 추가할 수 있습니다.
 
-Over in our AST generator, the `classDecl` grammar rule gets its own statement
-<span name="class-ast">node</span>.
+AST 생성기에서, `classDecl` 문법 규칙은 자체 문 <span name="class-ast">노드</span>를 얻습니다.
 
 ^code class-ast (1 before, 1 after)
 
 <aside name="class-ast">
 
-The generated code for the new node is in [Appendix II][appendix-class].
+새 노드에 대한 생성된 코드는 [부록 II][appendix-class]에 있습니다.
 
 [appendix-class]: appendix-ii.html#class-statement
 
 </aside>
 
-It stores the class's name and the methods inside its body. Methods are
-represented by the existing Stmt.Function class that we use for function
-declaration AST nodes. That gives us all the bits of state that we need for a
-method: name, parameter list, and body.
+클래스 이름과 본문 내의 메소드를 저장합니다. 메소드는 함수 선언 AST 노드에 사용하는 기존 Stmt.Function 클래스로 표시됩니다. 그것은 메소드에 필요한 모든 상태 비트, 즉 이름, 매개변수 목록 및 본문을 제공합니다.
 
-A class can appear anywhere a named declaration is allowed, triggered by the
-leading `class` keyword.
+클래스는 선행 `class` 키워드에 의해 트리거되는 명명된 선언이 허용되는 모든 곳에 나타날 수 있습니다.
 
 ^code match-class (1 before, 1 after)
 
-That calls out to:
+다음을 호출합니다:
 
 ^code parse-class-declaration
 
-There's more meat to this than most of the other parsing methods, but it roughly
-follows the grammar. We've already consumed the `class` keyword, so we look for
-the expected class name next, followed by the opening curly brace. Once inside
-the body, we keep parsing method declarations until we hit the closing brace.
-Each method declaration is parsed by a call to `function()`, which we defined
-back in the [chapter where functions were introduced][functions].
+다른 대부분의 구문 분석 메소드보다 더 많은 내용이 있지만, 대략 문법을 따릅니다. `class` 키워드를 이미 소비했으므로, 다음으로 예상되는 클래스 이름을 찾고, 그 뒤에 여는 중괄호를 찾습니다. 본문 안에 들어가면, 닫는 중괄호를 만날 때까지 메소드 선언을 계속 구문 분석합니다. 각 메소드 선언은 [함수가 도입된 장][functions]에서 정의한 `function()` 호출에 의해 구문 분석됩니다.
 
 [functions]: functions.html
 
-Like we do in any open-ended loop in the parser, we also check for hitting the
-end of the file. That won't happen in correct code since a class should have a
-closing brace at the end, but it ensures the parser doesn't get stuck in an
-infinite loop if the user has a syntax error and forgets to correctly end the
-class body.
+파서의 모든 개방형 루프에서 하는 것처럼, 파일 끝에 도달하는 것도 확인합니다. 클래스 끝에 닫는 중괄호가 있어야 하므로 올바른 코드에서는 발생하지 않지만, 사용자가 구문 오류가 있고 클래스 본문을 올바르게 끝내는 것을 잊어버린 경우 파서가 무한 루프에 빠지지 않도록 보장합니다.
 
-We wrap the name and list of methods into a Stmt.Class node and we're done.
-Previously, we would jump straight into the interpreter, but now we need to
-plumb the node through the resolver first.
+이름과 메소드 목록을 Stmt.Class 노드로 래핑하고 끝입니다. 이전에는 인터프리터로 바로 점프했지만, 이제는 노드를 먼저 확인자를 통해 연결해야 합니다.
 
 ^code resolver-visit-class
 
-We aren't going to worry about resolving the methods themselves yet, so for now
-all we need to do is declare the class using its name. It's not common to
-declare a class as a local variable, but Lox permits it, so we need to handle it
-correctly.
+아직 메소드 자체를 확인하는 것에 대해 걱정하지 않을 것이므로, 지금은 이름으로 클래스를 선언하기만 하면 됩니다. 클래스를 지역 변수로 선언하는 것은 일반적이지 않지만, Lox는 그것을 허용하므로, 올바르게 처리해야 합니다.
 
-Now we interpret the class declaration.
+이제 클래스 선언을 해석합니다.
 
 ^code interpreter-visit-class
 
-This looks similar to how we execute function declarations. We declare the
-class's name in the current environment. Then we turn the class *syntax node*
-into a LoxClass, the *runtime* representation of a class. We circle back and
-store the class object in the variable we previously declared. That two-stage
-variable binding process allows references to the class inside its own methods.
+이것은 함수 선언을 실행하는 방식과 유사합니다. 현재 환경에서 클래스의 이름을 선언합니다. 그런 다음 클래스 *구문 노드*를 클래스의 *런타임* 표현인 LoxClass로 바꿉니다. 이전에 선언한 변수에 클래스 객체를 다시 저장합니다. 해당 2단계 변수 바인딩 프로세스는 자체 메소드 내에서 클래스에 대한 참조를 허용합니다.
 
-We will refine it throughout the chapter, but the first draft of LoxClass looks
-like this:
+이 장 전체에서 그것을 구체화할 것이지만, LoxClass의 첫 번째 초안은 다음과 같습니다:
 
 ^code lox-class
 
-Literally a wrapper around a name. We don't even store the methods yet. Not
-super useful, but it does have a `toString()` method so we can write a trivial
-script and test that class objects are actually being parsed and executed.
+말 그대로 이름 주위의 래퍼입니다. 아직 메소드를 저장하지도 않습니다. 그다지 유용하지는 않지만, `toString()` 메소드가 있으므로, 사소한 스크립트를 작성하고 클래스 객체가 실제로 구문 분석되고 실행되는지 테스트할 수 있습니다.
 
 ```lox
 class DevonshireCream {
@@ -221,101 +156,66 @@ class DevonshireCream {
   }
 }
 
-print DevonshireCream; // Prints "DevonshireCream".
+print DevonshireCream; // "DevonshireCream"을 인쇄합니다.
 ```
 
-## Creating Instances
+## 인스턴스 생성
 
-We have classes, but they don't do anything yet. Lox doesn't have "static"
-methods that you can call right on the class itself, so without actual
-instances, classes are useless. Thus instances are the next step.
+클래스가 있지만, 아직 아무것도 하지 않습니다. Lox에는 클래스 자체에서 직접 호출할 수 있는 "정적" 메소드가 없으므로, 실제 인스턴스 없이는 클래스는 쓸모가 없습니다. 따라서 인스턴스가 다음 단계입니다.
 
-While some syntax and semantics are fairly standard across OOP languages, the
-way you create new instances isn't. Ruby, following Smalltalk, creates instances
-by calling a method on the class object itself, a <span
-name="turtles">recursively</span> graceful approach. Some, like C++ and Java,
-have a `new` keyword dedicated to birthing a new object. Python has you "call"
-the class itself like a function. (JavaScript, ever weird, sort of does both.)
+일부 구문 및 의미는 OOP 언어 전반에 걸쳐 상당히 표준적이지만, 새로운 인스턴스를 생성하는 방식은 그렇지 않습니다. 루비는 스몰토크를 따라, 클래스 객체 자체에서 메소드를 호출하여 인스턴스를 생성하며, 이는 <span
+name="turtles">재귀적으로</span> 우아한 접근 방식입니다. C++ 및 자바와 같은 일부는 새로운 객체를 생성하는 데 전용 `new` 키워드가 있습니다. 파이썬은 클래스 자체를 함수처럼 "호출"하게 합니다. (자바스크립트는, 항상 이상하게도, 둘 다 어느 정도 합니다.)
 
 <aside name="turtles">
 
-In Smalltalk, even *classes* are created by calling methods on an existing
-object, usually the desired superclass. It's sort of a turtles-all-the-way-down
-thing. It ultimately bottoms out on a few magical classes like Object and
-Metaclass that the runtime conjures into being *ex nihilo*.
+스몰토크에서는, *클래스*조차도 기존 객체, 보통 원하는 슈퍼클래스에서 메소드를 호출하여 생성됩니다. 일종의 거북이가 끝없이 이어지는 것입니다. 궁극적으로는 런타임이 *무에서* 만들어내는 Object 및 Metaclass와 같은 몇 가지 마법 같은 클래스에서 끝납니다.
 
 </aside>
 
-I took a minimal approach with Lox. We already have class objects, and we
-already have function calls, so we'll use call expressions on class objects to
-create new instances. It's as if a class is a factory function that generates
-instances of itself. This feels elegant to me, and also spares us the need to
-introduce syntax like `new`. Therefore, we can skip past the front end straight
-into the runtime.
+저는 Lox로 최소한의 접근 방식을 취했습니다. 이미 클래스 객체가 있고, 이미 함수 호출이 있으므로, 클래스 객체에 대한 호출 표현식을 사용하여 새로운 인스턴스를 생성할 것입니다. 마치 클래스가 자체 인스턴스를 생성하는 팩토리 함수인 것과 같습니다. 이것은 저에게 우아하게 느껴지며, `new`와 같은 구문을 도입할 필요가 없게 해줍니다. 따라서, 프런트 엔드를 건너뛰고 런타임으로 바로 갈 수 있습니다.
 
-Right now, if you try this:
+지금은, 이것을 시도하면:
 
 ```lox
 class Bagel {}
 Bagel();
 ```
 
-You get a runtime error. `visitCallExpr()` checks to see if the called object
-implements `LoxCallable` and reports an error since LoxClass doesn't. Not *yet*,
-that is.
+런타임 오류가 발생합니다. `visitCallExpr()`는 호출된 객체가 `LoxCallable`을 구현하는지 확인하고, LoxClass가 그렇지 않기 때문에 오류를 보고합니다. *아직은* 말입니다.
 
 ^code lox-class-callable (2 before, 1 after)
 
-Implementing that interface requires two methods.
+해당 인터페이스를 구현하려면 두 개의 메소드가 필요합니다.
 
 ^code lox-class-call-arity
 
-The interesting one is `call()`. When you "call" a class, it instantiates a new
-LoxInstance for the called class and returns it. The `arity()` method is how the
-interpreter validates that you passed the right number of arguments to a
-callable. For now, we'll say you can't pass any. When we get to user-defined
-constructors, we'll revisit this.
+흥미로운 것은 `call()`입니다. 클래스를 "호출"하면, 호출된 클래스에 대한 새로운 LoxInstance를 인스턴스화하고 반환합니다. `arity()` 메소드는 인터프리터가 호출 가능 객체에 올바른 수의 인수를 전달했는지 확인하는 방법입니다. 지금은, 아무것도 전달할 수 없다고 말할 것입니다. 사용자 정의 생성자에 도달하면, 이것을 다시 방문할 것입니다.
 
-That leads us to LoxInstance, the runtime representation of an instance of a Lox
-class. Again, our first implementation starts small.
+그것은 Lox 클래스의 인스턴스의 런타임 표현인 LoxInstance로 이어집니다. 다시 말하지만, 첫 번째 구현은 작게 시작합니다.
 
 ^code lox-instance
 
-Like LoxClass, it's pretty bare bones, but we're only getting started. If you
-want to give it a try, here's a script to run:
+LoxClass와 마찬가지로, 꽤 기본적인 것이지만, 이제 막 시작했습니다. 시도해 보고 싶다면, 실행할 스크립트는 다음과 같습니다:
 
 ```lox
 class Bagel {}
 var bagel = Bagel();
-print bagel; // Prints "Bagel instance".
+print bagel; // "Bagel instance"를 인쇄합니다.
 ```
 
-This program doesn't do much, but it's starting to do *something*.
+이 프로그램은 별로 하는 일이 없지만, *무언가*를 하기 시작했습니다.
 
-## Properties on Instances
+## 인스턴스의 속성
 
-We have instances, so we should make them useful. We're at a fork in the road.
-We could add behavior first -- methods -- or we could start with state --
-properties. We're going to take the latter because, as we'll see, the two get
-entangled in an interesting way and it will be easier to make sense of them if
-we get properties working first.
+인스턴스가 있으므로, 유용하게 만들어야 합니다. 우리는 갈림길에 있습니다. 먼저 동작(메소드)을 추가하거나, 상태(속성)부터 시작할 수 있습니다. 후자를 선택할 것입니다. 왜냐하면, 보게 되겠지만, 둘은 흥미로운 방식으로 얽히게 되며, 속성을 먼저 작동시키면 그것들을 이해하기가 더 쉬울 것이기 때문입니다.
 
-Lox follows JavaScript and Python in how it handles state. Every instance is an
-open collection of named values. Methods on the instance's class can access and
-modify properties, but so can <span name="outside">outside</span> code.
-Properties are accessed using a `.` syntax.
+Lox는 상태를 처리하는 방식에서 자바스크립트와 파이썬을 따릅니다. 모든 인스턴스는 명명된 값의 열린 컬렉션입니다. 인스턴스의 클래스에 있는 메소드는 속성을 액세스하고 수정할 수 있지만, <span name="outside">외부</span> 코드도 마찬가지입니다. 속성은 `.` 구문을 사용하여 액세스됩니다.
 
 <aside name="outside">
 
-Allowing code outside of the class to directly modify an object's fields goes
-against the object-oriented credo that a class *encapsulates* state. Some
-languages take a more principled stance. In Smalltalk, fields are accessed using
-simple identifiers -- essentially, variables that are only in scope inside a
-class's methods. Ruby uses `@` followed by a name to access a field in an
-object. That syntax is only meaningful inside a method and always accesses state
-on the current object.
+클래스 외부의 코드가 객체의 필드를 직접 수정하도록 허용하는 것은 클래스가 상태를 *캡슐화*한다는 객체 지향 신조에 위배됩니다. 일부 언어는 더 원칙적인 입장을 취합니다. 스몰토크에서는, 필드는 간단한 식별자를 사용하여 액세스됩니다. 본질적으로, 클래스의 메소드 내에서만 범위가 지정된 변수입니다. 루비는 객체의 필드에 액세스하기 위해 `@` 뒤에 이름을 사용합니다. 해당 구문은 메소드 내에서만 의미가 있으며 항상 현재 객체의 상태에 액세스합니다.
 
-Lox, for better or worse, isn't quite so pious about its OOP faith.
+Lox는, 좋든 나쁘든, OOP 신앙에 대해 그렇게 경건하지 않습니다.
 
 </aside>
 
@@ -323,479 +223,172 @@ Lox, for better or worse, isn't quite so pious about its OOP faith.
 someObject.someProperty
 ```
 
-An expression followed by `.` and an identifier reads the property with that
-name from the object the expression evaluates to. That dot has the same
-precedence as the parentheses in a function call expression, so we slot it into
-the grammar by replacing the existing `call` rule with:
+표현식 뒤에 `.`와 식별자가 오는 것은 표현식이 평가하는 객체에서 해당 이름의 속성을 읽습니다. 해당 점은 함수 호출 표현식의 괄호와 동일한 우선 순위를 가지므로, 기존 `call` 규칙을 다음으로 교체하여 문법에 넣습니다:
 
 ```ebnf
 call           → primary ( "(" arguments? ")" | "." IDENTIFIER )* ;
 ```
 
-After a primary expression, we allow a series of any mixture of parenthesized
-calls and dotted property accesses. "Property access" is a mouthful, so from
-here on out, we'll call these "get expressions".
+기본 표현식 뒤에, 괄호로 묶인 호출과 점으로 된 속성 액세스의 모든 혼합 시리즈를 허용합니다. "속성 액세스"는 말이 많으므로, 지금부터는 이것들을 "get 표현식"이라고 부를 것입니다.
 
-### Get expressions
+### Get 표현식
 
-The <span name="get-ast">syntax tree node</span> is:
+<span name="get-ast">구문 트리 노드</span>는 다음과 같습니다:
 
 ^code get-ast (1 before, 1 after)
 
 <aside name="get-ast">
 
-The generated code for the new node is in [Appendix II][appendix-get].
+새 노드에 대한 생성된 코드는 [부록 II][appendix-get]에 있습니다.
 
 [appendix-get]: appendix-ii.html#get-expression
 
 </aside>
 
-Following the grammar, the new parsing code goes in our existing `call()`
-method.
+문법에 따라, 새로운 구문 분석 코드는 기존 `call()` 메소드 내부에 들어갑니다.
 
 ^code parse-property (3 before, 4 after)
 
-The outer `while` loop there corresponds to the `*` in the grammar rule. We zip
-along the tokens building up a chain of calls and gets as we find parentheses
-and dots, like so:
+외부 `while` 루프는 문법 규칙의 `*`에 해당합니다. 괄호와 점을 찾을 때마다 호출 및 get 체인을 구축하면서 토큰을 따라 빠르게 이동합니다. 다음과 같이:
 
-<img src="image/classes/zip.png" alt="Parsing a series of '.' and '()' expressions to an AST." />
+<img src="image/classes/zip.png" alt="'.' 및 '()' 표현식 시리즈를 AST로 구문 분석합니다." />
 
-Instances of the new Expr.Get node feed into the resolver.
+새로운 Expr.Get 노드의 인스턴스는 확인자로 공급됩니다.
 
 ^code resolver-visit-get
 
-OK, not much to that. Since properties are looked up <span
-name="dispatch">dynamically</span>, they don't get resolved. During resolution,
-we recurse only into the expression to the left of the dot. The actual property
-access happens in the interpreter.
+좋아요, 별로 할 일이 없습니다. 속성은 <span
+name="dispatch">동적으로</span> 조회되므로, 확인할 것이 없습니다. 확인 중에, 점 왼쪽의 표현식으로만 재귀합니다. 실제 속성 액세스는 인터프리터에서 발생합니다.
 
 <aside name="dispatch">
 
-You can literally see that property dispatch in Lox is dynamic since we don't
-process the property name during the static resolution pass.
+Lox의 속성 디스패치가 동적이라는 것을 문자 그대로 볼 수 있습니다. 정적 확인 패스 중에 속성 이름을 처리하지 않기 때문입니다.
 
 </aside>
 
 ^code interpreter-visit-get
 
-First, we evaluate the expression whose property is being accessed. In Lox, only
-instances of classes have properties. If the object is some other type like a
-number, invoking a getter on it is a runtime error.
+먼저, 속성이 액세스되는 표현식을 평가합니다. Lox에서는, 클래스의 인스턴스만 속성을 가집니다. 객체가 숫자와 같은 다른 유형이면, 그것에 대해 getter를 호출하는 것은 런타임 오류입니다.
 
-If the object is a LoxInstance, then we ask it to look up the property. It must
-be time to give LoxInstance some actual state. A map will do fine.
+객체가 LoxInstance이면, 속성을 조회하도록 요청합니다. LoxInstance에 실제 상태를 부여할 때가 되었습니다. 맵이면 충분합니다.
 
 ^code lox-instance-fields (1 before, 2 after)
 
-Each key in the map is a property name and the corresponding value is the
-property's value. To look up a property on an instance:
+맵의 각 키는 속성 이름이고, 해당 값은 속성의 값입니다. 인스턴스에서 속성을 조회하려면:
 
 ^code lox-instance-get-property
 
 <aside name="hidden">
 
-Doing a hash table lookup for every field access is fast enough for many
-language implementations, but not ideal. High performance VMs for languages like
-JavaScript use sophisticated optimizations like "[hidden classes][]" to avoid
-that overhead.
+모든 필드 액세스에 대해 해시 테이블 조회를 하는 것은 많은 언어 구현에 충분히 빠르지만, 이상적이지는 않습니다. 자바스크립트와 같은 고성능 VM은 해당 오버헤드를 피하기 위해 "[숨겨진 클래스][]"와 같은 정교한 최적화를 사용합니다.
 
-Paradoxically, many of the optimizations invented to make dynamic languages fast
-rest on the observation that -- even in those languages -- most code is fairly
-static in terms of the types of objects it works with and their fields.
+역설적으로, 동적 언어를 빠르게 만들기 위해 발명된 많은 최적화는 해당 언어에서도 대부분의 코드가 작업하는 객체의 유형과 필드 측면에서 상당히 정적이라는 관찰에 기반합니다.
 
 [hidden classes]: http://richardartoul.github.io/jekyll/update/2015/04/26/hidden-classes.html
 
 </aside>
 
-An interesting edge case we need to handle is what happens if the instance
-doesn't *have* a property with the given name. We could silently return some
-dummy value like `nil`, but my experience with languages like JavaScript is that
-this behavior masks bugs more often than it does anything useful. Instead, we'll
-make it a runtime error.
+우리가 처리해야 할 흥미로운 엣지 케이스는 인스턴스가 주어진 이름의 속성을 *가지고 있지 않은* 경우에 발생하는 일입니다. `nil`과 같은 더미 값을 조용히 반환할 수도 있지만, 자바스크립트와 같은 언어에 대한 제 경험에 따르면, 이 동작은 유용한 일을 하는 것보다 버그를 더 자주 가립니다. 대신, 런타임 오류로 만들 것입니다.
 
-So the first thing we do is see if the instance actually has a field with the
-given name. Only then do we return it. Otherwise, we raise an error.
+그래서 가장 먼저 하는 일은 인스턴스가 실제로 주어진 이름의 필드를 가지고 있는지 확인하는 것입니다. 그런 다음에만 반환합니다. 그렇지 않으면, 오류를 발생시킵니다.
 
-Note how I switched from talking about "properties" to "fields". There is a
-subtle difference between the two. Fields are named bits of state stored
-directly in an instance. Properties are the named, uh, *things*, that a get
-expression may return. Every field is a property, but as we'll see <span
-name="foreshadowing">later</span>, not every property is a field.
+제가 "속성"에서 "필드"로 이야기하는 것을 어떻게 바꿨는지 주목하십시오. 둘 사이에는 미묘한 차이가 있습니다. 필드는 인스턴스에 직접 저장된 명명된 상태 비트입니다. 속성은 get 표현식이 반환할 수 있는 명명된, 음, *것*입니다. 모든 필드는 속성이지만, <span
+name="foreshadowing">나중에</span> 보게 되겠지만, 모든 속성이 필드는 아닙니다.
 
 <aside name="foreshadowing">
 
-Ooh, foreshadowing. Spooky!
+오, 복선. 으스스하네요!
 
 </aside>
 
-In theory, we can now read properties on objects. But since there's no way to
-actually stuff any state into an instance, there are no fields to access. Before
-we can test out reading, we must support writing.
+이론적으로, 이제 객체의 속성을 읽을 수 있습니다. 하지만 인스턴스에 어떤 상태도 실제로 넣을 방법이 없기 때문에, 액세스할 필드가 없습니다. 읽기를 테스트하기 전에, 쓰기를 지원해야 합니다.
 
-### Set expressions
+### Set 표현식
 
-Setters use the same syntax as getters, except they appear on the left side of
-an assignment.
+세터는 getter와 동일한 구문을 사용하지만, 할당의 왼쪽에 나타납니다.
 
 ```lox
 someObject.someProperty = value;
 ```
 
-In grammar land, we extend the rule for assignment to allow dotted identifiers
-on the left-hand side.
+문법 영역에서, 할당 규칙을 확장하여 왼쪽에서 점으로 된 식별자를 허용합니다.
 
 ```ebnf
 assignment     → ( call "." )? IDENTIFIER "=" assignment
                | logic_or ;
 ```
 
-Unlike getters, setters don't chain. However, the reference to `call` allows any
-high-precedence expression before the last dot, including any number of
-*getters*, as in:
+getter와 달리, 세터는 연결되지 않습니다. 그러나, `call`에 대한 참조는 마지막 점 이전의 모든 고차 우선 순위 표현식을 허용하며, 여기에는 다음과 같이 *getter*의 모든 수가 포함됩니다:
 
 <img src="image/classes/setter.png" alt="breakfast.omelette.filling.meat = ham" />
 
-Note here that only the *last* part, the `.meat` is the *setter*. The
-`.omelette` and `.filling` parts are both *get* expressions.
+여기서 *마지막* 부분인 `.meat`만 *세터*라는 점에 유의하십시오. `.omelette`와 `.filling` 부분은 모두 *get* 표현식입니다.
 
-Just as we have two separate AST nodes for variable access and variable
-assignment, we need a <span name="set-ast">second setter node</span> to
-complement our getter node.
+변수 액세스와 변수 할당에 대해 두 개의 별도 AST 노드가 있는 것처럼, getter 노드를 보완하기 위해 <span name="set-ast">두 번째 세터 노드</span>가 필요합니다.
 
 ^code set-ast (1 before, 1 after)
 
 <aside name="set-ast">
 
-The generated code for the new node is in [Appendix II][appendix-set].
+새 노드에 대한 생성된 코드는 [부록 II][appendix-set]에 있습니다.
 
 [appendix-set]: appendix-ii.html#set-expression
 
 </aside>
 
-In case you don't remember, the way we handle assignment in the parser is a
-little funny. We can't easily tell that a series of tokens is the left-hand side
-of an assignment until we reach the `=`. Now that our assignment grammar rule
-has `call` on the left side, which can expand to arbitrarily large expressions,
-that final `=` may be many tokens away from the point where we need to know
-we're parsing an assignment.
+기억나지 않으실 수도 있지만, 파서에서 할당을 처리하는 방식은 약간 이상합니다. `=`에 도달할 때까지 일련의 토큰이 할당의 왼쪽인지 쉽게 알 수 없습니다. 이제 할당 문법 규칙의 왼쪽에 `call`이 있으므로, 임의로 큰 표현식으로 확장될 수 있으며, 마지막 `=`는 할당을 구문 분석하고 있다는 것을 알아야 하는 지점에서 많은 토큰이 떨어져 있을 수 있습니다.
 
-Instead, the trick we do is parse the left-hand side as a normal expression.
-Then, when we stumble onto the equal sign after it, we take the expression we
-already parsed and transform it into the correct syntax tree node for the
-assignment.
+대신, 우리가 하는 트릭은 왼쪽을 일반 표현식처럼 구문 분석하는 것입니다. 그런 다음, 그 뒤에 등호를 우연히 발견하면, 이미 구문 분석한 표현식을 가져와 할당에 대한 올바른 구문 트리 노드로 변환합니다.
 
-We add another clause to that transformation to handle turning an Expr.Get
-expression on the left into the corresponding Expr.Set.
+왼쪽의 Expr.Get 표현식을 해당 Expr.Set으로 바꾸는 것을 처리하기 위해 해당 변환에 다른 절을 추가합니다.
 
 ^code assign-set (1 before, 1 after)
 
-That's parsing our syntax. We push that node through into the resolver.
+그것이 우리 구문을 구문 분석하는 것입니다. 해당 노드를 확인자로 푸시합니다.
 
 ^code resolver-visit-set
 
-Again, like Expr.Get, the property itself is dynamically evaluated, so there's
-nothing to resolve there. All we need to do is recurse into the two
-subexpressions of Expr.Set, the object whose property is being set, and the
-value it's being set to.
+다시, Expr.Get과 마찬가지로, 속성 자체는 동적으로 평가되므로, 확인할 것이 없습니다. 우리가 해야 할 일은 Expr.Set의 두 하위 표현식, 즉 속성이 설정되는 객체와 설정되는 값으로 재귀하는 것뿐입니다.
 
-That leads us to the interpreter.
+그것은 우리를 인터프리터로 이끕니다.
 
 ^code interpreter-visit-set
 
-We evaluate the object whose property is being set and check to see if it's a
-LoxInstance. If not, that's a runtime error. Otherwise, we evaluate the value
-being set and store it on the instance. That relies on a new method in
-LoxInstance.
+속성이 설정되는 객체를 평가하고 LoxInstance인지 확인합니다. 그렇지 않으면, 런타임 오류입니다. 그렇지 않으면, 설정되는 값을 평가하고 인스턴스에 저장합니다. 그것은 LoxInstance의 새로운 메소드에 의존합니다.
 
 <aside name="order">
 
-This is another semantic edge case. There are three distinct operations:
+이것은 또 다른 의미론적 엣지 케이스입니다. 세 가지 별개의 작업이 있습니다:
 
-1. Evaluate the object.
+1. 객체를 평가합니다.
 
-2. Raise a runtime error if it's not an instance of a class.
+2. 클래스의 인스턴스가 아니면 런타임 오류를 발생시킵니다.
 
-3. Evaluate the value.
+3. 값을 평가합니다.
 
-The order that those are performed in could be user visible, which means we need
-to carefully specify it and ensure our implementations do these in the same
-order.
+그것들이 수행되는 순서는 사용자에게 보일 수 있으며, 이는 우리가 그것을 신중하게 지정하고 우리 구현이 동일한 순서로 이것들을 수행하는지 확인해야 함을 의미합니다.
 
 </aside>
 
 ^code lox-instance-set-property
 
-No real magic here. We stuff the values straight into the Java map where fields
-live. Since Lox allows freely creating new fields on instances, there's no need
-to see if the key is already present.
+여기에는 실제 마법이 없습니다. 값을 필드가 있는 자바 맵에 바로 넣습니다. Lox는 인스턴스에 새로운 필드를 자유롭게 생성할 수 있으므로, 키가 이미 있는지 확인할 필요가 없습니다.
 
-## Methods on Classes
+## 클래스의 메소드
 
-You can create instances of classes and stuff data into them, but the class
-itself doesn't really *do* anything. Instances are just maps and all instances
-are more or less the same. To make them feel like instances *of classes*, we
-need behavior -- methods.
+객체에 동작과 상태를 모두 정의할 수 있지만, 아직 함께 묶여 있지는 않습니다. 메소드 내에서, "현재" 객체, 즉 메소드가 호출된 인스턴스의 필드에 액세스할 방법이 없으며, 동일한 객체에서 다른 메소드를 호출할 수도 없습니다.
 
-Our helpful parser already parses method declarations, so we're good there. We
-also don't need to add any new parser support for method *calls*. We already
-have `.` (getters) and `()` (function calls). A "method call" simply chains
-those together.
-
-<img src="image/classes/method.png" alt="The syntax tree for 'object.method(argument)" />
-
-That raises an interesting question. What happens when those two expressions are
-pulled apart? Assuming that `method` in this example is a method on the class of
-`object` and not a field on the instance, what should the following piece of
-code do?
-
-```lox
-var m = object.method;
-m(argument);
-```
-
-This program "looks up" the method and stores the result -- whatever that is --
-in a variable and then calls that object later. Is this allowed? Can you treat a
-method like it's a function on the instance?
-
-What about the other direction?
-
-```lox
-class Box {}
-
-fun notMethod(argument) {
-  print "called function with " + argument;
-}
-
-var box = Box();
-box.function = notMethod;
-box.function("argument");
-```
-
-This program creates an instance and then stores a function in a field on it.
-Then it calls that function using the same syntax as a method call. Does that
-work?
-
-Different languages have different answers to these questions. One could write a
-treatise on it. For Lox, we'll say the answer to both of these is yes, it does
-work. We have a couple of reasons to justify that. For the second example --
-calling a function stored in a field -- we want to support that because
-first-class functions are useful and storing them in fields is a perfectly
-normal thing to do.
-
-The first example is more obscure. One motivation is that users generally expect
-to be able to hoist a subexpression out into a local variable without changing
-the meaning of the program. You can take this:
-
-```lox
-breakfast(omelette.filledWith(cheese), sausage);
-```
-
-And turn it into this:
-
-```lox
-var eggs = omelette.filledWith(cheese);
-breakfast(eggs, sausage);
-```
-
-And it does the same thing. Likewise, since the `.` and the `()` in a method
-call *are* two separate expressions, it seems you should be able to hoist the
-*lookup* part into a variable and then call it <span
-name="callback">later</span>. We need to think carefully about what the *thing*
-you get when you look up a method is, and how it behaves, even in weird cases
-like:
-
-<aside name="callback">
-
-A motivating use for this is callbacks. Often, you want to pass a callback whose
-body simply invokes a method on some object. Being able to look up the method and
-pass it directly saves you the chore of manually declaring a function to wrap
-it. Compare this:
-
-```lox
-fun callback(a, b, c) {
-  object.method(a, b, c);
-}
-
-takeCallback(callback);
-```
-
-With this:
-
-```lox
-takeCallback(object.method);
-```
-
-</aside>
-
-```lox
-class Person {
-  sayName() {
-    print this.name;
-  }
-}
-
-var jane = Person();
-jane.name = "Jane";
-
-var method = jane.sayName;
-method(); // ?
-```
-
-If you grab a handle to a method on some instance and call it later, does it
-"remember" the instance it was pulled off from? Does `this` inside the method
-still refer to that original object?
-
-Here's a more pathological example to bend your brain:
-
-```lox
-class Person {
-  sayName() {
-    print this.name;
-  }
-}
-
-var jane = Person();
-jane.name = "Jane";
-
-var bill = Person();
-bill.name = "Bill";
-
-bill.sayName = jane.sayName;
-bill.sayName(); // ?
-```
-
-Does that last line print "Bill" because that's the instance that we *called*
-the method through, or "Jane" because it's the instance where we first grabbed
-the method?
-
-Equivalent code in Lua and JavaScript would print "Bill". Those languages don't
-really have a notion of "methods". Everything is sort of functions-in-fields, so
-it's not clear that `jane` "owns" `sayName` any more than `bill` does.
-
-Lox, though, has real class syntax so we do know which callable things are
-methods and which are functions. Thus, like Python, C#, and others, we will have
-methods "bind" `this` to the original instance when the method is first grabbed.
-Python calls <span name="bound">these</span> **bound methods**.
-
-<aside name="bound">
-
-I know, imaginative name, right?
-
-</aside>
-
-In practice, that's usually what you want. If you take a reference to a method
-on some object so you can use it as a callback later, you want to remember the
-instance it belonged to, even if that callback happens to be stored in a field
-on some other object.
-
-OK, that's a lot of semantics to load into your head. Forget about the edge
-cases for a bit. We'll get back to those. For now, let's get basic method calls
-working. We're already parsing the method declarations inside the class body, so
-the next step is to resolve them.
-
-^code resolve-methods (1 before, 1 after)
-
-<aside name="local">
-
-Storing the function type in a local variable is pointless right now, but we'll
-expand this code before too long and it will make more sense.
-
-</aside>
-
-We iterate through the methods in the class body and call the
-`resolveFunction()` method we wrote for handling function declarations already.
-The only difference is that we pass in a new FunctionType enum value.
-
-^code function-type-method (1 before, 1 after)
-
-That's going to be important when we resolve `this` expressions. For now, don't
-worry about it. The interesting stuff is in the interpreter.
-
-^code interpret-methods (1 before, 1 after)
-
-When we interpret a class declaration statement, we turn the syntactic
-representation of the class -- its AST node -- into its runtime representation.
-Now, we need to do that for the methods contained in the class as well. Each
-method declaration blossoms into a LoxFunction object.
-
-We take all of those and wrap them up into a map, keyed by the method names.
-That gets stored in LoxClass.
-
-^code lox-class-methods (1 before, 3 after)
-
-Where an instance stores state, the class stores behavior. LoxInstance has its
-map of fields, and LoxClass gets a map of methods. Even though methods are
-owned by the class, they are still accessed through instances of that class.
-
-^code lox-instance-get-method (5 before, 2 after)
-
-When looking up a property on an instance, if we don't <span
-name="shadow">find</span> a matching field, we look for a method with that name
-on the instance's class. If found, we return that. This is where the distinction
-between "field" and "property" becomes meaningful. When accessing a property,
-you might get a field -- a bit of state stored on the instance -- or you could
-hit a method defined on the instance's class.
-
-The method is looked up using this:
-
-<aside name="shadow">
-
-Looking for a field first implies that fields shadow methods, a subtle but
-important semantic point.
-
-</aside>
-
-^code lox-class-find-method
-
-You can probably guess this method is going to get more interesting later. For
-now, a simple map lookup on the class's method table is enough to get us
-started. Give it a try:
-
-<span name="crunch"></span>
-
-```lox
-class Bacon {
-  eat() {
-    print "Crunch crunch crunch!";
-  }
-}
-
-Bacon().eat(); // Prints "Crunch crunch crunch!".
-```
-
-<aside name="crunch">
-
-Apologies if you prefer chewy bacon over crunchy. Feel free to adjust the script
-to your taste.
-
-</aside>
-
-## This
-
-We can define both behavior and state on objects, but they aren't tied together
-yet. Inside a method, we have no way to access the fields of the "current"
-object -- the instance that the method was called on -- nor can we call other
-methods on that same object.
-
-To get at that instance, it needs a <span name="i">name</span>. Smalltalk,
-Ruby, and Swift use "self". Simula, C++, Java, and others use "this". Python
-uses "self" by convention, but you can technically call it whatever you like.
+해당 인스턴스에 도달하려면, <span name="i">이름</span>이 필요합니다. 스몰토크, 루비 및 스위프트는 "self"를 사용합니다. Simula, C++, 자바 등은 "this"를 사용합니다. 파이썬은 관례상 "self"를 사용하지만, 기술적으로는 원하는 대로 부를 수 있습니다.
 
 <aside name="i">
 
-"I" would have been a great choice, but using "i" for loop variables predates
-OOP and goes all the way back to Fortran. We are victims of the incidental
-choices of our forebears.
+"I"는 훌륭한 선택이었을 것이지만, 루프 변수에 "i"를 사용하는 것은 OOP보다 앞서고 포트란까지 거슬러 올라갑니다. 우리는 조상들의 우연한 선택의 희생자입니다.
 
 </aside>
 
-For Lox, since we generally hew to Java-ish style, we'll go with "this". Inside
-a method body, a `this` expression evaluates to the instance that the method was
-called on. Or, more specifically, since methods are accessed and then invoked as
-two steps, it will refer to the object that the method was *accessed* from.
+Lox의 경우, 일반적으로 자바 스타일을 따르므로, "this"를 사용할 것입니다. 메소드 본문 내에서, `this` 표현식은 메소드가 호출된 인스턴스로 평가됩니다. 또는, 더 구체적으로, 메소드가 액세스된 다음 두 단계로 호출되므로, 메소드가 *액세스*된 객체를 참조할 것입니다.
 
-That makes our job harder. Peep at:
+그것은 우리 일을 더 어렵게 만듭니다. 다음을 보십시오:
 
 ```lox
 class Egotist {
@@ -808,22 +401,13 @@ var method = Egotist().speak;
 method();
 ```
 
-On the second-to-last line, we grab a reference to the `speak()` method off an
-instance of the class. That returns a function, and that function needs to
-remember the instance it was pulled off of so that *later*, on the last line, it
-can still find it when the function is called.
+두 번째에서 마지막 줄에서, 클래스의 인스턴스에서 `speak()` 메소드에 대한 참조를 잡습니다. 그것은 함수를 반환하며, 해당 함수는 나중에 마지막 줄에서 함수가 호출될 때 여전히 찾을 수 있도록 그것이 뽑아낸 인스턴스를 기억해야 합니다.
 
-We need to take `this` at the point that the method is accessed and attach it to
-the function somehow so that it stays around as long as we need it to. Hmm... a
-way to store some extra data that hangs around a function, eh? That sounds an
-awful lot like a *closure*, doesn't it?
+메소드가 액세스되는 시점에 `this`를 가져와 나중에 필요할 때까지 유지되도록 함수에 어떻게든 첨부해야 합니다. 흠... 함수 주위에 머무르는 추가 데이터를 저장하는 방법, 그렇죠? 그것은 *클로저*와 매우 비슷하게 들리지 않습니까?
 
-If we defined `this` as a sort of hidden variable in an environment that
-surrounds the function returned when looking up a method, then uses of `this` in
-the body would be able to find it later. LoxFunction already has the ability to
-hold on to a surrounding environment, so we have the machinery we need.
+`this`를 메소드를 조회할 때 반환되는 함수를 둘러싸는 환경의 숨겨진 변수처럼 정의하면, 본문의 `this` 사용은 나중에 그것을 찾을 수 있을 것입니다. LoxFunction은 이미 주변 환경을 유지하는 능력을 가지고 있으므로, 필요한 기계 장치가 있습니다.
 
-Let's walk through an example to see how it works:
+어떻게 작동하는지 보기 위해 예제를 통해 살펴보겠습니다:
 
 ```lox
 class Cake {
@@ -835,35 +419,24 @@ class Cake {
 
 var cake = Cake();
 cake.flavor = "German chocolate";
-cake.taste(); // Prints "The German chocolate cake is delicious!".
+cake.taste(); // "The German chocolate cake is delicious!"를 인쇄합니다.
 ```
 
-When we first evaluate the class definition, we create a LoxFunction for
-`taste()`. Its closure is the environment surrounding the class, in this case
-the global one. So the LoxFunction we store in the class's method map looks
-like so:
+클래스 정의를 처음 평가할 때, `taste()`에 대한 LoxFunction을 만듭니다. 그 클로저는 클래스를 둘러싸는 환경이며, 이 경우 전역 환경입니다. 그래서 클래스의 메소드 맵에 저장하는 LoxFunction은 다음과 같습니다:
 
-<img src="image/classes/closure.png" alt="The initial closure for the method." />
+<img src="image/classes/closure.png" alt="메소드에 대한 초기 클로저입니다." />
 
-When we evaluate the `cake.taste` get expression, we create a new environment
-that binds `this` to the object the method is accessed from (here, `cake`). Then
-we make a *new* LoxFunction with the same code as the original one but using
-that new environment as its closure.
+`cake.taste` get 표현식을 평가할 때, `this`를 메소드가 액세스된 객체(여기서는 `cake`)에 바인딩하는 새로운 환경을 만듭니다. 그런 다음 원래 것과 동일한 코드를 사용하지만 해당 새로운 환경을 클로저로 사용하는 *새로운* LoxFunction을 만듭니다.
 
-<img src="image/classes/bound-method.png" alt="The new closure that binds 'this'." />
+<img src="image/classes/bound-method.png" alt="'this'를 바인딩하는 새로운 클로저입니다." />
 
-This is the LoxFunction that gets returned when evaluating the get expression
-for the method name. When that function is later called by a `()` expression,
-we create an environment for the method body as usual.
+이것이 메소드 이름에 대한 get 표현식을 평가할 때 반환되는 LoxFunction입니다. 해당 함수가 나중에 `()` 표현식에 의해 호출될 때, 평소와 같이 메소드 본문에 대한 환경을 만듭니다.
 
-<img src="image/classes/call.png" alt="Calling the bound method and creating a new environment for the method body." />
+<img src="image/classes/call.png" alt="바인딩된 메소드를 호출하고 메소드 본문에 대한 새로운 환경을 만듭니다." />
 
-The parent of the body environment is the environment we created earlier to bind
-`this` to the current object. Thus any use of `this` inside the body
-successfully resolves to that instance.
+본문 환경의 부모는 이전에 현재 객체에 `this`를 바인딩하기 위해 만든 환경입니다. 따라서 본문 내에서 `this`를 사용하면 해당 인스턴스로 성공적으로 확인됩니다.
 
-Reusing our environment code for implementing `this` also takes care of
-interesting cases where methods and functions interact, like:
+`this`를 구현하기 위해 환경 코드를 재사용하면 메소드와 함수가 상호 작용하는 흥미로운 경우도 처리됩니다. 다음과 같이:
 
 ```lox
 class Thing {
@@ -880,92 +453,65 @@ var callback = Thing().getCallback();
 callback();
 ```
 
-In, say, JavaScript, it's common to return a callback from inside a method. That
-callback may want to hang on to and retain access to the original object -- the
-`this` value -- that the method was associated with. Our existing support for
-closures and environment chains should do all this correctly.
+예를 들어, 자바스크립트에서는 메소드 내에서 콜백을 반환하는 것이 일반적입니다. 해당 콜백은 메소드가 연관된 원래 객체, 즉 `this` 값을 유지하고 액세스하고 싶을 수 있습니다. 클로저 및 환경 체인에 대한 기존 지원은 이 모든 것을 올바르게 수행해야 합니다.
 
-Let's code it up. The first step is adding <span name="this-ast">new
-syntax</span> for `this`.
+코딩해 봅시다. 첫 번째 단계는 `this`에 대한 <span name="this-ast">새로운 구문</span>을 추가하는 것입니다.
 
 ^code this-ast (1 before, 1 after)
 
 <aside name="this-ast">
 
-The generated code for the new node is in [Appendix II][appendix-this].
+새 노드에 대한 생성된 코드는 [부록 II][appendix-this]에 있습니다.
 
 [appendix-this]: appendix-ii.html#this-expression
 
 </aside>
 
-Parsing is simple since it's a single token which our lexer already
-recognizes as a reserved word.
+렉서가 이미 예약어로 인식하는 단일 토큰이므로 구문 분석은 간단합니다.
 
 ^code parse-this (2 before, 2 after)
 
-You can start to see how `this` works like a variable when we get to the
-resolver.
+`this`가 확인자로 갈 때 변수처럼 작동하는 방식을 볼 수 있습니다.
 
 ^code resolver-visit-this
 
-We resolve it exactly like any other local variable using "this" as the name for
-the "variable". Of course, that's not going to work right now, because "this"
-*isn't* declared in any scope. Let's fix that over in `visitClassStmt()`.
+다른 지역 변수와 마찬가지로 "this"를 "변수"의 이름으로 사용하여 정확하게 확인합니다. 물론, "this"가 어떤 범위에도 선언되지 않았기 때문에 지금은 올바르게 작동하지 않을 것입니다. `visitClassStmt()`에서 그것을 수정합시다.
 
 ^code resolver-begin-this-scope (2 before, 1 after)
 
-Before we step in and start resolving the method bodies, we push a new scope and
-define "this" in it as if it were a variable. Then, when we're done, we discard
-that surrounding scope.
+메소드 본문 확인을 시작하기 전에, 새로운 범위를 푸시하고 "this"를 변수인 것처럼 정의합니다. 그런 다음, 끝나면 해당 주변 범위를 버립니다.
 
 ^code resolver-end-this-scope (2 before, 1 after)
 
-Now, whenever a `this` expression is encountered (at least inside a method) it
-will resolve to a "local variable" defined in an implicit scope just outside of
-the block for the method body.
+이제, `this` 표현식이 (적어도 메소드 내에서) 발생할 때마다, 메소드 본문에 대한 블록 바로 바깥의 암시적 범위에 정의된 "지역 변수"로 확인될 것입니다.
 
-The resolver has a new *scope* for `this`, so the interpreter needs to create a
-corresponding *environment* for it. Remember, we always have to keep the
-resolver's scope chains and the interpreter's linked environments in sync with
-each other. At runtime, we create the environment after we find the method on
-the instance. We replace the previous line of code that simply returned the
-method's LoxFunction with this:
+확인자에는 `this`에 대한 새로운 *범위*가 있으므로, 인터프리터는 그것에 대한 해당 *환경*을 만들어야 합니다. 기억하십시오, 우리는 항상 확인자의 범위 체인과 인터프리터의 연결된 환경을 서로 동기화해야 합니다. 런타임에, 인스턴스에서 메소드를 찾은 후 환경을 만듭니다. 단순히 메소드의 LoxFunction을 반환하는 이전 코드 줄을 다음으로 바꿉니다:
 
 ^code lox-instance-bind-method (1 before, 3 after)
 
-Note the new call to `bind()`. That looks like so:
+새로운 `bind()` 호출에 주목하십시오. 다음과 같습니다:
 
 ^code bind-instance
 
-There isn't much to it. We create a new environment nestled inside the method's
-original closure. Sort of a closure-within-a-closure. When the method is called,
-that will become the parent of the method body's environment.
+별로 할 일이 없습니다. 메소드의 원래 클로저 내에 중첩된 새로운 환경을 만듭니다. 일종의 클로저 내의 클로저입니다. 메소드가 호출될 때, 그것은 메소드 본문 환경의 부모가 될 것입니다.
 
-We declare "this" as a variable in that environment and bind it to the given
-instance, the instance that the method is being accessed from. *Et voilà*, the
-returned LoxFunction now carries around its own little persistent world where
-"this" is bound to the object.
+해당 환경에서 "this"를 변수로 선언하고 주어진 인스턴스, 즉 메소드가 액세스되는 인스턴스에 바인딩합니다. *짜잔*, 반환된 LoxFunction은 이제 "this"가 객체에 바인딩된 자체의 작은 영구적인 세계를 가지고 다닙니다.
 
-The remaining task is interpreting those `this` expressions. Similar to the
-resolver, it is the same as interpreting a variable expression.
+남은 작업은 해당 `this` 표현식을 해석하는 것입니다. 확인자와 마찬가지로, 변수 표현식을 해석하는 것과 동일합니다.
 
 ^code interpreter-visit-this
 
-Go ahead and give it a try using that cake example from earlier. With less than
-twenty lines of code, our interpreter handles `this` inside methods even in all
-of the weird ways it can interact with nested classes, functions inside methods,
-handles to methods, etc.
+이전에 케이크 예제를 사용하여 시도해 보십시오. 20줄 미만의 코드로, 우리 인터프리터는 중첩된 클래스, 메소드 내의 함수, 메소드에 대한 핸들 등과 상호 작용하는 모든 이상한 방식에서도 메소드 내의 `this`를 처리합니다.
 
-### Invalid uses of this
+### this의 잘못된 사용
 
-Wait a minute. What happens if you try to use `this` *outside* of a method? What
-about:
+잠깐만요. 메소드 *외부*에서 `this`를 사용하려고 하면 어떻게 될까요? 다음은 어떻습니까:
 
 ```lox
 print this;
 ```
 
-Or:
+또는:
 
 ```lox
 fun notAMethod() {
@@ -973,123 +519,77 @@ fun notAMethod() {
 }
 ```
 
-There is no instance for `this` to point to if you're not in a method. We could
-give it some default value like `nil` or make it a runtime error, but the user
-has clearly made a mistake. The sooner they find and fix that mistake, the
-happier they'll be.
+메소드 내에 있지 않으면 `this`가 가리킬 인스턴스가 없습니다. `nil`과 같은 기본 값을 부여하거나 런타임 오류로 만들 수 있지만, 사용자는 분명히 실수를 했습니다. 그 실수를 빨리 찾아 수정할수록, 더 행복해질 것입니다.
 
-Our resolution pass is a fine place to detect this error statically. It already
-detects `return` statements outside of functions. We'll do something similar for
-`this`. In the vein of our existing FunctionType enum, we define a new ClassType
-one.
+우리 확인 패스는 이 오류를 정적으로 감지하기에 좋은 곳입니다. 이미 함수 외부의 `return` 문을 감지합니다. `this`에 대해서도 비슷한 작업을 할 것입니다. 기존 FunctionType 열거형의 맥락에서, 새로운 ClassType 열거형을 정의합니다.
 
 ^code class-type (1 before, 1 after)
 
-Yes, it could be a Boolean. When we get to inheritance, it will get a third
-value, hence the enum right now. We also add a corresponding field,
-`currentClass`. Its value tells us if we are currently inside a class
-declaration while traversing the syntax tree. It starts out `NONE` which means
-we aren't in one.
+네, 불리언일 수 있습니다. 상속에 도달하면, 세 번째 값을 얻게 되므로, 지금은 열거형입니다. 또한 해당 필드인 `currentClass`를 추가합니다. 그 값은 구문 트리를 순회하는 동안 현재 클래스 선언 내에 있는지 여부를 알려줍니다. `NONE`으로 시작하며, 이는 우리가 하나에 있지 않음을 의미합니다.
 
-When we begin to resolve a class declaration, we change that.
+클래스 선언 확인을 시작할 때, 그것을 변경합니다.
 
 ^code set-current-class (1 before, 1 after)
 
-As with `currentFunction`, we store the previous value of the field in a local
-variable. This lets us piggyback onto the JVM to keep a stack of `currentClass`
-values. That way we don't lose track of the previous value if one class nests
-inside another.
+`currentFunction`과 마찬가지로, 필드의 이전 값을 지역 변수에 저장합니다. 이것은 JVM에 편승하여 `currentClass` 값의 스택을 유지하게 합니다. 그렇게 하면 한 클래스가 다른 클래스 내에 중첩될 때 이전 값을 잃지 않습니다.
 
-Once the methods have been resolved, we "pop" that stack by restoring the old
-value.
+메소드가 확인되면, 이전 값을 복원하여 해당 스택을 "팝"합니다.
 
 ^code restore-current-class (2 before, 1 after)
 
-When we resolve a `this` expression, the `currentClass` field gives us the bit
-of data we need to report an error if the expression doesn't occur nestled
-inside a method body.
+`this` 표현식을 확인할 때, `currentClass` 필드는 표현식이 메소드 본문 내에 중첩되지 않은 경우 오류를 보고하는 데 필요한 데이터 비트를 제공합니다.
 
 ^code this-outside-of-class (1 before, 1 after)
 
-That should help users use `this` correctly, and it saves us from having to
-handle misuse at runtime in the interpreter.
+그것은 사용자가 `this`를 올바르게 사용하는 데 도움이 되어야 하며, 인터프리터에서 런타임에 오용을 처리할 필요가 없게 해줍니다.
 
-## Constructors and Initializers
+## 생성자 및 초기화자
 
-We can do almost everything with classes now, and as we near the end of the
-chapter we find ourselves strangely focused on a beginning. Methods and fields
-let us encapsulate state and behavior together so that an object always *stays*
-in a valid configuration. But how do we ensure a brand new object *starts* in a
-good state?
+이제 클래스로 거의 모든 것을 할 수 있으며, 장의 끝에 가까워지면서 우리는 이상하게도 시작에 집중하게 됩니다. 메소드와 필드를 사용하면 상태와 동작을 함께 캡슐화하여 객체가 항상 유효한 구성으로 *유지*되도록 할 수 있습니다. 하지만 새로운 객체가 좋은 상태에서 *시작*하도록 어떻게 보장할 수 있을까요?
 
-For that, we need constructors. I find them one of the trickiest parts of a
-language to design, and if you peer closely at most other languages, you'll see
-<span name="cracks">cracks</span> around object construction where the seams of
-the design don't quite fit together perfectly. Maybe there's something
-intrinsically messy about the moment of birth.
+이를 위해, 생성자가 필요합니다. 저는 그것들이 언어를 설계하는 데 가장 까다로운 부분 중 하나라고 생각하며, 대부분의 다른 언어를 자세히 살펴보면, 디자인의 이음새가 완벽하게 맞지 않는 객체 생성 주위에 <span name="cracks">균열</span>이 보일 것입니다. 아마도 탄생의 순간에는 본질적으로 지저분한 무언가가 있을 것입니다.
 
 <aside name="cracks">
 
-A few examples: In Java, even though final fields must be initialized, it is
-still possible to read one *before* it has been. Exceptions -- a huge, complex
-feature -- were added to C++ mainly as a way to emit errors from constructors.
+몇 가지 예: 자바에서, final 필드는 초기화되어야 하지만, *되기 전에* 읽을 수 있습니다. 예외(거대하고 복잡한 기능)는 주로 생성자에서 오류를 내보내는 방법으로 C++에 추가되었습니다.
 
 </aside>
 
-"Constructing" an object is actually a pair of operations:
+객체를 "생성"하는 것은 실제로 한 쌍의 작업입니다:
 
-1.  The runtime <span name="allocate">*allocates*</span> the memory required for
-    a fresh instance. In most languages, this operation is at a fundamental
-    level beneath what user code is able to access.
+1.  런타임은 새로운 인스턴스에 필요한 메모리를 <span name="allocate">*할당*</span>합니다. 대부분의 언어에서, 이 작업은 사용자 코드가 액세스할 수 있는 것보다 근본적인 수준에 있습니다.
 
     <aside name="allocate">
 
-    C++'s "[placement new][]" is a rare example where the bowels of allocation
-    are laid bare for the programmer to prod.
+    C++의 "[배치 new][]"는 할당의 내장이 프로그래머가 찌를 수 있도록 드러나는 드문 예입니다.
 
     </aside>
 
-2.  Then, a user-provided chunk of code is called which *initializes* the
-    unformed object.
+2.  그런 다음, 사용자 제공 코드 덩어리가 호출되어 형성되지 않은 객체를 *초기화*합니다.
 
 [placement new]: https://en.wikipedia.org/wiki/Placement_syntax
 
-The latter is what we tend to think of when we hear "constructor", but the
-language itself has usually done some groundwork for us before we get to that
-point. In fact, our Lox interpreter already has that covered when it creates a
-new LoxInstance object.
+후자는 우리가 "생성자"를 들을 때 생각하는 경향이 있지만, 언어 자체는 우리가 그 지점에 도달하기 전에 이미 우리를 위해 약간의 기초 작업을 했습니다. 사실, 우리 Lox 인터프리터는 새로운 LoxInstance 객체를 만들 때 이미 그것을 다룹니다.
 
-We'll do the remaining part -- user-defined initialization -- now. Languages
-have a variety of notations for the chunk of code that sets up a new object for
-a class. C++, Java, and C# use a method whose name matches the class name. Ruby
-and Python call it `init()`. The latter is nice and short, so we'll do that.
+남은 부분, 즉 사용자 정의 초기화를 지금 할 것입니다. 언어는 클래스에 대한 새로운 객체를 설정하는 코드 덩어리에 대해 다양한 표기법을 가지고 있습니다. C++, 자바 및 C#은 클래스 이름과 일치하는 이름의 메소드를 사용합니다. 루비와 파이썬은 `init()`이라고 부릅니다. 후자는 멋지고 짧으므로, 그렇게 할 것입니다.
 
-In LoxClass's implementation of LoxCallable, we add a few more lines.
+LoxClass의 LoxCallable 구현에서, 몇 줄을 더 추가합니다.
 
 ^code lox-class-call-initializer (2 before, 1 after)
 
-When a class is called, after the LoxInstance is created, we look for an "init"
-method. If we find one, we immediately bind and invoke it just like a normal
-method call. The argument list is forwarded along.
+클래스가 호출될 때, LoxInstance가 생성된 후, "init" 메소드를 찾습니다. 찾으면, 즉시 바인딩하고 일반 메소드 호출처럼 호출합니다. 인수 목록이 전달됩니다.
 
-That argument list means we also need to tweak how a class declares its arity.
+해당 인수 목록은 클래스가 인자 수를 선언하는 방식을 조정해야 함을 의미합니다.
 
 ^code lox-initializer-arity (1 before, 1 after)
 
-If there is an initializer, that method's arity determines how many arguments
-you must pass when you call the class itself. We don't *require* a class to
-define an initializer, though, as a convenience. If you don't have an
-initializer, the arity is still zero.
+초기화자가 있으면, 해당 메소드의 인자 수가 클래스 자체를 호출할 때 전달해야 하는 인수 수를 결정합니다. 편의를 위해 클래스가 초기화자를 정의하도록 *요구*하지는 않습니다. 초기화자가 없으면, 인자 수는 여전히 0입니다.
 
-That's basically it. Since we bind the `init()` method before we call it, it has
-access to `this` inside its body. That, along with the arguments passed to the
-class, are all you need to be able to set up the new instance however you
-desire.
+기본적으로 그것이 전부입니다. `init()` 메소드를 호출하기 전에 바인딩하기 때문에, 본문 내에서 `this`에 액세스할 수 있습니다. 그것과 클래스에 전달된 인수는 원하는 대로 새로운 인스턴스를 설정하는 데 필요한 전부입니다.
 
-### Invoking init() directly
+### init() 직접 호출
 
-As usual, exploring this new semantic territory rustles up a few weird
-creatures. Consider:
+평소와 같이, 이 새로운 의미론적 영역을 탐색하면 몇 가지 이상한 생물이 나타납니다. 다음을 고려하십시오:
 
 ```lox
 class Foo {
@@ -1102,57 +602,37 @@ var foo = Foo();
 print foo.init();
 ```
 
-Can you "re-initialize" an object by directly calling its `init()` method? If
-you do, what does it return? A <span name="compromise">reasonable</span> answer
-would be `nil` since that's what it appears the body returns.
+`init()` 메소드를 직접 호출하여 객체를 "재초기화"할 수 있습니까? 그렇게 하면, 무엇을 반환합니까? <span name="compromise">합리적인</span> 대답은 본문이 반환하는 것처럼 보이는 `nil`일 것입니다.
 
-However -- and I generally dislike compromising to satisfy the
-implementation -- it will make clox's implementation of constructors much
-easier if we say that `init()` methods always return `this`, even when
-directly called. In order to keep jlox compatible with that, we add a little
-special case code in LoxFunction.
+그러나(그리고 저는 일반적으로 구현을 만족시키기 위해 타협하는 것을 싫어합니다), `init()` 메소드가 직접 호출될 때도 항상 `this`를 반환한다고 말하면 clox의 생성자 구현이 훨씬 쉬워질 것입니다. jlox가 그것과 호환되도록 하기 위해, LoxFunction에 약간의 특수 사례 코드를 추가합니다.
 
 <aside name="compromise">
 
-Maybe "dislike" is too strong a claim. It's reasonable to have the constraints
-and resources of your implementation affect the design of the language. There
-are only so many hours in the day, and if a cut corner here or there lets you get
-more features to users in less time, it may very well be a net win for their
-happiness and productivity. The trick is figuring out *which* corners to cut
-that won't cause your users and future self to curse your shortsightedness.
+아마도 "싫어한다"는 너무 강한 주장일 것입니다. 구현의 제약과 리소스가 언어의 디자인에 영향을 미치는 것은 합리적입니다. 하루에는 시간이 한정되어 있으며, 여기서 모서리를 자르면 더 적은 시간에 사용자에게 더 많은 기능을 제공할 수 있다면, 그들의 행복과 생산성에 대한 순이익이 될 수 있습니다. 트릭은 사용자나 미래의 자신이 근시안적이라고 저주하지 않을 *어떤* 모서리를 자를지 알아내는 것입니다.
 
 </aside>
 
 ^code return-this (2 before, 1 after)
 
-If the function is an initializer, we override the actual return value and
-forcibly return `this`. That relies on a new `isInitializer` field.
+함수가 초기화자이면, 실제 반환 값을 재정의하고 강제로 `this`를 반환합니다. 그것은 새로운 `isInitializer` 필드에 의존합니다.
 
 ^code is-initializer-field (2 before, 2 after)
 
-We can't simply see if the name of the LoxFunction is "init" because the user
-could have defined a *function* with that name. In that case, there *is* no
-`this` to return. To avoid *that* weird edge case, we'll directly store whether
-the LoxFunction represents an initializer method. That means we need to go back
-and fix the few places where we create LoxFunctions.
+LoxFunction의 이름이 "init"인지 단순히 확인할 수는 없습니다. 왜냐하면 사용자가 해당 이름의 *함수*를 정의했을 수 있기 때문입니다. 그 경우, 반환할 `this`가 *없습니다*. *그* 이상한 엣지 케이스를 피하기 위해, LoxFunction이 초기화자 메소드를 나타내는지 여부를 직접 저장할 것입니다. 즉, LoxFunctions를 생성하는 몇 군데를 다시 수정해야 합니다.
 
 ^code construct-function (1 before, 1 after)
 
-For actual function declarations, `isInitializer` is always false. For methods,
-we check the name.
+실제 함수 선언의 경우, `isInitializer`는 항상 false입니다. 메소드의 경우, 이름을 확인합니다.
 
 ^code interpreter-method-initializer (1 before, 1 after)
 
-And then in `bind()` where we create the closure that binds `this` to a method,
-we pass along the original method's value.
+그런 다음 `bind()`에서 `this`를 메소드에 바인딩하는 클로저를 만들 때, 원래 메소드의 값을 전달합니다.
 
 ^code lox-function-bind-with-initializer (1 before, 1 after)
 
-### Returning from init()
+### init()에서 반환
 
-We aren't out of the woods yet. We've been assuming that a user-written
-initializer doesn't explicitly return a value because most constructors don't.
-What should happen if a user tries:
+아직 숲에서 벗어나지 않았습니다. 대부분의 생성자가 그렇지 않기 때문에 사용자 작성 초기화자가 명시적으로 값을 반환하지 않는다고 가정해 왔습니다. 사용자가 시도하면 어떻게 될까요:
 
 ```lox
 class Foo {
@@ -1162,23 +642,19 @@ class Foo {
 }
 ```
 
-It's definitely not going to do what they want, so we may as well make it a
-static error. Back in the resolver, we add another case to FunctionType.
+그것은 확실히 그들이 원하는 대로 하지 않을 것이므로, 정적 오류로 만드는 것이 좋습니다. 확인자로 돌아가서, FunctionType에 다른 케이스를 추가합니다.
 
 ^code function-type-initializer (1 before, 1 after)
 
-We use the visited method's name to determine if we're resolving an initializer
-or not.
+방문한 메소드의 이름을 사용하여 초기화자를 확인하는지 여부를 결정합니다.
 
 ^code resolver-initializer-type (1 before, 1 after)
 
-When we later traverse into a `return` statement, we check that field and make
-it an error to return a value from inside an `init()` method.
+나중에 `return` 문으로 순회할 때, 해당 필드를 확인하고 `init()` 메소드 내에서 값을 반환하는 것을 오류로 만듭니다.
 
 ^code return-in-initializer (1 before, 1 after)
 
-We're *still* not done. We statically disallow returning a *value* from an
-initializer, but you can still use an empty early `return`.
+*아직* 끝나지 않았습니다. 초기화자에서 *값*을 반환하는 것을 정적으로 허용하지 않지만, 여전히 빈 조기 `return`을 사용할 수 있습니다.
 
 ```lox
 class Foo {
@@ -1188,27 +664,19 @@ class Foo {
 }
 ```
 
-That is actually kind of useful sometimes, so we don't want to disallow it
-entirely. Instead, it should return `this` instead of `nil`. That's an easy fix
-over in LoxFunction.
+그것은 실제로 때때로 유용하므로, 완전히 허용하지 않고 싶지는 않습니다. 대신, `nil` 대신 `this`를 반환해야 합니다. 그것은 LoxFunction에서 쉽게 수정할 수 있습니다.
 
 ^code early-return-this (1 before, 1 after)
 
-If we're in an initializer and execute a `return` statement, instead of
-returning the value (which will always be `nil`), we again return `this`.
+초기화자에서 `return` 문을 실행하면, 값(항상 `nil`일 것임)을 반환하는 대신, 다시 `this`를 반환합니다.
 
-Phew! That was a whole list of tasks but our reward is that our little
-interpreter has grown an entire programming paradigm. Classes, methods, fields,
-`this`, and constructors. Our baby language is looking awfully grown-up.
+휴! 그것은 전체 작업 목록이었지만, 우리 보상은 우리 작은 인터프리터가 전체 프로그래밍 패러다임을 성장시켰다는 것입니다. 클래스, 메소드, 필드, `this` 및 생성자입니다. 우리 아기 언어는 꽤 어른스러워 보입니다.
 
 <div class="challenges">
 
-## Challenges
+## 도전 과제
 
-1.  We have methods on instances, but there is no way to define "static" methods
-    that can be called directly on the class object itself. Add support for
-    them. Use a `class` keyword preceding the method to indicate a static method
-    that hangs off the class object.
+1.  인스턴스에 메소드가 있지만, 클래스 객체 자체에서 직접 호출할 수 있는 "정적" 메소드를 정의할 방법이 없습니다. 그것들에 대한 지원을 추가하십시오. 클래스 객체에 매달린 정적 메소드를 나타내기 위해 메소드 앞에 `class` 키워드를 사용하십시오.
 
     ```lox
     class Math {
@@ -1217,18 +685,12 @@ interpreter has grown an entire programming paradigm. Classes, methods, fields,
       }
     }
 
-    print Math.square(3); // Prints "9".
+    print Math.square(3); // "9"를 인쇄합니다.
     ```
 
-    You can solve this however you like, but the "[metaclasses][]" used by
-    Smalltalk and Ruby are a particularly elegant approach. *Hint: Make LoxClass
-    extend LoxInstance and go from there.*
+    원하는 대로 이것을 해결할 수 있지만, 스몰토크와 루비가 사용하는 "[메타클래스][]"는 특히 우아한 접근 방식입니다. *힌트: LoxClass가 LoxInstance를 확장하고 거기서부터 시작하십시오.*
 
-2.  Most modern languages support "getters" and "setters" -- members on a class
-    that look like field reads and writes but that actually execute user-defined
-    code. Extend Lox to support getter methods. These are declared without a
-    parameter list. The body of the getter is executed when a property with that
-    name is accessed.
+2.  대부분의 현대 언어는 "getter"와 "setter"를 지원합니다. 필드 읽기 및 쓰기처럼 보이지만 실제로는 사용자 정의 코드를 실행하는 클래스의 멤버입니다. Lox를 확장하여 getter 메소드를 지원하십시오. 이것들은 매개변수 목록 없이 선언됩니다. getter의 본문은 해당 이름의 속성이 액세스될 때 실행됩니다.
 
     ```lox
     class Circle {
@@ -1242,18 +704,12 @@ interpreter has grown an entire programming paradigm. Classes, methods, fields,
     }
 
     var circle = Circle(4);
-    print circle.area; // Prints roughly "50.2655".
+    print circle.area; // 대략 "50.2655"를 인쇄합니다.
     ```
 
-3.  Python and JavaScript allow you to freely access an object's fields from
-    outside of its own methods. Ruby and Smalltalk encapsulate instance state.
-    Only methods on the class can access the raw fields, and it is up to the
-    class to decide which state is exposed. Most statically typed languages
-    offer modifiers like `private` and `public` to control which parts of a
-    class are externally accessible on a per-member basis.
+3.  파이썬과 자바스크립트는 객체의 필드에 자체 메소드 외부에서 자유롭게 액세스할 수 있도록 합니다. 루비와 스몰토크는 인스턴스 상태를 캡슐화합니다. 클래스의 메소드만 원시 필드에 액세스할 수 있으며, 어떤 상태를 노출할지는 클래스가 결정합니다. 대부분의 정적으로 타입이 지정된 언어는 `private` 및 `public`과 같은 수정자를 제공하여 클래스의 어떤 부분이 멤버별로 외부에서 액세스할 수 있는지 제어합니다.
 
-    What are the trade-offs between these approaches and why might a language
-    prefer one or the other?
+    이러한 접근 방식의 장단점은 무엇이며, 언어가 하나 또는 다른 것을 선호하는 이유는 무엇입니까?
 
 [metaclasses]: https://en.wikipedia.org/wiki/Metaclass
 
@@ -1261,94 +717,48 @@ interpreter has grown an entire programming paradigm. Classes, methods, fields,
 
 <div class="design-note">
 
-## Design Note: Prototypes and Power
+## 디자인 노트: 프로토타입과 힘
 
-In this chapter, we introduced two new runtime entities, LoxClass and
-LoxInstance. The former is where behavior for objects lives, and the latter is
-for state. What if you could define methods right on a single object, inside
-LoxInstance? In that case, we wouldn't need LoxClass at all. LoxInstance would
-be a complete package for defining the behavior and state of an object.
+이 장에서는 LoxClass와 LoxInstance라는 두 개의 새로운 런타임 엔티티를 도입했습니다. 전자는 객체의 동작이 있는 곳이고, 후자는 상태를 위한 것입니다. 단일 객체, 즉 LoxInstance 내에서 메소드를 정의할 수 있다면 어떨까요? 그 경우, LoxClass가 전혀 필요하지 않을 것입니다. LoxInstance는 객체의 동작과 상태를 정의하기 위한 완전한 패키지가 될 것입니다.
 
-We'd still want some way, without classes, to reuse behavior across multiple
-instances. We could let a LoxInstance [*delegate*][delegate] directly to another
-LoxInstance to reuse its fields and methods, sort of like inheritance.
+클래스 없이도 여러 인스턴스에서 동작을 재사용할 방법이 여전히 필요할 것입니다. LoxInstance가 필드와 메소드를 재사용하기 위해 다른 LoxInstance에 직접 [*위임*][delegate]하도록 할 수 있습니다. 상속과 같습니다.
 
-Users would model their program as a constellation of objects, some of which
-delegate to each other to reflect commonality. Objects used as delegates
-represent "canonical" or "prototypical" objects that others refine. The result
-is a simpler runtime with only a single internal construct, LoxInstance.
+사용자는 프로그램을 객체의 별자리로 모델링할 것이며, 그 중 일부는 공통점을 반영하기 위해 서로에게 위임합니다. 위임으로 사용되는 객체는 다른 객체가 구체화하는 "정규" 또는 "프로토타입" 객체를 나타냅니다. 결과는 단일 내부 구성인 LoxInstance만 있는 더 간단한 런타임입니다.
 
-That's where the name **[prototypes][proto]** comes from for this paradigm. It
-was invented by David Ungar and Randall Smith in a language called [Self][].
-They came up with it by starting with Smalltalk and following the above mental
-exercise to see how much they could pare it down.
+이 패러다임에 대한 **[프로토타입][proto]**이라는 이름은 거기서 비롯됩니다. [Self][]라는 언어에서 David Ungar와 Randall Smith가 발명했습니다. 그들은 스몰토크에서 시작하여 얼마나 줄일 수 있는지 보기 위해 위의 정신적 연습을 따라 그것을 생각해 냈습니다.
 
-Prototypes were an academic curiosity for a long time, a fascinating one that
-generated interesting research but didn't make a dent in the larger world of
-programming. That is, until Brendan Eich crammed prototypes into JavaScript,
-which then promptly took over the world. Many (many) <span
-name="words">words</span> have been written about prototypes in JavaScript.
-Whether that shows that prototypes are brilliant or confusing -- or both! -- is
-an open question.
+프로토타입은 오랫동안 학문적 호기심이었으며, 흥미로운 연구를 생성했지만 프로그래밍의 더 큰 세계에는 영향을 미치지 않았습니다. 즉, Brendan Eich가 자바스크립트에 프로토타입을 쑤셔 넣고, 그것이 즉시 세계를 장악할 때까지입니다. 자바스크립트의 프로토타입에 대해 많은 (많은) <span
+name="words">단어</span>가 쓰여졌습니다. 그것이 프로토타입이 훌륭하거나 혼란스럽다는 것을 보여주는지, 아니면 둘 다인지는 미해결 질문입니다.
 
 <aside name="words">
 
-Including [more than a handful][prototypes] by yours truly.
+당신이 진정으로 [프로토타입]에 대한 [몇 가지 이상]을 포함하여.
 
 </aside>
 
-I won't get into whether or not I think prototypes are a good idea for a
-language. I've made languages that are [prototypal][finch] and
-[class-based][wren], and my opinions of both are complex. What I want to discuss
-is the role of *simplicity* in a language.
+저는 프로토타입이 언어에 좋은 아이디어인지 아닌지에 대해 이야기하지 않을 것입니다. 저는 [프로토타입][finch] 및 [클래스 기반][wren] 언어를 만들었으며, 둘 다에 대한 제 의견은 복잡합니다. 제가 논의하고 싶은 것은 언어에서 *단순성*의 역할입니다.
 
-Prototypes are simpler than classes -- less code for the language implementer to
-write, and fewer concepts for the user to learn and understand. Does that make
-them better? We language nerds have a tendency to fetishize minimalism.
-Personally, I think simplicity is only part of the equation. What we really want
-to give the user is *power*, which I define as:
+프로토타입은 클래스보다 간단합니다. 언어 구현자가 작성할 코드가 적고, 사용자가 배우고 이해해야 할 개념이 적습니다. 그것이 더 좋게 만듭니까? 우리 언어 괴짜들은 미니멀리즘을 숭배하는 경향이 있습니다. 개인적으로, 저는 단순성이 방정식의 일부일 뿐이라고 생각합니다. 우리가 정말로 사용자에게 주고 싶은 것은 *힘*이며, 저는 다음과 같이 정의합니다:
 
 ```text
-power = breadth × ease ÷ complexity
+힘 = 폭 × 용이성 ÷ 복잡성
 ```
 
-None of these are precise numeric measures. I'm using math as analogy here, not
-actual quantification.
+이것들 중 어느 것도 정확한 숫자 측정치가 아닙니다. 저는 여기서 수학을 비유로 사용하고 있으며, 실제 정량화는 아닙니다.
 
-*   **Breadth** is the range of different things the language lets you express.
-    C has a lot of breadth -- it's been used for everything from operating
-    systems to user applications to games. Domain-specific languages like
-    AppleScript and Matlab have less breadth.
+*   **폭**은 언어가 표현할 수 있는 다양한 것들의 범위입니다. C는 폭이 넓습니다. 운영 체제에서 사용자 애플리케이션, 게임에 이르기까지 모든 것에 사용되었습니다. AppleScript 및 Matlab과 같은 도메인 특정 언어는 폭이 좁습니다.
 
-*   **Ease** is how little effort it takes to make the language do what you
-    want. "Usability" might be another term, though it carries more baggage than
-    I want to bring in. "Higher-level" languages tend to have more ease than
-    "lower-level" ones. Most languages have a "grain" to them where some things
-    feel easier to express than others.
+*   **용이성**은 원하는 것을 언어가 하도록 하는 데 드는 노력의 양입니다. "사용성"이 다른 용어일 수 있지만, 제가 가져오고 싶지 않은 더 많은 수하물을 가지고 있습니다. "고수준" 언어는 "저수준" 언어보다 용이성이 더 높은 경향이 있습니다. 대부분의 언어는 다른 것보다 표현하기 쉬운 "결"을 가지고 있습니다.
 
-*   **Complexity** is how big the language (including its runtime, core libraries,
-    tools, ecosystem, etc.) is. People talk about how many pages are in a
-    language's spec, or how many keywords it has. It's how much the user has to
-    load into their wetware before they can be productive in the system. It is
-    the antonym of simplicity.
+*   **복잡성**은 언어(런타임, 핵심 라이브러리, 도구, 생태계 등 포함)가 얼마나 큰지입니다. 사람들은 언어 사양에 몇 페이지가 있는지, 또는 얼마나 많은 키워드가 있는지에 대해 이야기합니다. 사용자가 시스템에서 생산적이 되기 전에 습식웨어에 로드해야 하는 양입니다. 단순성의 반의어입니다.
 
 [proto]: https://en.wikipedia.org/wiki/Prototype-based_programming
 
-Reducing complexity *does* increase power. The smaller the denominator, the
-larger the resulting value, so our intuition that simplicity is good is valid.
-However, when reducing complexity, we must take care not to sacrifice breadth or
-ease in the process, or the total power may go down. Java would be a strictly
-*simpler* language if it removed strings, but it probably wouldn't handle text
-manipulation tasks well, nor would it be as easy to get things done.
+복잡성을 줄이면 *실제로* 힘이 증가합니다. 분모가 작을수록 결과 값이 커지므로, 단순성이 좋다는 우리 직관은 유효합니다. 그러나, 복잡성을 줄일 때, 그 과정에서 폭이나 용이성을 희생하지 않도록 주의해야 합니다. 그렇지 않으면 총 힘이 감소할 수 있습니다. 자바가 문자열을 제거하면 엄격하게 *더 간단한* 언어가 되겠지만, 아마도 텍스트 조작 작업을 잘 처리하지 못할 것이며, 일을 끝내기가 쉽지 않을 것입니다.
 
-The art, then, is finding *accidental* complexity that can be omitted --
-language features and interactions that don't carry their weight by increasing
-the breadth or ease of using the language.
+그렇다면, 기술은 언어의 폭이나 사용 용이성을 증가시켜 그 무게를 감당하지 않는 *우연한* 복잡성을 찾아 생략하는 것입니다.
 
-If users want to express their program in terms of categories of objects, then
-baking classes into the language increases the ease of doing that, hopefully by
-a large enough margin to pay for the added complexity. But if that isn't how
-users are using your language, then by all means leave classes out.
+사용자가 프로그램을 객체의 범주로 표현하고 싶다면, 언어에 클래스를 구워 넣으면 그렇게 하는 용이성이 증가하며, 바라건대 추가된 복잡성을 지불할 만큼 충분히 큰 마진으로 증가합니다. 하지만 사용자가 언어를 그렇게 사용하지 않는다면, 모든 수단을 동원하여 클래스를 생략하십시오.
 
 </div>
 

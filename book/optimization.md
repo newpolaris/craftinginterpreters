@@ -1,173 +1,84 @@
-> The evening's the best part of the day. You've done your day's work. Now you
-> can put your feet up and enjoy it.
+> 저녁은 하루 중 가장 좋은 시간이다. 하루의 일을 마쳤다. 이제 발을 뻗고 즐길 수 있다.
 >
-> <cite>Kazuo Ishiguro, <em>The Remains of the Day</em></cite>
+> <cite>가즈오 이시구로, <em>남아있는 나날</em></cite>
 
-If I still lived in New Orleans, I'd call this chapter a *lagniappe*, a little
-something extra given for free to a customer. You've got a whole book and a
-complete virtual machine already, but I want you to have some more fun hacking
-on clox. This time, we're going for pure performance. We'll apply two very
-different optimizations to our virtual machine.  In the process, you'll get a
-feel for measuring and improving the performance of a language implementation --
-or any program, really.
+제가 아직 뉴올리언스에 살았다면, 이 장을 *라냐프(lagniappe)*, 즉 고객에게 무료로 제공되는 작은 덤이라고 불렀을 것입니다. 이미 책 한 권과 완전한 가상 머신을 가지고 있지만, clox를 해킹하는 재미를 더 느끼셨으면 합니다. 이번에는 순수한 성능을 목표로 합니다. 가상 머신에 두 가지 매우 다른 최적화를 적용할 것입니다. 그 과정에서 언어 구현(또는 어떤 프로그램이든)의 성능을 측정하고 개선하는 감각을 익히게 될 것입니다.
 
-## Measuring Performance
+## 성능 측정
 
-**Optimization** means taking a working application and improving its
-performance. An optimized program does the same thing, it just takes less
-resources to do so. The resource we usually think of when optimizing is runtime
-speed, but it can also be important to reduce memory usage, startup time,
-persistent storage size, or network bandwidth. All physical resources have some
-cost -- even if the cost is mostly in wasted human time -- so optimization work
-often pays off.
+**최적화**는 작동하는 애플리케이션을 가져와 성능을 개선하는 것을 의미합니다. 최적화된 프로그램은 동일한 작업을 수행하지만, 그렇게 하는 데 더 적은 리소스를 사용합니다. 최적화할 때 우리가 보통 생각하는 리소스는 런타임 속도이지만, 메모리 사용량, 시작 시간, 영구 저장소 크기 또는 네트워크 대역폭을 줄이는 것도 중요할 수 있습니다. 모든 물리적 리소스에는 비용이 따르므로(비용이 대부분 낭비되는 인적 시간이라 할지라도) 최적화 작업은 종종 성과를 거둡니다.
 
-There was a time in the early days of computing that a skilled programmer could
-hold the entire hardware architecture and compiler pipeline in their head and
-understand a program's performance just by thinking real hard. Those days are
-long gone, separated from the present by microcode, cache lines, branch
-prediction, deep compiler pipelines, and mammoth instruction sets. We like to
-pretend C is a "low-level" language, but the stack of technology between
+컴퓨팅 초창기에는 숙련된 프로그래머가 전체 하드웨어 아키텍처와 컴파일러 파이프라인을 머릿속에 담고 열심히 생각하는 것만으로 프로그램의 성능을 이해할 수 있었던 시절이 있었습니다. 그 시절은 마이크로코드, 캐시 라인, 분기 예측, 깊은 컴파일러 파이프라인, 거대한 명령어 집합에 의해 현재와 분리되어 오래 전에 사라졌습니다. 우리는 C가 "저수준" 언어라고 생각하는 척하지만, 다음과 같은 기술 스택은
 
 ```c
 printf("Hello, world!");
 ```
 
-and a greeting appearing on screen is now perilously tall.
+화면에 인사가 나타나는 것은 이제 위태롭게 높습니다.
 
-Optimization today is an empirical science. Our program is a border collie
-sprinting through the hardware's obstacle course. If we want her to reach the
-end faster, we can't just sit and ruminate on canine physiology until
-enlightenment strikes. Instead, we need to *observe* her performance, see where
-she stumbles, and then find faster paths for her to take.
+오늘날 최적화는 경험적 과학입니다. 우리 프로그램은 하드웨어의 장애물 코스를 질주하는 보더 콜리입니다. 그녀가 더 빨리 끝에 도달하기를 원한다면, 깨달음이 올 때까지 앉아서 개 생리학에 대해 숙고할 수 없습니다. 대신, 우리는 그녀의 성능을 *관찰*하고, 어디서 비틀거리는지 보고, 그녀가 취할 수 있는 더 빠른 경로를 찾아야 합니다.
 
-Much like agility training is particular to one dog and one obstacle course, we
-can't assume that our virtual machine optimizations will make *all* Lox programs
-run faster on *all* hardware. Different Lox programs stress different areas of
-the VM, and different architectures have their own strengths and weaknesses.
+민첩성 훈련이 한 마리의 개와 하나의 장애물 코스에 특정한 것처럼, 가상 머신 최적화가 *모든* Lox 프로그램을 *모든* 하드웨어에서 더 빠르게 실행할 것이라고 가정할 수 없습니다. 다른 Lox 프로그램은 VM의 다른 영역에 스트레스를 주고, 다른 아키텍처는 고유한 강점과 약점을 가지고 있습니다.
 
-### Benchmarks
+### 벤치마크
 
-When we add new functionality, we validate correctness by writing tests -- Lox
-programs that use a feature and validate the VM's behavior. Tests pin down
-semantics and ensure we don't break existing features when we add new ones. We
-have similar needs when it comes to performance:
+새로운 기능을 추가할 때, 우리는 기능을 사용하고 VM의 동작을 검증하는 Lox 프로그램인 테스트를 작성하여 정확성을 검증합니다. 테스트는 의미를 고정하고 새로운 기능을 추가할 때 기존 기능을 깨뜨리지 않도록 보장합니다. 성능과 관련하여도 비슷한 요구 사항이 있습니다:
 
-1.  How do we validate that an optimization *does* improve performance, and by
-    how much?
+1.  최적화가 성능을 *개선*하는지, 그리고 얼마나 개선하는지 어떻게 검증합니까?
 
-2.  How do we ensure that other unrelated changes don't *regress* performance?
+2.  관련 없는 다른 변경 사항이 성능을 *저하*시키지 않도록 어떻게 보장합니까?
 
-The Lox programs we write to accomplish those goals are **benchmarks**. These
-are carefully crafted programs that stress some part of the language
-implementation. They measure not *what* the program does, but how <span
-name="much">*long*</span> it takes to do it.
+이러한 목표를 달성하기 위해 작성하는 Lox 프로그램은 **벤치마크**입니다. 이것들은 언어 구현의 일부에 스트레스를 주는 신중하게 만들어진 프로그램입니다. 프로그램이 *무엇을* 하는지가 아니라, 그것을 하는 데 <span
+name="much">*얼마나*</span> 걸리는지를 측정합니다.
 
 <aside name="much">
 
-Most benchmarks measure running time. But, of course, you'll eventually find
-yourself needing to write benchmarks that measure memory allocation, how much
-time is spent in the garbage collector, startup time, etc.
+대부분의 벤치마크는 실행 시간을 측정합니다. 하지만 물론, 결국에는 메모리 할당, 가비지 수집기에서 보낸 시간, 시작 시간 등을 측정하는 벤치마크를 작성해야 할 것입니다.
 
 </aside>
 
-By measuring the performance of a benchmark before and after a change, you can
-see what your change does. When you land an optimization, all of the tests
-should behave exactly the same as they did before, but hopefully the benchmarks
-run faster.
+변경 전후에 벤치마크의 성능을 측정하여 변경 사항이 무엇을 하는지 확인할 수 있습니다. 최적화를 적용하면 모든 테스트는 이전과 정확히 동일하게 동작해야 하지만, 바라건대 벤치마크는 더 빨리 실행될 것입니다.
 
-Once you have an entire <span name="js">*suite*</span> of benchmarks, you can
-measure not just *that* an optimization changes performance, but on which
-*kinds* of code. Often you'll find that some benchmarks get faster while others
-get slower. Then you have to make hard decisions about what kinds of code your
-language implementation optimizes for.
+<span name="js">*스위트*</span> 전체의 벤치마크가 있으면, 최적화가 성능을 *변경*하는지뿐만 아니라 어떤 *종류*의 코드에서 변경하는지도 측정할 수 있습니다. 종종 일부 벤치마크는 더 빨라지고 다른 벤치마크는 더 느려지는 것을 발견할 것입니다. 그러면 언어 구현이 어떤 종류의 코드를 최적화할지에 대해 어려운 결정을 내려야 합니다.
 
-The suite of benchmarks you choose to write is a key part of that decision. In
-the same way that your tests encode your choices around what correct behavior
-looks like, your benchmarks are the embodiment of your priorities when it comes
-to performance. They will guide which optimizations you implement, so choose
-your benchmarks carefully, and don't forget to periodically reflect on whether
-they are helping you reach your larger goals.
+작성하기로 선택한 벤치마크 스위트는 해당 결정의 핵심 부분입니다. 테스트가 올바른 동작이 어떤 모습인지에 대한 선택을 인코딩하는 것과 같은 방식으로, 벤치마크는 성능과 관련하여 우선 순위의 구체화입니다. 그것들은 어떤 최적화를 구현할지 안내할 것이므로, 벤치마크를 신중하게 선택하고, 그것들이 더 큰 목표를 달성하는 데 도움이 되는지 주기적으로 성찰하는 것을 잊지 마십시오.
 
 <aside name="js">
 
-In the early proliferation of JavaScript VMs, the first widely used benchmark
-suite was SunSpider from WebKit. During the browser wars, marketing folks used
-SunSpider results to claim their browser was fastest. That highly incentivized
-VM hackers to optimize to those benchmarks.
+초기 자바스크립트 VM이 확산될 때, 처음으로 널리 사용된 벤치마크 스위트는 WebKit의 SunSpider였습니다. 브라우저 전쟁 동안, 마케팅 담당자들은 SunSpider 결과를 사용하여 자신의 브라우저가 가장 빠르다고 주장했습니다. 이는 VM 해커들이 해당 벤치마크에 최적화하도록 강력하게 동기를 부여했습니다.
 
-Unfortunately, SunSpider programs often didn't match real-world JavaScript. They
-were mostly microbenchmarks -- tiny toy programs that completed quickly. Those
-benchmarks penalize complex just-in-time compilers that start off slower but get
-*much* faster once the JIT has had enough time to optimize and re-compile hot
-code paths. This put VM hackers in the unfortunate position of having to choose
-between making the SunSpider numbers get better, or actually optimizing the
-kinds of programs real users ran.
+불행히도, SunSpider 프로그램은 종종 실제 자바스크립트와 일치하지 않았습니다. 그것들은 대부분 마이크로벤치마크, 즉 빠르게 완료되는 작은 장난감 프로그램이었습니다. 이러한 벤치마크는 처음에는 느리지만 JIT가 핫 코드 경로를 최적화하고 다시 컴파일할 충분한 시간을 가졌을 때 *훨씬* 더 빨라지는 복잡한 JIT 컴파일러에 불리합니다. 이로 인해 VM 해커들은 SunSpider 수치를 개선하거나 실제 사용자가 실행하는 종류의 프로그램을 실제로 최적화하는 것 사이에서 선택해야 하는 불행한 입장에 처하게 되었습니다.
 
-Google's V8 team responded by sharing their Octane benchmark suite, which was
-closer to real-world code at the time. Years later, as JavaScript use patterns
-continued to evolve, even Octane outlived its usefulness. Expect that your
-benchmarks will evolve as your language's ecosystem does.
+구글의 V8 팀은 당시 실제 코드에 더 가까운 Octane 벤치마크 스위트를 공유하여 대응했습니다. 몇 년 후, 자바스크립트 사용 패턴이 계속 진화함에 따라 Octane조차도 유용성을 잃었습니다. 언어의 생태계가 진화함에 따라 벤치마크도 진화할 것으로 예상하십시오.
 
-Remember, the ultimate goal is to make *user programs* faster, and benchmarks
-are only a proxy for that.
+궁극적인 목표는 *사용자 프로그램*을 더 빠르게 만드는 것이며, 벤치마크는 단지 그것에 대한 대리인일 뿐이라는 것을 기억하십시오.
 
 </aside>
 
-Benchmarking is a subtle art. Like tests, you need to balance not overfitting to
-your implementation while ensuring that the benchmark does actually tickle the
-code paths that you care about. When you measure performance, you need to
-compensate for variance caused by CPU throttling, caching, and other weird
-hardware and operating system quirks. I won't give you a whole sermon here,
-but treat benchmarking as its own skill that improves with practice.
+벤치마킹은 미묘한 기술입니다. 테스트와 마찬가지로, 구현에 과적합되지 않도록 하면서 벤치마크가 실제로 관심 있는 코드 경로를 자극하도록 보장하는 것 사이의 균형을 맞춰야 합니다. 성능을 측정할 때, CPU 스로틀링, 캐싱 및 기타 이상한 하드웨어 및 운영 체제 특성으로 인한 분산을 보정해야 합니다. 여기서 설교를 하지는 않겠지만, 벤치마킹을 연습을 통해 향상되는 별도의 기술로 취급하십시오.
 
-### Profiling
+### 프로파일링
 
-OK, so you've got a few benchmarks now. You want to make them go faster. Now
-what? First of all, let's assume you've done all the obvious, easy work. You are
-using the right algorithms and data structures -- or, at least, you aren't using
-ones that are aggressively wrong. I don't consider using a hash table instead of
-a linear search through a huge unsorted array "optimization" so much as "good
-software engineering".
+좋아요, 이제 몇 가지 벤치마크가 있습니다. 더 빠르게 만들고 싶습니다. 이제 무엇을 해야 할까요? 우선, 모든 명백하고 쉬운 작업을 마쳤다고 가정합시다. 올바른 알고리즘과 데이터 구조를 사용하고 있습니다. 적어도 공격적으로 잘못된 것을 사용하고 있지는 않습니다. 거대한 정렬되지 않은 배열을 통한 선형 검색 대신 해시 테이블을 사용하는 것을 "최적화"라고 생각하지 않고 "좋은 소프트웨어 엔지니어링"이라고 생각합니다.
 
-Since the hardware is too complex to reason about our program's performance from
-first principles, we have to go out into the field. That means *profiling*. A
-**profiler**, if you've never used one, is a tool that runs your <span
-name="program">program</span> and tracks hardware resource use as the code
-executes. Simple ones show you how much time was spent in each function in your
-program. Sophisticated ones log data cache misses, instruction cache misses,
-branch mispredictions, memory allocations, and all sorts of other metrics.
+하드웨어가 너무 복잡해서 우리 프로그램의 성능을 첫 번째 원칙에서 추론할 수 없으므로, 현장으로 나가야 합니다. 즉, *프로파일링*입니다. **프로파일러**는, 사용해 본 적이 없다면, <span
+name="program">프로그램</span>을 실행하고 코드가 실행될 때 하드웨어 리소스 사용을 추적하는 도구입니다. 간단한 것은 프로그램의 각 함수에서 얼마나 많은 시간이 소요되었는지 보여줍니다. 정교한 것은 데이터 캐시 미스, 명령어 캐시 미스, 분기 예측 실패, 메모리 할당 및 기타 모든 종류의 메트릭을 기록합니다.
 
 <aside name="program">
 
-"Your program" here means the Lox VM itself running some *other* Lox program. We
-are trying to optimize clox, not the user's Lox script. Of course, the choice of
-which Lox program to load into our VM will highly affect which parts of clox get
-stressed, which is why benchmarks are so important.
+여기서 "당신의 프로그램"은 *다른* Lox 프로그램을 실행하는 Lox VM 자체를 의미합니다. 우리는 clox를 최적화하려고 하는 것이지, 사용자의 Lox 스크립트를 최적화하려는 것이 아닙니다. 물론, VM에 로드할 Lox 프로그램을 선택하는 것은 clox의 어떤 부분이 스트레스를 받는지에 큰 영향을 미치므로, 벤치마크가 매우 중요합니다.
 
-A profiler *won't* show us how much time is spent in each *Lox* function in the
-script being run. We'd have to write our own "Lox profiler" to do that, which is
-slightly out of scope for this book.
+프로파일러는 실행 중인 스크립트의 각 *Lox* 함수에서 얼마나 많은 시간이 소요되었는지 보여주지 *않습니다*. 그렇게 하려면 우리 자신의 "Lox 프로파일러"를 작성해야 하며, 이는 이 책의 범위를 약간 벗어납니다.
 
 </aside>
 
-There are many profilers out there for various operating systems and languages.
-On whatever platform you program, it's worth getting familiar with a decent
-profiler. You don't need to be a master. I have learned things within minutes of
-throwing a program at a profiler that would have taken me *days* to discover on
-my own through trial and error. Profilers are wonderful, magical tools.
+다양한 운영 체제 및 언어에 대한 많은 프로파일러가 있습니다. 어떤 플랫폼에서 프로그래밍하든, 괜찮은 프로파일러에 익숙해지는 것이 좋습니다. 마스터가 될 필요는 없습니다. 저는 시행착오를 통해 *며칠*이 걸렸을 것을 프로파일러에 프로그램을 던져 넣은 지 몇 분 만에 배운 적이 있습니다. 프로파일러는 훌륭하고 마법 같은 도구입니다.
 
-## Faster Hash Table Probing
+## 더 빠른 해시 테이블 탐색
 
-Enough pontificating, let's get some performance charts going up and to the
-right. The first optimization we'll do, it turns out, is about the *tiniest*
-possible change we could make to our VM.
+설교는 그만하고, 성능 차트를 위로, 오른쪽으로 올려봅시다. 우리가 할 첫 번째 최적화는, 알고 보니, VM에 할 수 있는 *가장 작은* 가능한 변경에 관한 것입니다.
 
-When I first got the bytecode virtual machine that clox is descended from
-working, I did what any self-respecting VM hacker would do. I cobbled together a
-couple of benchmarks, fired up a profiler, and ran those scripts through my
-interpreter. In a dynamically typed language like Lox, a large fraction of user
-code is field accesses and method calls, so one of my benchmarks looked
-something like this:
+clox가 파생된 바이트코드 가상 머신을 처음 작동시켰을 때, 저는 자존심 있는 VM 해커라면 누구나 할 일을 했습니다. 몇 가지 벤치마크를 급조하고, 프로파일러를 실행하고, 해당 스크립트를 인터프리터를 통해 실행했습니다. Lox와 같은 동적으로 타입이 지정된 언어에서는 사용자 코드의 상당 부분이 필드 액세스 및 메소드 호출이므로, 제 벤치마크 중 하나는 다음과 같았습니다:
 
 ```lox
 class Zoo {
@@ -205,66 +116,32 @@ print sum;
 
 <aside name="sum" class="bottom">
 
-Another thing this benchmark is careful to do is *use* the result of the code it
-executes. By calculating a rolling sum and printing the result, we ensure the VM
-*must* execute all that Lox code. This is an important habit. Unlike our simple
-Lox VM, many compilers do aggressive dead code elimination and are smart enough
-to discard a computation whose result is never used.
+이 벤치마크가 신중하게 하는 또 다른 것은 실행하는 코드의 결과를 *사용*하는 것입니다. 롤링 합계를 계산하고 결과를 인쇄함으로써, VM이 모든 Lox 코드를 *반드시* 실행하도록 보장합니다. 이것은 중요한 습관입니다. 우리의 간단한 Lox VM과 달리, 많은 컴파일러는 공격적인 데드 코드 제거를 수행하며, 결과가 사용되지 않는 계산을 버릴 만큼 똑똑합니다.
 
-Many a programming language hacker has been impressed by the blazing performance
-of a VM on some benchmark, only to realize that it's because the compiler
-optimized the entire benchmark program away to nothing.
+많은 프로그래밍 언어 해커들이 어떤 벤치마크에서 VM의 놀라운 성능에 감명받았지만, 컴파일러가 전체 벤치마크 프로그램을 아무것도 아닌 것으로 최적화했기 때문이라는 것을 깨달았습니다.
 
 </aside>
 
-If you've never seen a benchmark before, this might seem ludicrous. *What* is
-going on here? The program itself doesn't intend to <span name="sum">do</span>
-anything useful. What it does do is call a bunch of methods and access a bunch
-of fields since those are the parts of the language we're interested in. Fields
-and methods live in hash tables, so it takes care to populate at least a <span
-name="more">*few*</span> interesting keys in those tables. That is all wrapped
-in a big loop to ensure our profiler has enough execution time to dig in and see
-where the cycles are going.
+벤치마크를 본 적이 없다면, 이것은 우스꽝스러워 보일 수 있습니다. *무슨* 일이 일어나고 있는 걸까요? 프로그램 자체는 유용한 <span name="sum">일</span>을 할 의도가 없습니다. 그것이 하는 일은 우리가 관심 있는 언어의 부분인 메소드를 많이 호출하고 필드를 많이 액세스하는 것입니다. 필드와 메소드는 해시 테이블에 있으므로, 해당 테이블에 적어도 <span
+name="more">*몇 가지*</span> 흥미로운 키를 채우도록 주의합니다. 그것은 모두 프로파일러가 주기를 파고들어 어디로 가는지 볼 수 있을 만큼 충분한 실행 시간을 갖도록 보장하기 위해 큰 루프로 감싸여 있습니다.
 
 <aside name="more">
 
-If you really want to benchmark hash table performance, you should use many
-tables of different sizes. The six keys we add to each table here aren't even
-enough to get over our hash table's eight-element minimum threshold. But I
-didn't want to throw an enormous benchmark script at you. Feel free to add more
-critters and treats if you like.
+해시 테이블 성능을 정말로 벤치마킹하고 싶다면, 다양한 크기의 많은 테이블을 사용해야 합니다. 여기에 각 테이블에 추가하는 6개의 키는 해시 테이블의 8개 요소 최소 임계값을 넘기에도 충분하지 않습니다. 하지만 거대한 벤치마크 스크립트를 던지고 싶지는 않았습니다. 원한다면 더 많은 동물과 간식을 추가하십시오.
 
 </aside>
 
-Before I tell you what my profiler showed me, spend a minute taking a few
-guesses. Where in clox's codebase do you think the VM spent most of its time? Is
-there any code we've written in previous chapters that you suspect is
-particularly slow?
+제 프로파일러가 무엇을 보여줬는지 말하기 전에, 잠시 시간을 내어 몇 가지 추측을 해보십시오. clox의 코드베이스 어디에서 VM이 대부분의 시간을 보냈다고 생각하십니까? 이전 장에서 작성한 코드 중 특히 느리다고 의심되는 코드가 있습니까?
 
-Here's what I found: Naturally, the function with the greatest inclusive time is
-`run()`. (**Inclusive time** means the total time spent in some function and all
-other functions it calls -- the total time between when you enter the function
-and when it returns.) Since `run()` is the main bytecode execution loop, it
-drives everything.
+제가 찾은 것은 다음과 같습니다: 당연히, 가장 큰 포괄 시간을 가진 함수는 `run()`입니다. (**포괄 시간**은 어떤 함수와 그것이 호출하는 모든 다른 함수에서 보낸 총 시간, 즉 함수에 들어갈 때와 반환할 때 사이의 총 시간을 의미합니다.) `run()`이 주 바이트코드 실행 루프이므로, 모든 것을 구동합니다.
 
-Inside `run()`, there are small chunks of time sprinkled in various cases in the
-bytecode switch for common instructions like `OP_POP`, `OP_RETURN`, and
-`OP_ADD`. The big heavy instructions are `OP_GET_GLOBAL` with 17% of the
-execution time, `OP_GET_PROPERTY` at 12%, and `OP_INVOKE` which takes a whopping
-42% of the total running time.
+`run()` 내부에는 `OP_POP`, `OP_RETURN`, `OP_ADD`와 같은 일반적인 명령어에 대한 바이트코드 스위치의 다양한 케이스에 작은 시간 덩어리가 흩어져 있습니다. 무거운 명령어는 실행 시간의 17%를 차지하는 `OP_GET_GLOBAL`, 12%를 차지하는 `OP_GET_PROPERTY`, 그리고 총 실행 시간의 무려 42%를 차지하는 `OP_INVOKE`입니다.
 
-So we've got three hotspots to optimize? Actually, no. Because it turns out
-those three instructions spend almost all of their time inside calls to the same
-function: `tableGet()`. That function claims a whole 72% of the execution time
-(again, inclusive). Now, in a dynamically typed language, we expect to spend a
-fair bit of time looking stuff up in hash tables -- it's sort of the price of
-dynamism. But, still, *wow.*
+그래서 최적화할 핫스팟이 세 개 있습니까? 사실, 아닙니다. 왜냐하면 해당 세 명령어가 거의 모든 시간을 동일한 함수인 `tableGet()`에 대한 호출 내에서 보내기 때문입니다. 해당 함수는 전체 실행 시간의 72%를 차지합니다(다시 말하지만, 포괄적). 이제, 동적으로 타입이 지정된 언어에서는 해시 테이블에서 물건을 찾는 데 상당한 시간을 보낼 것으로 예상합니다. 그것은 역동성의 대가입니다. 하지만, 그래도, *와우.*
 
-### Slow key wrapping
+### 느린 키 래핑
 
-If you take a look at `tableGet()`, you'll see it's mostly a wrapper around a
-call to `findEntry()` where the actual hash table lookup happens. To refresh
-your memory, here it is in full:
+`tableGet()`을 살펴보면, 실제 해시 테이블 조회가 발생하는 `findEntry()`에 대한 호출을 감싸는 래퍼가 대부분이라는 것을 알 수 있습니다. 기억을 되살리기 위해, 전체 내용은 다음과 같습니다:
 
 ```c
 static Entry* findEntry(Entry* entries, int capacity,
@@ -292,435 +169,234 @@ static Entry* findEntry(Entry* entries, int capacity,
 }
 ```
 
-When running that previous benchmark -- on my machine, at least -- the VM spends
-70% of the total execution time on *one line* in this function. Any guesses as
-to which one? No? It's this:
+이전 벤치마크를 실행할 때(적어도 제 컴퓨터에서는), VM은 이 함수의 *한 줄*에 총 실행 시간의 70%를 보냅니다. 어느 것인지 추측할 수 있습니까? 아니요? 이것입니다:
 
 ```c
   uint32_t index = key->hash % capacity;
 ```
 
-That pointer dereference isn't the problem. It's the little `%`. It turns out
-the modulo operator is *really* slow. Much slower than other <span
-name="division">arithmetic</span> operators. Can we do something better?
+해당 포인터 역참조는 문제가 아닙니다. 작은 `%`입니다. 모듈로 연산자는 *정말* 느리다는 것이 밝혀졌습니다. 다른 <span
+name="division">산술</span> 연산자보다 훨씬 느립니다. 더 나은 것을 할 수 있을까요?
 
 <aside name="division">
 
-Pipelining makes it hard to talk about the performance of an individual CPU
-instruction, but to give you a feel for things, division and modulo are about
-30-50 *times* slower than addition and subtraction on x86.
+파이프라이닝은 개별 CPU 명령어의 성능에 대해 이야기하기 어렵게 만들지만, 감을 잡기 위해, x86에서 나눗셈과 모듈로는 덧셈과 뺄셈보다 약 30-50 *배* 느립니다.
 
 </aside>
 
-In the general case, it's really hard to re-implement a fundamental arithmetic
-operator in user code in a way that's faster than what the CPU itself can do.
-After all, our C code ultimately compiles down to the CPU's own arithmetic
-operations. If there were tricks we could use to go faster, the chip would
-already be using them.
+일반적인 경우, CPU 자체가 할 수 있는 것보다 더 빠른 방식으로 사용자 코드에서 기본 산술 연산자를 다시 구현하는 것은 정말 어렵습니다. 결국, 우리 C 코드는 궁극적으로 CPU 자체의 산술 연산으로 컴파일됩니다. 더 빨리 갈 수 있는 트릭이 있었다면, 칩은 이미 그것들을 사용하고 있었을 것입니다.
 
-However, we can take advantage of the fact that we know more about our problem
-than the CPU does. We use modulo here to take a key string's hash code and
-wrap it to fit within the bounds of the table's entry array. That array starts
-out at eight elements and grows by a factor of two each time. We know -- and the
-CPU and C compiler do not -- that our table's size is always a power of two.
+그러나, 우리는 CPU가 아는 것보다 우리 문제에 대해 더 많이 안다는 사실을 이용할 수 있습니다. 우리는 여기서 모듈로를 사용하여 키 문자열의 해시 코드를 가져와 테이블의 항목 배열 범위 내에 맞도록 래핑합니다. 해당 배열은 8개 요소로 시작하여 매번 2의 배수로 증가합니다. 우리는 테이블의 크기가 항상 2의 거듭제곱이라는 것을 알고 있으며, CPU와 C 컴파일러는 그렇지 않습니다.
 
-Because we're clever bit twiddlers, we know a faster way to calculate the
-remainder of a number modulo a power of two: **bit masking**. Let's say we want
-to calculate 229 modulo 64. The answer is 37, which is not particularly apparent
-in decimal, but is clearer when you view those numbers in binary:
+우리는 영리한 비트 조작가이기 때문에, 2의 거듭제곱으로 나눈 숫자의 나머지를 계산하는 더 빠른 방법을 알고 있습니다: **비트 마스킹**. 229를 64로 나눈 나머지를 계산하고 싶다고 가정해 봅시다. 답은 37이며, 10진수에서는 그다지 명확하지 않지만, 해당 숫자를 이진수로 보면 더 명확합니다:
 
-<img src="image/optimization/mask.png" alt="The bit patterns resulting from 229 % 64 = 37 and 229 &amp; 63 = 37." />
+<img src="image/optimization/mask.png" alt="229 % 64 = 37 및 229 & 63 = 37의 결과 비트 패턴입니다." />
 
-On the left side of the illustration, notice how the result (37) is simply the
-dividend (229) with the highest two bits shaved off? Those two highest bits are
-the bits at or to the left of the divisor's single 1 bit.
+그림의 왼쪽에서, 결과(37)가 단순히 피제수(229)에서 가장 높은 두 비트를 깎아낸 것임을 주목하십시오. 해당 두 가장 높은 비트는 제수의 단일 1 비트의 왼쪽에 있거나 그 왼쪽에 있는 비트입니다.
 
-On the right side, we get the same result by taking 229 and bitwise <span
-class="small-caps">AND</span>-ing it with 63, which is one less than our
-original power of two divisor. Subtracting one from a power of two gives you a
-series of 1 bits. That is exactly the mask we need in order to strip out those
-two leftmost bits.
+오른쪽에서는, 229를 가져와 원래 2의 거듭제곱 제수보다 1 작은 63과 비트 단위 <span
+class="small-caps">AND</span> 연산을 하여 동일한 결과를 얻습니다. 2의 거듭제곱에서 1을 빼면 1 비트의 연속이 됩니다. 그것이 바로 왼쪽 두 비트를 제거하는 데 필요한 마스크입니다.
 
-In other words, you can calculate a number modulo any power of two by simply
-<span class="small-caps">AND</span>-ing it with that power of two minus one. I'm
-not enough of a mathematician to *prove* to you that this works, but if you
-think it through, it should make sense. We can replace that slow modulo operator
-with a very fast decrement and bitwise <span class="small-caps">AND</span>. We
-simply change the offending line of code to this:
+즉, 2의 거듭제곱으로 나눈 숫자의 나머지는 단순히 해당 2의 거듭제곱에서 1을 뺀 값과 <span class="small-caps">AND</span> 연산을 하여 계산할 수 있습니다. 저는 이것이 작동한다는 것을 *증명*할 만큼 수학자는 아니지만, 생각해 보면 이해가 될 것입니다. 우리는 느린 모듈로 연산자를 매우 빠른 감소 및 비트 단위 <span class="small-caps">AND</span>로 바꿀 수 있습니다. 우리는 단순히 문제의 코드 줄을 다음과 같이 변경합니다:
 
 ^code initial-index (2 before, 1 after)
 
-CPUs love bitwise operators, so it's hard to <span name="sub">improve</span> on that. 
+CPU는 비트 단위 연산자를 좋아하므로, 그것을 <span name="sub">개선</span>하기는 어렵습니다.
 
 <aside name="sub">
 
-Another potential improvement is to eliminate the decrement by storing the bit
-mask directly instead of the capacity. In my tests, that didn't make a
-difference. Instruction pipelining makes some operations essentially free if the
-CPU is bottlenecked elsewhere.
+또 다른 잠재적인 개선 사항은 용량 대신 비트 마스크를 직접 저장하여 감소를 제거하는 것입니다. 제 테스트에서는 차이가 없었습니다. 명령어 파이프라이닝은 CPU가 다른 곳에서 병목 현상을 겪고 있는 경우 일부 연산을 본질적으로 무료로 만듭니다.
 
 </aside>
 
-Our linear probing search may need to wrap around the end of the array, so there
-is another modulo in `findEntry()` to update.
+선형 탐색 검색은 배열 끝을 감싸야 할 수 있으므로, `findEntry()`에 업데이트할 다른 모듈로가 있습니다.
 
 ^code next-index (4 before, 1 after)
 
-This line didn't show up in the profiler since most searches don't wrap.
+대부분의 검색이 감싸지 않기 때문에 이 줄은 프로파일러에 나타나지 않았습니다.
 
-The `findEntry()` function has a sister function, `tableFindString()` that does
-a hash table lookup for interning strings. We may as well apply the same
-optimizations there too. This function is called only when interning strings,
-which wasn't heavily stressed by our benchmark. But a Lox program that created
-lots of strings might noticeably benefit from this change.
+`findEntry()` 함수에는 문자열을 인턴하기 위해 해시 테이블 조회를 수행하는 자매 함수인 `tableFindString()`이 있습니다. 거기에도 동일한 최적화를 적용하는 것이 좋습니다. 이 함수는 문자열을 인턴할 때만 호출되며, 우리 벤치마크에서는 크게 스트레스를 받지 않았습니다. 하지만 많은 문자열을 생성하는 Lox 프로그램은 이 변경으로 눈에 띄게 이점을 얻을 수 있습니다.
 
 ^code find-string-index (2 before, 2 after)
 
-And also when the linear probing wraps around.
+그리고 선형 탐색이 감쌀 때도 마찬가지입니다.
 
 ^code find-string-next (3 before, 1 after)
 
-Let's see if our fixes were worth it. I tweaked that zoological benchmark to
-count how many <span name="batch">batches</span> of 10,000 calls it can run in
-ten seconds. More batches equals faster performance. On my machine using the
-unoptimized code, the benchmark gets through 3,192 batches. After this
-optimization, that jumps to 6,249.
+우리의 수정이 가치가 있었는지 봅시다. 저는 해당 동물학적 벤치마크를 수정하여 10초 안에 10,000번의 호출 <span name="batch">배치</span>를 몇 번이나 실행할 수 있는지 계산하도록 했습니다. 더 많은 배치는 더 빠른 성능을 의미합니다. 제 컴퓨터에서 최적화되지 않은 코드를 사용하면, 벤치마크는 3,192개의 배치를 통과합니다. 이 최적화 후에는 6,249개로 증가합니다.
 
-<img src="image/optimization/hash-chart.png" alt="Bar chart comparing the performance before and after the optimization." />
+<img src="image/optimization/hash-chart.png" alt="최적화 전후의 성능을 비교하는 막대 차트입니다." />
 
-That's almost exactly twice as much work in the same amount of time. We made the
-VM twice as fast (usual caveat: on this benchmark). That is a massive win when
-it comes to optimization. Usually you feel good if you can claw a few percentage
-points here or there. Since methods, fields, and global variables are so
-prevalent in Lox programs, this tiny optimization improves performance across
-the board. Almost every Lox program benefits.
+동일한 시간에 거의 정확히 두 배의 작업을 수행합니다. VM을 두 배 빠르게 만들었습니다(일반적인 주의 사항: 이 벤치마크에서). 이것은 최적화와 관련하여 엄청난 승리입니다. 보통 여기서 몇 퍼센트 포인트를 얻으면 기분이 좋습니다. 메소드, 필드 및 전역 변수가 Lox 프로그램에서 매우 널리 퍼져 있기 때문에, 이 작은 최적화는 전반적인 성능을 향상시킵니다. 거의 모든 Lox 프로그램이 이점을 얻습니다.
 
 <aside name="batch">
 
-Our original benchmark fixed the amount of *work* and then measured the *time*.
-Changing the script to count how many batches of calls it can do in ten seconds
-fixes the time and measures the work. For performance comparisons, I like the
-latter measure because the reported number represents *speed*. You can directly
-compare the numbers before and after an optimization. When measuring execution
-time, you have to do a little arithmetic to get to a good relative measure of
-performance.
+원래 벤치마크는 *작업* 양을 고정하고 *시간*을 측정했습니다. 스크립트를 변경하여 10초 안에 몇 번의 호출 배치를 수행할 수 있는지 계산하면 시간이 고정되고 작업이 측정됩니다. 성능 비교를 위해, 보고된 숫자가 *속도*를 나타내기 때문에 후자의 측정을 선호합니다. 최적화 전후의 숫자를 직접 비교할 수 있습니다. 실행 시간을 측정할 때, 좋은 상대적 성능 측정치를 얻기 위해 약간의 산술을 해야 합니다.
 
 </aside>
 
-Now, the point of this section is *not* that the modulo operator is profoundly
-evil and you should stamp it out of every program you ever write. Nor is it that
-micro-optimization is a vital engineering skill. It's rare that a performance
-problem has such a narrow, effective solution. We got lucky.
+이제, 이 섹션의 요점은 모듈로 연산자가 심오하게 사악하고 작성하는 모든 프로그램에서 없애야 한다는 것이 *아닙니다*. 또한 마이크로 최적화가 중요한 엔지니어링 기술이라는 것도 아닙니다. 성능 문제가 그렇게 좁고 효과적인 해결책을 갖는 경우는 드뭅니다. 우리는 운이 좋았습니다.
 
-The point is that we didn't *know* that the modulo operator was a performance
-drain until our profiler told us so. If we had wandered around our VM's codebase
-blindly guessing at hotspots, we likely wouldn't have noticed it. What I want
-you to take away from this is how important it is to have a profiler in your
-toolbox.
+요점은 프로파일러가 알려주기 전까지는 모듈로 연산자가 성능 저하의 원인이라는 것을 *몰랐다*는 것입니다. VM의 코드베이스를 맹목적으로 돌아다니며 핫스팟을 추측했다면, 아마도 그것을 알아차리지 못했을 것입니다. 제가 여러분이 여기서 얻기를 바라는 것은 프로파일러를 도구 상자에 두는 것이 얼마나 중요한지입니다.
 
-To reinforce that point, let's go ahead and run the original benchmark in our
-now-optimized VM and see what the profiler shows us. On my machine, `tableGet()`
-is still a fairly large chunk of execution time. That's to be expected for a
-dynamically typed language. But it has dropped from 72% of the total execution
-time down to 35%. That's much more in line with what we'd like to see and shows
-that our optimization didn't just make the program faster, but made it faster
-*in the way we expected*. Profilers are as useful for verifying solutions as
-they are for discovering problems.
+그 점을 강화하기 위해, 이제 최적화된 VM에서 원래 벤치마크를 실행하고 프로파일러가 무엇을 보여주는지 봅시다. 제 컴퓨터에서는 `tableGet()`이 여전히 실행 시간의 상당히 큰 부분을 차지합니다. 동적으로 타입이 지정된 언어에서는 예상되는 일입니다. 하지만 총 실행 시간의 72%에서 35%로 떨어졌습니다. 이것은 우리가 보고 싶었던 것과 훨씬 더 일치하며, 우리의 최적화가 프로그램을 더 빠르게 만들었을 뿐만 아니라, *우리가 예상했던 방식*으로 더 빠르게 만들었다는 것을 보여줍니다. 프로파일러는 문제를 발견하는 것만큼이나 해결책을 검증하는 데에도 유용합니다.
 
-## NaN Boxing
+## NaN 박싱
 
-This next optimization has a very different feel. Thankfully, despite the odd
-name, it does not involve punching your grandmother. It's different, but not,
-like, *that* different. With our previous optimization, the profiler told us
-where the problem was, and we merely had to use some ingenuity to come up with a
-solution.
+다음 최적화는 매우 다른 느낌을 줍니다. 다행히도, 이상한 이름에도 불구하고, 할머니를 때리는 것과는 관련이 없습니다. 다르지만, 그렇게 *다르지는* 않습니다. 이전 최적화에서는 프로파일러가 문제가 어디에 있는지 알려주었고, 우리는 단지 독창성을 발휘하여 해결책을 생각해 내기만 하면 되었습니다.
 
-This optimization is more subtle, and its performance effects more scattered
-across the virtual machine. The profiler won't help us come up with this.
-Instead, it was invented by <span name="someone">someone</span> thinking deeply
-about the lowest levels of machine architecture.
+이 최적화는 더 미묘하고, 성능 효과는 가상 머신 전체에 더 흩어져 있습니다. 프로파일러는 이것을 생각해 내는 데 도움이 되지 않을 것입니다. 대신, 기계 아키텍처의 가장 낮은 수준에 대해 깊이 생각하는 <span name="someone">누군가</span>에 의해 발명되었습니다.
 
 <aside name="someone">
 
-I'm not sure who first came up with this trick. The earliest source I can find
-is David Gudeman's 1993 paper "Representing Type Information in Dynamically
-Typed Languages". Everyone else cites that. But Gudeman himself says the paper
-isn't novel work, but instead "gathers together a body of folklore".
+이 트릭을 누가 처음 생각해 냈는지 확실하지 않습니다. 제가 찾을 수 있는 가장 오래된 출처는 David Gudeman의 1993년 논문 "동적으로 타입이 지정된 언어에서 타입 정보 표현"입니다. 다른 모든 사람들은 그것을 인용합니다. 하지만 Gudeman 자신은 이 논문이 새로운 연구가 아니라 "민간 전승의 집합체"라고 말합니다.
 
-Maybe the inventor has been lost to the mists of time, or maybe it's been
-reinvented a number of times. Anyone who ruminates on IEEE 754 long enough
-probably starts thinking about trying to stuff something useful into all those
-unused NaN bits.
+아마도 발명가는 시간의 안개 속으로 사라졌거나, 여러 번 재발명되었을 것입니다. IEEE 754에 대해 충분히 오래 숙고하는 사람은 누구나 사용되지 않는 모든 NaN 비트에 유용한 것을 채워 넣으려고 생각하기 시작할 것입니다.
 
 </aside>
 
-Like the heading says, this optimization is called **NaN boxing** or sometimes
-**NaN tagging**. Personally I like the latter name because "boxing" tends to imply
-some kind of heap-allocated representation, but the former seems to be the more
-widely used term. This technique changes how we represent values in the VM.
+제목에서 알 수 있듯이, 이 최적화는 **NaN 박싱** 또는 때로는 **NaN 태깅**이라고 합니다. 개인적으로 저는 후자의 이름을 좋아합니다. "박싱"은 일종의 힙 할당 표현을 의미하는 경향이 있지만, 전자가 더 널리 사용되는 용어인 것 같습니다. 이 기술은 VM에서 값을 나타내는 방식을 변경합니다.
 
-On a 64-bit machine, our Value type takes up 16 bytes. The struct has two
-fields, a type tag and a union for the payload. The largest fields in the union
-are an Obj pointer and a double, which are both 8 bytes. To keep the union field
-aligned to an 8-byte boundary, the compiler adds padding after the tag too:
+64비트 컴퓨터에서, 우리 Value 유형은 16바이트를 차지합니다. 구조체에는 두 개의 필드, 즉 타입 태그와 페이로드에 대한 공용체가 있습니다. 공용체에서 가장 큰 필드는 Obj 포인터와 double이며, 둘 다 8바이트입니다. 공용체 필드를 8바이트 경계에 맞추기 위해, 컴파일러는 태그 뒤에도 패딩을 추가합니다:
 
-<img src="image/optimization/union.png" alt="Byte layout of the 16-byte tagged union Value." />
+<img src="image/optimization/union.png" alt="16바이트 태그된 공용체 Value의 바이트 레이아웃입니다." />
 
-That's pretty big. If we could cut that down, then the VM could pack more values
-into the same amount of memory. Most computers have plenty of RAM these days, so
-the direct memory savings aren't a huge deal. But a smaller representation means
-more Values fit in a cache line. That means fewer cache misses, which affects
-*speed*.
+꽤 큽니다. 그것을 줄일 수 있다면, VM은 동일한 양의 메모리에 더 많은 값을 담을 수 있습니다. 요즘 대부분의 컴퓨터에는 RAM이 충분하므로, 직접적인 메모리 절약은 큰 문제가 아닙니다. 하지만 더 작은 표현은 더 많은 Value가 캐시 라인에 들어갈 수 있음을 의미합니다. 이는 캐시 미스가 줄어들어 *속도*에 영향을 미칩니다.
 
-If Values need to be aligned to their largest payload size, and a Lox number or
-Obj pointer needs a full 8 bytes, how can we get any smaller? In a dynamically
-typed language like Lox, each value needs to carry not just its payload, but
-enough additional information to determine the value's type at runtime. If a Lox
-number is already using the full 8 bytes, where could we squirrel away a couple
-of extra bits to tell the runtime "this is a number"?
+Value가 가장 큰 페이로드 크기에 맞춰 정렬되어야 하고, Lox 숫자나 Obj 포인터가 전체 8바이트를 필요로 한다면, 어떻게 더 작게 만들 수 있을까요? Lox와 같은 동적으로 타입이 지정된 언어에서는 각 값이 페이로드뿐만 아니라 런타임에 값의 타입을 결정하기에 충분한 추가 정보도 전달해야 합니다. Lox 숫자가 이미 전체 8바이트를 사용하고 있다면, 런타임에 "이것은 숫자입니다"라고 알리기 위해 몇 개의 추가 비트를 어디에 숨길 수 있을까요?
 
-This is one of the perennial problems for dynamic language hackers. It
-particularly bugs them because statically typed languages don't generally have
-this problem. The type of each value is known at compile time, so no extra
-memory is needed at runtime to track it. When your C compiler compiles a 32-bit
-int, the resulting variable gets *exactly* 32 bits of storage.
+이것은 동적 언어 해커들의 영원한 문제 중 하나입니다. 정적으로 타입이 지정된 언어는 일반적으로 이 문제가 없기 때문에 특히 그들을 괴롭힙니다. 각 값의 타입은 컴파일 타임에 알려져 있으므로, 런타임에 그것을 추적하기 위해 추가 메모리가 필요하지 않습니다. C 컴파일러가 32비트 int를 컴파일할 때, 결과 변수는 *정확히* 32비트의 저장 공간을 얻습니다.
 
-Dynamic language folks hate losing ground to the static camp, so they've come up
-with a number of very clever ways to pack type information and a payload into a
-small number of bits. NaN boxing is one of those. It's a particularly good fit
-for languages like JavaScript and Lua, where all numbers are double-precision
-floating point. Lox is in that same boat.
+동적 언어 사람들은 정적 진영에 밀리는 것을 싫어하므로, 타입 정보와 페이로드를 적은 수의 비트에 담는 매우 영리한 방법을 많이 고안했습니다. NaN 박싱은 그 중 하나입니다. 모든 숫자가 배정밀도 부동 소수점인 자바스크립트 및 루아와 같은 언어에 특히 적합합니다. Lox도 같은 배를 타고 있습니다.
 
-### What is (and is not) a number?
+### 숫자인 것과 아닌 것
 
-Before we start optimizing, we need to really understand how our friend the CPU
-represents floating-point numbers. Almost all machines today use the same
-scheme, encoded in the venerable scroll [IEEE 754][754], known to mortals as the
-"IEEE Standard for Floating-Point Arithmetic".
+최적화를 시작하기 전에, 우리 친구인 CPU가 부동 소수점 숫자를 어떻게 나타내는지 정말로 이해해야 합니다. 오늘날 거의 모든 기계는 동일한 체계를 사용하며, 유서 깊은 두루마리 [IEEE 754][754]에 인코딩되어 있으며, 필멸자에게는 "IEEE 부동 소수점 산술 표준"으로 알려져 있습니다.
 
 [754]: https://en.wikipedia.org/wiki/IEEE_754
 
-In the eyes of your computer, a <span name="hyphen">64-bit</span>,
-double-precision, IEEE floating-point number looks like this:
+컴퓨터의 눈에는, <span name="hyphen">64비트</span>, 배정밀도, IEEE 부동 소수점 숫자는 다음과 같습니다:
 
 <aside name="hyphen">
 
-That's a lot of hyphens for one sentence.
+한 문장에 하이픈이 너무 많습니다.
 
 </aside>
 
-<img src="image/optimization/double.png" alt="Bit representation of an IEEE 754 double." />
+<img src="image/optimization/double.png" alt="IEEE 754 double의 비트 표현입니다." />
 
-*   Starting from the right, the first 52 bits are the **fraction**,
-    **mantissa**, or **significand** bits. They represent the significant digits
-    of the number, as a binary integer.
+*   오른쪽에서 시작하여, 처음 52비트는 **분수**, **가수** 또는 **유효 숫자** 비트입니다. 숫자의 유효 숫자를 이진 정수로 나타냅니다.
 
-*   Next to that are 11 **exponent** bits. These tell you how far the mantissa
-    is shifted away from the decimal (well, binary) point.
+*   그 옆에는 11개의 **지수** 비트가 있습니다. 이것들은 가수가 소수점(음, 이진점)에서 얼마나 멀리 이동했는지 알려줍니다.
 
-*   The highest bit is the <span name="sign">**sign bit**</span>, which
-    indicates whether the number is positive or negative.
+*   가장 높은 비트는 <span name="sign">**부호 비트**</span>이며, 숫자가 양수인지 음수인지 나타냅니다.
 
-I know that's a little vague, but this chapter isn't a deep dive on
-floating point representation. If you want to know how the exponent and mantissa
-play together, there are already better explanations out there than I could
-write.
+조금 모호하다는 것을 알지만, 이 장은 부동 소수점 표현에 대한 깊은 탐구가 아닙니다. 지수와 가수가 어떻게 함께 작동하는지 알고 싶다면, 제가 쓸 수 있는 것보다 더 나은 설명이 이미 있습니다.
 
 <aside name="sign">
 
-Since the sign bit is always present, even if the number is zero, that implies
-that "positive zero" and "negative zero" have different bit representations, and
-indeed, IEEE 754 does distinguish those.
+부호 비트는 숫자가 0이더라도 항상 존재하므로, "양수 0"과 "음수 0"은 다른 비트 표현을 가지고 있으며, 실제로 IEEE 754는 그것들을 구별합니다.
 
 </aside>
 
-The important part for our purposes is that the spec carves out a special case
-exponent. When all of the exponent bits are set, then instead of just
-representing a really big number, the value has a different meaning. These
-values are "Not a Number" (hence, **NaN**) values. They represent concepts like
-infinity or the result of division by zero.
+우리 목적에 중요한 부분은 사양이 특별한 경우 지수를 따로 떼어 놓는다는 것입니다. 모든 지수 비트가 설정되면, 단순히 정말 큰 숫자를 나타내는 대신, 값은 다른 의미를 갖습니다. 이러한 값은 "숫자가 아님"(따라서 **NaN**) 값입니다. 무한대나 0으로 나누기 결과와 같은 개념을 나타냅니다.
 
-*Any* double whose exponent bits are all set is a NaN, regardless of the
-mantissa bits. That means there's lots and lots of *different* NaN bit patterns.
-IEEE 754 divides those into two categories. Values where the highest mantissa
-bit is 0 are called **signalling NaNs**, and the others are **quiet NaNs**.
-Signalling NaNs are intended to be the result of erroneous computations, like
-division by zero. A chip <span name="abort">may</span> detect when one of these
-values is produced and abort a program completely. They may self-destruct if you
-try to read one.
+*모든* 지수 비트가 설정된 *모든* double은 가수 비트에 관계없이 NaN입니다. 즉, *다른* NaN 비트 패턴이 많이 있습니다. IEEE 754는 그것들을 두 가지 범주로 나눕니다. 가장 높은 가수 비트가 0인 값은 **신호 NaN**이라고 하고, 다른 값은 **조용한 NaN**입니다. 신호 NaN은 0으로 나누기와 같은 잘못된 계산의 결과로 의도되었습니다. 칩은 이러한 값 중 하나가 생성될 때 감지하고 프로그램을 완전히 <span name="abort">중단</span>할 수 있습니다. 하나를 읽으려고 하면 자폭할 수 있습니다.
 
 <aside name="abort">
 
-I don't know if any CPUs actually *do* trap signalling NaNs and abort. The spec
-just says they *could*.
+어떤 CPU가 실제로 신호 NaN을 트랩하고 중단하는지 모르겠습니다. 사양은 단지 *그럴 수 있다*고만 말합니다.
 
 </aside>
 
-Quiet NaNs are supposed to be safer to use. They don't represent useful numeric
-values, but they should at least not set your hand on fire if you touch them.
+조용한 NaN은 사용하기에 더 안전해야 합니다. 유용한 숫자 값을 나타내지는 않지만, 적어도 만져도 손에 불이 붙지는 않아야 합니다.
 
-Every double with all of its exponent bits set and its highest mantissa bit set
-is a quiet NaN. That leaves 52 bits unaccounted for. We'll avoid one of those so
-that we don't step on Intel's "QNaN Floating-Point Indefinite" value, leaving us
-51 bits. Those remaining bits can be anything. We're talking
-2,251,799,813,685,248 unique quiet NaN bit patterns.
+모든 지수 비트가 설정되고 가장 높은 가수 비트가 설정된 모든 double은 조용한 NaN입니다. 그러면 52비트가 남습니다. 인텔의 "QNaN 부동 소수점 부정" 값을 밟지 않도록 그 중 하나를 피할 것이므로, 51비트가 남습니다. 나머지 비트는 무엇이든 될 수 있습니다. 우리는 2,251,799,813,685,248개의 고유한 조용한 NaN 비트 패턴에 대해 이야기하고 있습니다.
 
-<img src="image/optimization/nan.png" alt="The bits in a double that make it a quiet NaN." />
+<img src="image/optimization/nan.png" alt="double에서 조용한 NaN을 만드는 비트입니다." />
 
-This means a 64-bit double has enough room to store all of the various different
-numeric floating-point values and *also* has room for another 51 bits of data
-that we can use however we want. That's plenty of room to set aside a couple of
-bit patterns to represent Lox's `nil`, `true`, and `false` values. But what
-about Obj pointers? Don't pointers need a full 64 bits too?
+이것은 64비트 double이 다양한 모든 숫자 부동 소수점 값을 저장할 만큼 충분한 공간을 가지고 있으며, *또한* 우리가 원하는 대로 사용할 수 있는 51비트의 추가 데이터 공간을 가지고 있음을 의미합니다. Lox의 `nil`, `true`, `false` 값을 나타내기 위해 몇 가지 비트 패턴을 따로 떼어 놓기에 충분한 공간입니다. 하지만 Obj 포인터는 어떻습니까? 포인터도 전체 64비트가 필요하지 않습니까?
 
-Fortunately, we have another trick up our other sleeve. Yes, technically
-pointers on a 64-bit architecture are 64 bits. But, no architecture I know of
-actually uses that entire address space. Instead, most widely used chips today
-only ever use the low <span name="48">48</span> bits. The remaining 16 bits are
-either unspecified or always zero.
+다행히도, 다른 소매에 다른 트릭이 있습니다. 네, 기술적으로 64비트 아키텍처의 포인터는 64비트입니다. 하지만, 제가 아는 어떤 아키텍처도 실제로 전체 주소 공간을 사용하지 않습니다. 대신, 오늘날 널리 사용되는 대부분의 칩은 낮은 <span name="48">48</span>비트만 사용합니다. 나머지 16비트는 지정되지 않았거나 항상 0입니다.
 
 <aside name="48">
 
-48 bits is enough to address 262,144 gigabytes of memory. Modern operating
-systems also give each process its own address space, so that should be plenty.
+48비트는 262,144기가바이트의 메모리를 주소 지정하기에 충분합니다. 최신 운영 체제는 또한 각 프로세스에 자체 주소 공간을 제공하므로, 충분해야 합니다.
 
 </aside>
 
-If we've got 51 bits, we can stuff a 48-bit pointer in there with three bits to
-spare. Those three bits are just enough to store tiny type tags to distinguish
-between `nil`, Booleans, and Obj pointers.
+51비트가 있다면, 48비트 포인터를 거기에 넣고 3비트를 남길 수 있습니다. 해당 3비트는 `nil`, 불리언 및 Obj 포인터를 구별하기 위한 작은 타입 태그를 저장하기에 충분합니다.
 
-That's NaN boxing. Within a single 64-bit double, you can store all of the
-different floating-point numeric values, a pointer, or any of a couple of other
-special sentinel values. Half the memory usage of our current Value struct,
-while retaining all of the fidelity.
+그것이 NaN 박싱입니다. 단일 64비트 double 내에서, 다양한 모든 부동 소수점 숫자 값, 포인터 또는 다른 몇 가지 특수 센티넬 값을 저장할 수 있습니다. 현재 Value 구조체의 절반의 메모리 사용량으로, 모든 충실도를 유지합니다.
 
-What's particularly nice about this representation is that there is no need to
-*convert* a numeric double value into a "boxed" form. Lox numbers *are* just
-normal, 64-bit doubles. We still need to *check* their type before we use them,
-since Lox is dynamically typed, but we don't need to do any bit shifting or
-pointer indirection to go from "value" to "number".
+이 표현에서 특히 좋은 점은 숫자 double 값을 "박싱된" 형태로 *변환*할 필요가 없다는 것입니다. Lox 숫자는 *그냥* 일반적인 64비트 double입니다. Lox는 동적으로 타입이 지정되므로 사용하기 전에 타입을 *확인*해야 하지만, "값"에서 "숫자"로 가기 위해 비트 이동이나 포인터 간접 참조를 할 필요가 없습니다.
 
-For the other value types, there is a conversion step, of course. But,
-fortunately, our VM hides all of the mechanism to go from values to raw types
-behind a handful of macros. Rewrite those to implement NaN boxing, and the rest
-of the VM should just work.
+다른 값 유형의 경우, 물론 변환 단계가 있습니다. 하지만, 다행히도, 우리 VM은 값에서 원시 유형으로 가는 모든 메커니즘을 소수의 매크로 뒤에 숨깁니다. NaN 박싱을 구현하기 위해 그것들을 다시 작성하면, 나머지 VM은 그냥 작동해야 합니다.
 
-### Conditional support
+### 조건부 지원
 
-I know the details of this new representation aren't clear in your head yet.
-Don't worry, they will crystallize as we work through the implementation. Before
-we get to that, we're going to put some compile-time scaffolding in place.
+이 새로운 표현의 세부 사항이 아직 머릿속에 명확하지 않다는 것을 압니다. 걱정하지 마십시오, 구현을 진행하면서 구체화될 것입니다. 그렇게 하기 전에, 컴파일 타임 비계를 제자리에 놓을 것입니다.
 
-For our previous optimization, we rewrote the previous slow code and called it
-done. This one is a little different. NaN boxing relies on some very low-level
-details of how a chip represents floating-point numbers and pointers. It
-*probably* works on most CPUs you're likely to encounter, but you can never be
-totally sure.
+이전 최적화에서는 이전의 느린 코드를 다시 작성하고 끝이라고 불렀습니다. 이것은 약간 다릅니다. NaN 박싱은 칩이 부동 소수점 숫자와 포인터를 나타내는 방식의 매우 낮은 수준의 세부 사항에 의존합니다. 마주칠 가능성이 있는 대부분의 CPU에서 *아마도* 작동하겠지만, 완전히 확신할 수는 없습니다.
 
-It would suck if our VM completely lost support for an architecture just because
-of its value representation. To avoid that, we'll maintain support for *both*
-the old tagged union implementation of Value and the new NaN-boxed form. We
-select which representation we want at compile time using this flag:
+VM이 값 표현 때문에 아키텍처에 대한 지원을 완전히 잃는다면 짜증날 것입니다. 그것을 피하기 위해, Value의 이전 태그된 공용체 구현과 새로운 NaN 박싱된 형태 *모두*에 대한 지원을 유지할 것입니다. 이 플래그를 사용하여 컴파일 타임에 어떤 표현을 원하는지 선택합니다:
 
 ^code define-nan-boxing (2 before, 1 after)
 
-If that's defined, the VM uses the new form. Otherwise, it reverts to the old
-style. The few pieces of code that care about the details of the value
-representation -- mainly the handful of macros for wrapping and unwrapping
-Values -- vary based on whether this flag is set. The rest of the VM can
-continue along its merry way.
+정의되면, VM은 새로운 형태를 사용합니다. 그렇지 않으면, 이전 스타일로 되돌아갑니다. 값 표현의 세부 사항에 신경 쓰는 몇 가지 코드 조각, 주로 Value를 래핑하고 언래핑하기 위한 소수의 매크로는 이 플래그가 설정되었는지 여부에 따라 다릅니다. 나머지 VM은 즐거운 길을 계속 갈 수 있습니다.
 
-Most of the work happens in the "value" module where we add a section for the
-new type.
+대부분의 작업은 새로운 유형에 대한 섹션을 추가하는 "value" 모듈에서 발생합니다.
 
 ^code nan-boxing (2 before, 1 after)
 
-When NaN boxing is enabled, the actual type of a Value is a flat, unsigned
-64-bit integer. We could use double instead, which would make the macros for
-dealing with Lox numbers a little simpler. But all of the other macros need to
-do bitwise operations and uint64_t is a much friendlier type for that. Outside
-of this module, the rest of the VM doesn't really care one way or the other.
+NaN 박싱이 활성화되면, Value의 실제 유형은 평평한 부호 없는 64비트 정수입니다. 대신 double을 사용할 수도 있으며, 이는 Lox 숫자를 처리하는 매크로를 약간 더 간단하게 만들 것입니다. 하지만 다른 모든 매크로는 비트 단위 연산을 해야 하며, uint64_t는 그것에 훨씬 더 친숙한 유형입니다. 이 모듈 외부에서, 나머지 VM은 어느 쪽이든 별로 신경 쓰지 않습니다.
 
-Before we start re-implementing those macros, we close the `#else` branch of the
-`#ifdef` at the end of the definitions for the old representation.
+해당 매크로를 다시 구현하기 전에, 이전 표현에 대한 정의 끝에 `#ifdef`의 `#else` 분기를 닫습니다.
 
 ^code end-if-nan-boxing (1 before, 2 after)
 
-Our remaining task is simply to fill in that first `#ifdef` section with new
-implementations of all the stuff already in the `#else` side. We'll work through
-it one value type at a time, from easiest to hardest.
+남은 작업은 단순히 첫 번째 `#ifdef` 섹션을 `#else` 측에 이미 있는 모든 것의 새로운 구현으로 채우는 것입니다. 가장 쉬운 것부터 가장 어려운 것까지, 한 번에 하나의 값 유형씩 작업할 것입니다.
 
-### Numbers
+### 숫자
 
-We'll start with numbers since they have the most direct representation under
-NaN boxing. To "convert" a C double to a NaN-boxed clox Value, we don't need to
-touch a single bit -- the representation is exactly the same. But we do need to
-convince our C compiler of that fact, which we made harder by defining Value to
-be uint64_t.
+NaN 박싱에서 가장 직접적인 표현을 가지고 있기 때문에 숫자부터 시작하겠습니다. C double을 NaN 박싱된 clox Value로 "변환"하기 위해, 단일 비트도 건드릴 필요가 없습니다. 표현은 정확히 동일합니다. 하지만 C 컴파일러에게 그것을 설득해야 하며, Value를 uint64_t로 정의하여 더 어렵게 만들었습니다.
 
-We need to get the compiler to take a set of bits that it thinks are a double
-and use those same bits as a uint64_t, or vice versa. This is called **type
-punning**. C and C++ programmers have been doing this since the days of bell
-bottoms and 8-tracks, but the language specifications have <span
-name="hesitate">hesitated</span> to say which of the many ways to do this is
-officially sanctioned.
+컴파일러가 double이라고 생각하는 비트 집합을 가져와 동일한 비트를 uint64_t로 사용하거나 그 반대로 하도록 해야 합니다. 이것을 **타입 퍼닝**이라고 합니다. C 및 C++ 프로그래머는 벨 바텀과 8트랙 시절부터 이것을 해왔지만, 언어 사양은 이것을 수행하는 많은 방법 중 어느 것이 공식적으로 승인되었는지 말하기를 <span
+name="hesitate">주저</span>했습니다.
 
 <aside name="hesitate" class="bottom">
 
-Spec authors don't like type punning because it makes optimization harder. A key
-optimization technique is reordering instructions to fill the CPU's execution
-pipelines. A compiler can reorder code only when doing so doesn't have a
-user-visible effect, obviously.
+사양 작성자는 최적화를 더 어렵게 만들기 때문에 타입 퍼닝을 좋아하지 않습니다. 주요 최적화 기술은 CPU의 실행 파이프라인을 채우기 위해 명령어를 재정렬하는 것입니다. 컴파일러는 사용자에게 보이는 효과가 없을 때만 코드를 재정렬할 수 있습니다.
 
-Pointers make that harder. If two pointers point to the same value, then a write
-through one and a read through the other cannot be reordered. But what about two
-pointers of *different* types? If those could point to the same object, then
-basically *any* two pointers could be aliases to the same value. That
-drastically limits the amount of code the compiler is free to rearrange.
+포인터는 그것을 더 어렵게 만듭니다. 두 포인터가 동일한 값을 가리키면, 하나를 통한 쓰기와 다른 하나를 통한 읽기는 재정렬할 수 없습니다. 하지만 *다른* 유형의 두 포인터는 어떻습니까? 그것들이 동일한 객체를 가리킬 수 있다면, 기본적으로 *모든* 두 포인터가 동일한 값에 대한 별칭일 수 있습니다. 이는 컴파일러가 자유롭게 재정렬할 수 있는 코드의 양을 크게 제한합니다.
 
-To avoid that, compilers want to assume **strict aliasing** -- pointers of
-incompatible types cannot point to the same value. Type punning, by nature,
-breaks that assumption.
+그것을 피하기 위해, 컴파일러는 **엄격한 별칭 지정**을 가정하고 싶어합니다. 호환되지 않는 유형의 포인터는 동일한 값을 가리킬 수 없습니다. 타입 퍼닝은 본질적으로 그 가정을 깨뜨립니다.
 
 </aside>
 
-I know one way to convert a `double` to `Value` and back that I believe is
-supported by both the C and C++ specs. Unfortunately, it doesn't fit in a single
-expression, so the conversion macros have to call out to helper functions.
-Here's the first macro:
+`double`을 `Value`로 변환하고 다시 되돌리는 한 가지 방법을 알고 있으며, C 및 C++ 사양 모두에서 지원된다고 생각합니다. 불행히도, 단일 표현식에 맞지 않으므로, 변환 매크로는 도우미 함수를 호출해야 합니다. 첫 번째 매크로는 다음과 같습니다:
 
 ^code number-val (1 before, 2 after)
 
-That macro passes the double here:
+해당 매크로는 double을 여기에 전달합니다:
 
 ^code num-to-value (1 before, 2 after)
 
-I know, weird, right? The way to treat a series of bytes as having a different
-type without changing their value at all is `memcpy()`? This looks horrendously
-slow: Create a local variable. Pass its address to the operating system through
-a syscall to copy a few bytes. Then return the result, which is the exact same
-bytes as the input. Thankfully, because this *is* the supported idiom for type
-punning, most compilers recognize the pattern and optimize away the `memcpy()`
-entirely.
+알아요, 이상하죠? 값을 전혀 변경하지 않고 일련의 바이트를 다른 유형으로 취급하는 방법이 `memcpy()`입니까? 이것은 끔찍하게 느리게 보입니다: 지역 변수를 만듭니다. 몇 바이트를 복사하기 위해 시스템 호출을 통해 운영 체제에 주소를 전달합니다. 그런 다음 결과를 반환하는데, 이는 입력과 정확히 동일한 바이트입니다. 다행히도, 이것이 타입 퍼닝에 대해 지원되는 관용구이기 때문에, 대부분의 컴파일러는 패턴을 인식하고 `memcpy()`를 완전히 최적화합니다.
 
-"Unwrapping" a Lox number is the mirror image.
+Lox 숫자를 "언래핑"하는 것은 거울 이미지입니다.
 
 ^code as-number (1 before, 2 after)
 
-That macro calls this function:
+해당 매크로는 이 함수를 호출합니다:
 
 ^code value-to-num (1 before, 2 after)
 
-It works exactly the same except we swap the types. Again, the compiler will
-eliminate all of it. Even though those calls to
-`memcpy()` will disappear, we still need to show the compiler *which* `memcpy()`
-we're calling so we also need an <span name="union">include</span>.
+유형을 바꾸는 것을 제외하고는 정확히 동일하게 작동합니다. 다시 말하지만, 컴파일러는 모든 것을 제거할 것입니다. `memcpy()`에 대한 해당 호출이 사라지더라도, 우리는 여전히 컴파일러에게 *어떤* `memcpy()`를 호출하는지 보여줘야 하므로, <span name="union">포함</span>도 필요합니다.
 
 <aside name="union" class="bottom">
 
-If you find yourself with a compiler that does not optimize the `memcpy()` away,
-try this instead:
+`memcpy()`를 최적화하지 않는 컴파일러가 있다면, 대신 이것을 시도해 보십시오:
 
 ```c
 double valueToNum(Value value) {
@@ -737,484 +413,273 @@ double valueToNum(Value value) {
 
 ^code include-string (1 before, 2 after)
 
-That was a lot of code to ultimately do nothing but silence the C type checker.
-Doing a runtime type *test* on a Lox number is a little more interesting. If all
-we have are exactly the bits for a double, how do we tell that it *is* a double?
-It's time to get bit twiddling.
+C 타입 검사기를 잠재우기 위해 아무것도 하지 않는 많은 코드였습니다. Lox 숫자에서 런타임 타입 *테스트*를 수행하는 것은 약간 더 흥미롭습니다. double에 대한 비트만 있다면, 그것이 *double*이라는 것을 어떻게 알 수 있을까요? 비트 조작을 할 시간입니다.
 
 ^code is-number (1 before, 2 after)
 
-We know that every Value that is *not* a number will use a special quiet NaN
-representation. And we presume we have correctly avoided any of the meaningful
-NaN representations that may actually be produced by doing arithmetic on
-numbers.
+숫자가 *아닌* 모든 Value는 특수 조용한 NaN 표현을 사용할 것임을 알고 있습니다. 그리고 숫자에 대한 산술을 수행하여 실제로 생성될 수 있는 의미 있는 NaN 표현을 올바르게 피했다고 가정합니다.
 
-If the double has all of its NaN bits set, and the quiet NaN bit set, and one
-more for good measure, we can be <span name="certain">pretty certain</span> it
-is one of the bit patterns we ourselves have set aside for other types. To check
-that, we mask out all of the bits except for our set of quiet NaN bits. If *all*
-of those bits are set, it must be a NaN-boxed value of some other Lox type.
-Otherwise, it is actually a number.
+double에 모든 NaN 비트가 설정되어 있고, 조용한 NaN 비트가 설정되어 있고, 좋은 측정을 위해 하나 더 있다면, 우리가 다른 유형을 위해 따로 떼어 놓은 비트 패턴 중 하나라고 <span name="certain">꽤 확신</span>할 수 있습니다. 그것을 확인하기 위해, 조용한 NaN 비트 집합을 제외한 모든 비트를 마스킹합니다. 해당 비트가 *모두* 설정되어 있다면, 다른 Lox 유형의 NaN 박싱된 값이어야 합니다. 그렇지 않으면, 실제 숫자입니다.
 
 <aside name="certain">
 
-Pretty certain, but not strictly guaranteed. As far as I know, there is nothing
-preventing a CPU from producing a NaN value as the result of some operation
-whose bit representation collides with ones we have claimed. But in my tests
-across a number of architectures, I haven't seen it happen.
+꽤 확신하지만, 엄격하게 보장되지는 않습니다. 제가 아는 한, CPU가 어떤 작업의 결과로 NaN 값을 생성하는 것을 막는 것은 없으며, 그 비트 표현은 우리가 주장한 것과 충돌할 수 있습니다. 하지만 여러 아키텍처에서 테스트한 결과, 그런 일이 발생하는 것을 본 적이 없습니다.
 
 </aside>
 
-The set of quiet NaN bits are declared like this:
+조용한 NaN 비트 집합은 다음과 같이 선언됩니다:
 
 ^code qnan (1 before, 2 after)
 
-It would be nice if C supported binary literals. But if you do the conversion,
-you'll see that value is the same as this:
+C가 이진 리터럴을 지원했다면 좋았을 것입니다. 하지만 변환을 해보면, 그 값이 이것과 동일하다는 것을 알 수 있습니다:
 
-<img src="image/optimization/qnan.png" alt="The quiet NaN bits." />
+<img src="image/optimization/qnan.png" alt="조용한 NaN 비트입니다." />
 
-This is exactly all of the exponent bits, plus the quiet NaN bit, plus one extra
-to dodge that Intel value.
+이것은 정확히 모든 지수 비트, 조용한 NaN 비트, 그리고 인텔 값을 피하기 위한 추가 비트 하나입니다.
 
-### Nil, true, and false
+### Nil, true, false
 
-The next type to handle is `nil`. That's pretty simple since there's only one
-`nil` value and thus we need only a single bit pattern to represent it. There
-are two other singleton values, the two Booleans, `true` and `false`. This calls
-for three total unique bit patterns.
+다음으로 처리할 유형은 `nil`입니다. `nil` 값은 하나뿐이므로 그것을 나타내는 데 단일 비트 패턴만 필요하기 때문에 매우 간단합니다. 다른 두 개의 단일 값, 즉 두 개의 불리언 `true`와 `false`가 있습니다. 이것은 총 세 개의 고유한 비트 패턴을 필요로 합니다.
 
-Two bits give us four different combinations, which is plenty. We claim the two
-lowest bits of our unused mantissa space as a "type tag" to determine which of
-these three singleton values we're looking at. The three type tags are defined
-like so:
+두 비트는 네 가지 다른 조합을 제공하며, 이는 충분합니다. 사용되지 않는 가수 공간의 가장 낮은 두 비트를 이 세 가지 단일 값 중 어느 것을 보고 있는지 결정하기 위한 "타입 태그"로 사용합니다. 세 가지 타입 태그는 다음과 같이 정의됩니다:
 
 ^code tags (1 before, 2 after)
 
-Our representation of `nil` is thus all of the bits required to define our
-quiet NaN representation along with the `nil` type tag bits:
+따라서 `nil`의 표현은 조용한 NaN 표현과 `nil` 타입 태그 비트를 정의하는 데 필요한 모든 비트입니다:
 
-<img src="image/optimization/nil.png" alt="The bit representation of the nil value." />
+<img src="image/optimization/nil.png" alt="nil 값의 비트 표현입니다." />
 
-In code, we check the bits like so:
+코드에서는 다음과 같이 비트를 확인합니다:
 
 ^code nil-val (2 before, 1 after)
 
-We simply bitwise <span class="small-caps">OR</span> the quiet NaN bits and the
-type tag, and then do a little cast dance to teach the C compiler what we want
-those bits to mean.
+단순히 조용한 NaN 비트와 타입 태그를 비트 단위 <span class="small-caps">OR</span> 연산한 다음, C 컴파일러에게 해당 비트가 무엇을 의미하는지 가르치기 위해 약간의 캐스트 댄스를 합니다.
 
-Since `nil` has only a single bit representation, we can use equality on
-uint64_t to see if a Value is `nil`.
+`nil`은 단일 비트 표현만 가지고 있으므로, uint64_t에 대한 동등성을 사용하여 Value가 `nil`인지 확인할 수 있습니다.
 
 <span name="equal"></span>
 
 ^code is-nil (2 before, 1 after)
 
-You can guess how we define the `true` and `false` values.
+`true`와 `false` 값을 어떻게 정의하는지 추측할 수 있습니다.
 
 ^code false-true-vals (2 before, 1 after)
 
-The bits look like this:
+비트는 다음과 같습니다:
 
-<img src="image/optimization/bools.png" alt="The bit representation of the true and false values." />
+<img src="image/optimization/bools.png" alt="true 및 false 값의 비트 표현입니다." />
 
-To convert a C bool into a Lox Boolean, we rely on these two singleton values
-and the good old conditional operator.
+C bool을 Lox 불리언으로 변환하려면, 이 두 단일 값과 오래된 조건 연산자에 의존합니다.
 
 ^code bool-val (2 before, 1 after)
 
-There's probably a cleverer bitwise way to do this, but my hunch is that the
-compiler can figure one out faster than I can. Going the other direction is
-simpler.
+이것을 수행하는 더 영리한 비트 단위 방법이 있을 수 있지만, 제 직감으로는 컴파일러가 저보다 더 빨리 하나를 알아낼 수 있습니다. 다른 방향으로 가는 것은 더 간단합니다.
 
 ^code as-bool (2 before, 1 after)
 
-Since we know there are exactly two Boolean bit representations in Lox -- unlike
-in C where any non-zero value can be considered "true" -- if it ain't `true`, it
-must be `false`. This macro does assume you call it only on a Value that you
-know *is* a Lox Boolean. To check that, there's one more macro.
+Lox에는 정확히 두 개의 불리언 비트 표현이 있다는 것을 알고 있으므로(0이 아닌 모든 값이 "true"로 간주될 수 있는 C와 달리), `true`가 아니면 `false`여야 합니다. 이 매크로는 Lox 불리언이라고 알고 있는 Value에서만 호출한다고 가정합니다. 그것을 확인하기 위해, 또 다른 매크로가 있습니다.
 
 ^code is-bool (2 before, 1 after)
 
-That looks a little strange. A more obvious macro would look like this:
+조금 이상하게 보입니다. 더 명백한 매크로는 다음과 같을 것입니다:
 
 ```c
 #define IS_BOOL(v) ((v) == TRUE_VAL || (v) == FALSE_VAL)
 ```
 
-Unfortunately, that's not safe. The expansion mentions `v` twice, which means if
-that expression has any side effects, they will be executed twice. We could have
-the macro call out to a separate function, but, ugh, what a chore.
+불행히도, 그것은 안전하지 않습니다. 확장은 `v`를 두 번 언급하므로, 해당 표현식에 부작용이 있으면 두 번 실행됩니다. 매크로가 별도의 함수를 호출하도록 할 수도 있지만, 어휴, 귀찮은 일입니다.
 
-Instead, we bitwise <span class="small-caps">OR</span> a 1 onto the value to
-merge the only two valid Boolean bit patterns. That leaves three potential
-states the value can be in:
+대신, 값에 1을 비트 단위 <span class="small-caps">OR</span> 연산하여 유일한 두 개의 유효한 불리언 비트 패턴을 병합합니다. 그러면 값이 있을 수 있는 세 가지 잠재적인 상태가 남습니다:
 
-1. It was `FALSE_VAL` and has now been converted to `TRUE_VAL`.
+1. `FALSE_VAL`이었고 이제 `TRUE_VAL`로 변환되었습니다.
 
-2. It was `TRUE_VAL` and the `| 1` did nothing and it's still `TRUE_VAL`.
+2. `TRUE_VAL`이었고 `| 1`은 아무것도 하지 않았으며 여전히 `TRUE_VAL`입니다.
 
-3. It's some other, non-Boolean value.
+3. 다른, 비-불리언 값입니다.
 
-At that point, we can simply compare the result to `TRUE_VAL` to see if we're
-in the first two states or the third.
+그 시점에서, 단순히 결과를 `TRUE_VAL`과 비교하여 첫 번째 두 상태에 있는지 세 번째 상태에 있는지 확인할 수 있습니다.
 
-### Objects
+### 객체
 
-The last value type is the hardest. Unlike the singleton values, there are
-billions of different pointer values we need to box inside a NaN. This means we
-need both some kind of tag to indicate that these particular NaNs *are* Obj
-pointers, and room for the addresses themselves.
+마지막 값 유형이 가장 어렵습니다. 단일 값과 달리, NaN 내부에 박싱해야 하는 수십억 개의 다른 포인터 값이 있습니다. 이것은 이러한 특정 NaN이 Obj 포인터임을 나타내는 일종의 태그와 주소 자체를 위한 공간이 모두 필요하다는 것을 의미합니다.
 
-The tag bits we used for the singleton values are in the region where I decided
-to store the pointer itself, so we can't easily use a different <span
-name="ptr">bit</span> there to indicate that the value is an object reference.
-However, there is another bit we aren't using. Since all our NaN values are not
-numbers -- it's right there in the name -- the sign bit isn't used for anything.
-We'll go ahead and use that as the type tag for objects. If one of our quiet
-NaNs has its sign bit set, then it's an Obj pointer. Otherwise, it must be one
-of the previous singleton values.
+단일 값에 사용한 태그 비트는 포인터 자체를 저장하기로 결정한 영역에 있으므로, 값이 객체 참조임을 나타내기 위해 다른 <span
+name="ptr">비트</span>를 쉽게 사용할 수 없습니다. 그러나 우리가 사용하지 않는 다른 비트가 있습니다. 모든 NaN 값은 숫자가 아니므로(이름에 바로 있음), 부호 비트는 아무것도 사용되지 않습니다. 그것을 객체에 대한 타입 태그로 사용할 것입니다. 조용한 NaN 중 하나에 부호 비트가 설정되어 있으면 Obj 포인터입니다. 그렇지 않으면, 이전 단일 값 중 하나여야 합니다.
 
 <aside name="ptr">
 
-We actually *could* use the lowest bits to store the type tag even when the
-value is an Obj pointer. That's because Obj pointers are always aligned to an
-8-byte boundary since Obj contains a 64-bit field. That, in turn, implies that
-the three lowest bits of an Obj pointer will always be zero. We could store
-whatever we wanted in there and just mask it off before dereferencing the
-pointer.
+실제로 값이 Obj 포인터일 때도 가장 낮은 비트를 사용하여 타입 태그를 저장할 수 *있습니다*. Obj에는 64비트 필드가 포함되어 있으므로 Obj 포인터는 항상 8바이트 경계에 정렬되기 때문입니다. 이는 Obj 포인터의 가장 낮은 세 비트가 항상 0임을 의미합니다. 거기에 원하는 것을 저장하고 포인터를 역참조하기 전에 마스킹할 수 있습니다.
 
-This is another value representation optimization called **pointer tagging**.
+이것은 **포인터 태깅**이라고 하는 또 다른 값 표현 최적화입니다.
 
 </aside>
 
-If the sign bit is set, then the remaining low bits store the pointer to the
-Obj:
+부호 비트가 설정되어 있으면, 나머지 낮은 비트는 Obj에 대한 포인터를 저장합니다:
 
-<img src="image/optimization/obj.png" alt="Bit representation of an Obj* stored in a Value." />
+<img src="image/optimization/obj.png" alt="Value에 저장된 Obj*의 비트 표현입니다." />
 
-To convert a raw Obj pointer to a Value, we take the pointer and set all of the
-quiet NaN bits and the sign bit.
+원시 Obj 포인터를 Value로 변환하려면, 포인터를 가져와 모든 조용한 NaN 비트와 부호 비트를 설정합니다.
 
 ^code obj-val (1 before, 2 after)
 
-The pointer itself is a full 64 bits, and in <span name="safe">principle</span>,
-it could thus overlap with some of those quiet NaN and sign bits. But in
-practice, at least on the architectures I've tested, everything above the 48th
-bit in a pointer is always zero. There's a lot of casting going on here, which
-I've found is necessary to satisfy some of the pickiest C compilers, but the
-end result is just jamming some bits together.
+포인터 자체는 전체 64비트이며, <span name="safe">원칙적으로</span> 조용한 NaN 및 부호 비트와 겹칠 수 있습니다. 하지만 실제로는, 적어도 제가 테스트한 아키텍처에서는 포인터의 48번째 비트 위의 모든 것은 항상 0입니다. 여기에 많은 캐스팅이 진행 중이며, 가장 까다로운 C 컴파일러 중 일부를 만족시키기 위해 필요하다는 것을 발견했지만, 최종 결과는 단지 일부 비트를 함께 잼하는 것입니다.
 
 <aside name="safe">
 
-I try to follow the letter of the law when it comes to the code in this book, so
-this paragraph is dubious. There comes a point when optimizing where you push
-the boundary of not just what the *spec says* you can do, but what a real
-compiler and chip let you get away with.
+저는 이 책의 코드에 관한 한 법의 문자를 따르려고 노력하므로, 이 단락은 의심스럽습니다. 최적화할 때 *사양이* 할 수 있다고 말하는 것뿐만 아니라, 실제 컴파일러와 칩이 허용하는 것의 경계를 밀어붙이는 지점이 있습니다.
 
-There are risks when stepping outside of the spec, but there are rewards in that
-lawless territory too. It's up to you to decide if the gains are worth it.
+사양을 벗어날 때 위험이 있지만, 그 무법 지대에는 보상도 있습니다. 이득이 그만한 가치가 있는지 결정하는 것은 당신에게 달려 있습니다.
 
 </aside>
 
-We define the sign bit like so:
+부호 비트를 다음과 같이 정의합니다:
 
 ^code sign-bit (2 before, 2 after)
 
-To get the Obj pointer back out, we simply mask off all of those extra bits.
+Obj 포인터를 다시 꺼내려면, 단순히 모든 추가 비트를 마스킹합니다.
 
 ^code as-obj (1 before, 2 after)
 
-The tilde (`~`), if you haven't done enough bit manipulation to encounter it
-before, is bitwise <span class="small-caps">NOT</span>. It toggles all ones and
-zeroes in its operand. By masking the value with the bitwise negation of the
-quiet NaN and sign bits, we *clear* those bits and let the pointer bits remain.
+물결표(`~`)는, 비트 조작을 충분히 해보지 않았다면, 비트 단위 <span class="small-caps">NOT</span>입니다. 피연산자의 모든 1과 0을 토글합니다. 값을 조용한 NaN 및 부호 비트의 비트 단위 부정으로 마스킹하여, 해당 비트를 *지우고* 포인터 비트를 남겨둡니다.
 
-One last macro:
+마지막 매크로 하나:
 
 ^code is-obj (1 before, 2 after)
 
-A Value storing an Obj pointer has its sign bit set, but so does any negative
-number. To tell if a Value is an Obj pointer, we need to check that both the
-sign bit and all of the quiet NaN bits are set. This is similar to how we detect
-the type of the singleton values, except this time we use the sign bit as the
-tag.
+Obj 포인터를 저장하는 Value에는 부호 비트가 설정되어 있지만, 음수도 마찬가지입니다. Value가 Obj 포인터인지 확인하려면, 부호 비트와 모든 조용한 NaN 비트가 모두 설정되어 있는지 확인해야 합니다. 이것은 단일 값의 유형을 감지하는 방식과 유사하지만, 이번에는 부호 비트를 태그로 사용합니다.
 
-### Value functions
+### 값 함수
 
-The rest of the VM usually goes through the macros when working with Values, so
-we are almost done. However, there are a couple of functions in the "value"
-module that peek inside the otherwise black box of Value and work with its
-encoding directly. We need to fix those too.
+나머지 VM은 일반적으로 Value로 작업할 때 매크로를 통과하므로, 거의 다 끝났습니다. 그러나 "value" 모듈에는 Value의 블랙박스 내부를 들여다보고 인코딩을 직접 사용하는 몇 가지 함수가 있습니다. 그것들도 수정해야 합니다.
 
-The first is `printValue()`. It has separate code for each value type. We no
-longer have an explicit type enum we can switch on, so instead we use a series
-of type tests to handle each kind of value.
+첫 번째는 `printValue()`입니다. 각 값 유형에 대해 별도의 코드가 있습니다. 더 이상 전환할 수 있는 명시적인 유형 열거형이 없으므로, 대신 일련의 유형 테스트를 사용하여 각 종류의 값을 처리합니다.
 
 ^code print-value (1 before, 1 after)
 
-This is technically a tiny bit slower than a switch, but compared to the
-overhead of actually writing to a stream, it's negligible.
+이것은 기술적으로 스위치보다 약간 느리지만, 실제로 스트림에 쓰는 오버헤드에 비하면 무시할 수 있습니다.
 
-We still support the original tagged union representation, so we keep the old
-code and enclose it in the `#else` conditional section.
+여전히 원래 태그된 공용체 표현을 지원하므로, 이전 코드를 유지하고 `#else` 조건부 섹션에 포함합니다.
 
 ^code end-print-value (1 before, 1 after)
 
-The other operation is testing two values for equality.
+다른 작업은 두 값을 동등성에 대해 테스트하는 것입니다.
 
 ^code values-equal (1 before, 1 after)
 
-It doesn't get much simpler than that! If the two bit representations are
-identical, the values are equal. That does the right thing for the singleton
-values since each has a unique bit representation and they are only equal to
-themselves. It also does the right thing for Obj pointers, since objects use
-identity for equality -- two Obj references are equal only if they point to the
-exact same object.
+그것보다 더 간단할 수는 없습니다! 두 비트 표현이 동일하면 값은 동일합니다. 각 단일 값은 고유한 비트 표현을 가지고 있고 자신에게만 동일하기 때문에 단일 값에 대해 올바른 작업을 수행합니다. 또한 객체는 동등성에 대해 ID를 사용하기 때문에 Obj 포인터에 대해서도 올바른 작업을 수행합니다. 두 Obj 참조는 정확히 동일한 객체를 가리키는 경우에만 동일합니다.
 
-It's *mostly* correct for numbers too. Most floating-point numbers with
-different bit representations are distinct numeric values. Alas, IEEE 754
-contains a pothole to trip us up. For reasons that aren't entirely clear to me,
-the spec mandates that NaN values are *not* equal to *themselves*. This isn't a
-problem for the special quiet NaNs that we are using for our own purposes. But
-it's possible to produce a "real" arithmetic NaN in Lox, and if we want to
-correctly implement IEEE 754 numbers, then the resulting value is not supposed
-to be equal to itself. More concretely:
+숫자에 대해서도 *대부분* 올바릅니다. 다른 비트 표현을 가진 대부분의 부동 소수점 숫자는 고유한 숫자 값입니다. 아아, IEEE 754에는 우리를 넘어뜨릴 구덩이가 있습니다. 저에게는 완전히 명확하지 않은 이유로, 사양은 NaN 값이 *자신*과 동일하지 *않다*고 규정합니다. 이것은 우리가 우리 자신의 목적을 위해 사용하는 특수 조용한 NaN에는 문제가 되지 않습니다. 하지만 Lox에서 "실제" 산술 NaN을 생성할 수 있으며, IEEE 754 숫자를 올바르게 구현하려면 결과 값이 자신과 동일하지 않아야 합니다. 더 구체적으로:
 
 ```lox
 var nan = 0/0;
 print nan == nan;
 ```
 
-IEEE 754 says this program is supposed to print "false". It does the right thing
-with our old tagged union representation because the `VAL_NUMBER` case applies
-`==` to two values that the C compiler knows are doubles. Thus the compiler
-generates the right CPU instruction to perform an IEEE floating-point equality.
+IEEE 754는 이 프로그램이 "false"를 인쇄해야 한다고 말합니다. 이전 태그된 공용체 표현에서는 올바른 작업을 수행합니다. `VAL_NUMBER` 케이스가 C 컴파일러가 double이라고 알고 있는 두 값에 `==`를 적용하기 때문입니다. 따라서 컴파일러는 IEEE 부동 소수점 동등성을 수행하기 위해 올바른 CPU 명령어를 생성합니다.
 
-Our new representation breaks that by defining Value to be a uint64_t. If we
-want to be *fully* compliant with IEEE 754, we need to handle this case.
+새로운 표현은 Value를 uint64_t로 정의하여 그것을 깨뜨립니다. IEEE 754와 *완전히* 호환되려면 이 경우를 처리해야 합니다.
 
 ^code nan-equality (1 before, 1 after)
 
-I know, it's weird. And there is a performance cost to doing this type test
-every time we check two Lox values for equality. If we are willing to sacrifice
-a little <span name="java">compatibility</span> -- who *really* cares if NaN is
-not equal to itself? -- we could leave this off. I'll leave it up to you to
-decide how pedantic you want to be.
+알아요, 이상합니다. 그리고 두 Lox 값을 동등성에 대해 확인할 때마다 이 타입 테스트를 수행하는 데는 성능 비용이 있습니다. 약간의 <span name="java">호환성</span>을 희생할 의향이 있다면(NaN이 자신과 동일하지 않은 것이 *정말로* 중요한가요?), 이것을 생략할 수 있습니다. 얼마나 꼼꼼하게 할지는 당신에게 맡기겠습니다.
 
 <aside name="java">
 
-In fact, jlox gets NaN equality wrong. Java does the right thing when you
-compare primitive doubles using `==`, but not if you box those to Double or
-Object and compare them using `equals()`, which is how jlox implements equality.
+사실, jlox는 NaN 동등성을 잘못 처리합니다. 자바는 `==`를 사용하여 기본 double을 비교할 때 올바른 작업을 수행하지만, Double 또는 Object로 박싱하고 `equals()`를 사용하여 비교할 때는 그렇지 않습니다. 이것이 jlox가 동등성을 구현하는 방식입니다.
 
 </aside>
 
-Finally, we close the conditional compilation section around the old
-implementation.
+마지막으로, 이전 구현 주위의 조건부 컴파일 섹션을 닫습니다.
 
 ^code end-values-equal (1 before, 1 after)
 
-And that's it. This optimization is complete, as is our clox virtual machine.
-That was the last line of new code in the book.
+그리고 그게 다입니다. 이 최적화는 완료되었으며, clox 가상 머신도 마찬가지입니다. 그것이 책의 마지막 새로운 코드 줄이었습니다.
 
-### Evaluating performance
+### 성능 평가
 
-The code is done, but we still need to figure out if we actually made anything
-better with these changes. Evaluating an optimization like this is very
-different from the previous one. There, we had a clear hotspot visible in the
-profiler. We fixed that part of the code and could instantly see the hotspot
-get faster.
+코드는 끝났지만, 이러한 변경으로 실제로 무엇인가를 개선했는지 여전히 알아내야 합니다. 이와 같은 최적화를 평가하는 것은 이전 것과 매우 다릅니다. 거기에는 프로파일러에 명확한 핫스팟이 있었습니다. 코드의 해당 부분을 수정하고 핫스팟이 더 빨라지는 것을 즉시 볼 수 있었습니다.
 
-The effects of changing the value representation are more diffused. The macros
-are expanded in place wherever they are used, so the performance changes are
-spread across the codebase in a way that's hard for many profilers to track
-well, especially in an <span name="opt">optimized</span> build.
+값 표현을 변경하는 효과는 더 확산됩니다. 매크로는 사용되는 곳마다 제자리에서 확장되므로, 성능 변경은 많은 프로파일러가 잘 추적하기 어려운 방식으로 코드베이스 전체에 퍼져 있습니다. 특히 <span name="opt">최적화된</span> 빌드에서는 더욱 그렇습니다.
 
 <aside name="opt">
 
-When doing profiling work, you almost always want to profile an optimized
-"release" build of your program since that reflects the performance story your
-end users experience. Compiler optimizations, like inlining, can dramatically
-affect which parts of the code are performance hotspots. Hand-optimizing a debug
-build risks sending you off "fixing" problems that the optimizing compiler will
-already solve for you.
+프로파일링 작업을 할 때, 최종 사용자가 경험하는 성능 스토리를 반영하기 때문에 거의 항상 프로그램의 최적화된 "릴리스" 빌드를 프로파일링하고 싶을 것입니다. 인라이닝과 같은 컴파일러 최적화는 코드의 어떤 부분이 성능 핫스팟인지에 극적인 영향을 미칠 수 있습니다. 디버그 빌드를 수동으로 최적화하면 최적화 컴파일러가 이미 해결할 문제를 "수정"하는 데 시간을 낭비할 위험이 있습니다.
 
-Make sure you don't accidentally benchmark and optimize your debug build. I seem
-to make that mistake at least once a year.
+디버그 빌드를 실수로 벤치마킹하고 최적화하지 않도록 주의하십시오. 저는 적어도 일 년에 한 번은 그 실수를 하는 것 같습니다.
 
 </aside>
 
-We also can't easily *reason* about the effects of our change. We've made values
-smaller, which reduces cache misses all across the VM. But the actual real-world
-performance effect of that change is highly dependent on the memory use of the
-Lox program being run. A tiny Lox microbenchmark may not have enough values
-scattered around in memory for the effect to be noticeable, and even things like
-the addresses handed out to us by the C memory allocator can impact the results.
+또한 변경의 효과에 대해 쉽게 *추론*할 수 없습니다. 값을 더 작게 만들어 VM 전체에서 캐시 미스를 줄였습니다. 하지만 해당 변경의 실제 성능 효과는 실행 중인 Lox 프로그램의 메모리 사용량에 크게 의존합니다. 작은 Lox 마이크로벤치마크는 효과가 눈에 띄기에 충분한 값이 메모리에 흩어져 있지 않을 수 있으며, C 메모리 할당자가 우리에게 제공하는 주소와 같은 것조차도 결과에 영향을 미칠 수 있습니다.
 
-If we did our job right, basically everything gets a little faster, especially
-on larger, more complex Lox programs. But it is possible that the extra bitwise
-operations we do when NaN-boxing values nullify the gains from the better
-memory use. Doing performance work like this is unnerving because you can't
-easily *prove* that you've made the VM better. You can't point to a single
-surgically targeted microbenchmark and say, "There, see?"
+우리가 일을 제대로 했다면, 기본적으로 모든 것이 약간 더 빨라집니다. 특히 더 크고 복잡한 Lox 프로그램에서는 더욱 그렇습니다. 하지만 NaN 박싱 값을 사용할 때 수행하는 추가 비트 단위 연산이 더 나은 메모리 사용으로 인한 이득을 무효화할 가능성이 있습니다. 이와 같은 성능 작업을 하는 것은 VM을 더 좋게 만들었다고 쉽게 *증명*할 수 없기 때문에 불안합니다. 단일 외과적으로 표적화된 마이크로벤치마크를 가리키며 "보세요, 그렇죠?"라고 말할 수 없습니다.
 
-Instead, what we really need is a *suite* of larger benchmarks. Ideally, they
-would be distilled from real-world applications -- not that such a thing exists
-for a toy language like Lox. Then we can measure the aggregate performance
-changes across all of those. I did my best to cobble together a handful of
-larger Lox programs. On my machine, the new value representation seems to make
-everything roughly 10% faster across the board.
+대신, 정말로 필요한 것은 더 큰 벤치마크 *스위트*입니다. 이상적으로는, 실제 애플리케이션에서 추출되어야 합니다. Lox와 같은 장난감 언어에는 그런 것이 존재하지 않지만 말입니다. 그런 다음 모든 벤치마크에 걸쳐 집계된 성능 변경을 측정할 수 있습니다. 저는 소수의 더 큰 Lox 프로그램을 급조하기 위해 최선을 다했습니다. 제 컴퓨터에서는 새로운 값 표현이 모든 것을 전반적으로 약 10% 더 빠르게 만드는 것 같습니다.
 
-That's not a huge improvement, especially compared to the profound effect of
-making hash table lookups faster. I added this optimization in large part
-because it's a good example of a certain *kind* of performance work you may
-experience, and honestly, because I think it's technically really cool. It might
-not be the first thing I would reach for if I were seriously trying to make clox
-faster. There is probably other, lower-hanging fruit.
+해시 테이블 조회를 더 빠르게 만드는 심오한 효과에 비하면 큰 개선은 아닙니다. 저는 이 최적화를 추가한 주된 이유가 경험할 수 있는 특정 *종류*의 성능 작업의 좋은 예이기 때문이며, 솔직히 말해서, 기술적으로 정말 멋지다고 생각하기 때문입니다. clox를 진지하게 더 빠르게 만들려고 한다면 제가 가장 먼저 선택할 것은 아닐 것입니다. 아마도 다른, 더 낮은 곳에 매달린 과일이 있을 것입니다.
 
-But, if you find yourself working on a program where all of the easy wins have
-been taken, then at some point you may want to think about tuning your value
-representation. I hope this chapter has shined a light on some of the options
-you have in that area.
+하지만, 쉬운 승리가 모두 취해진 프로그램에서 작업하고 있다면, 어느 시점에서 값 표현을 조정하는 것에 대해 생각하고 싶을 수 있습니다. 이 장이 그 영역에서 가질 수 있는 몇 가지 옵션에 대해 빛을 비추었기를 바랍니다.
 
-## Where to Next
+## 다음은 어디로
 
-We'll stop here with the Lox language and our two interpreters. We could tinker
-on it forever, adding new language features and clever speed improvements. But,
-for this book, I think we've reached a natural place to call our work complete.
-I won't rehash everything we've learned in the past many pages. You were there
-with me and you remember. Instead, I'd like to take a minute to talk about where
-you might go from here. What is the next step in your programming language
-journey?
+Lox 언어와 두 인터프리터는 여기서 멈출 것입니다. 영원히 수정하고, 새로운 언어 기능을 추가하고, 영리한 속도 개선을 할 수 있습니다. 하지만, 이 책에서는, 우리 작업을 완료했다고 부를 자연스러운 지점에 도달했다고 생각합니다. 지난 많은 페이지에서 배운 모든 것을 다시 설명하지는 않겠습니다. 당신은 저와 함께 있었고 기억합니다. 대신, 여기서부터 어디로 갈 수 있는지에 대해 잠시 이야기하고 싶습니다. 프로그래밍 언어 여정의 다음 단계는 무엇입니까?
 
-Most of you probably won't spend a significant part of your career working in
-compilers or interpreters. It's a pretty small slice of the computer science
-academia pie, and an even smaller segment of software engineering in industry.
-That's OK. Even if you never work on a compiler again in your life, you will
-certainly *use* one, and I hope this book has equipped you with a better
-understanding of how the programming languages you use are designed and
-implemented.
+대부분의 여러분은 경력의 상당 부분을 컴파일러나 인터프리터에서 일하지 않을 것입니다. 컴퓨터 과학 학계 파이의 아주 작은 조각이고, 업계의 소프트웨어 엔지니어링에서는 훨씬 더 작은 부분입니다. 괜찮습니다. 평생 다시는 컴파일러에서 일하지 않더라도, 확실히 *사용*할 것이며, 이 책이 여러분이 사용하는 프로그래밍 언어가 어떻게 설계되고 구현되는지에 대한 더 나은 이해를 갖추게 해주었기를 바랍니다.
 
-You have also learned a handful of important, fundamental data structures and
-gotten some practice doing low-level profiling and optimization work. That kind
-of expertise is helpful no matter what domain you program in.
+또한 몇 가지 중요하고 기본적인 데이터 구조를 배웠고, 저수준 프로파일링 및 최적화 작업을 연습했습니다. 그런 종류의 전문 지식은 어떤 도메인에서 프로그래밍하든 도움이 됩니다.
 
-I also hope I gave you a new way of <span name="domain">looking</span> at and
-solving problems. Even if you never work on a language again, you may be
-surprised to discover how many programming problems can be seen as
-language-*like*. Maybe that report generator you need to write can be modeled as
-a series of stack-based "instructions" that the generator "executes". That user
-interface you need to render looks an awful lot like traversing an AST.
+또한 문제를 <span name="domain">보고</span> 해결하는 새로운 방법을 제공했기를 바랍니다. 다시는 언어에서 일하지 않더라도, 얼마나 많은 프로그래밍 문제가 언어와 *유사*하게 보일 수 있는지 놀랄 수 있습니다. 아마도 작성해야 하는 보고서 생성기는 생성기가 "실행"하는 일련의 스택 기반 "명령어"로 모델링할 수 있습니다. 렌더링해야 하는 사용자 인터페이스는 AST를 순회하는 것과 매우 비슷해 보입니다.
 
 <aside name="domain">
 
-This goes for other domains too. I don't think there's a single topic I've
-learned in programming -- or even outside of programming -- that I haven't ended
-up finding useful in other areas. One of my favorite aspects of software
-engineering is how much it rewards those with eclectic interests.
+이것은 다른 도메인에도 적용됩니다. 프로그래밍에서 배운 단일 주제 중 다른 영역에서 유용하지 않다고 생각한 것은 없습니다. 소프트웨어 엔지니어링에서 제가 가장 좋아하는 측면 중 하나는 다양한 관심사를 가진 사람들에게 얼마나 많은 보상을 주는지입니다.
 
 </aside>
 
-If you do want to go further down the programming language rabbit hole, here
-are some suggestions for which branches in the tunnel to explore:
+프로그래밍 언어 토끼굴로 더 깊이 들어가고 싶다면, 터널의 어떤 가지를 탐험할지에 대한 몇 가지 제안이 있습니다:
 
-*   Our simple, single-pass bytecode compiler pushed us towards mostly runtime
-    optimization. In a mature language implementation, compile-time optimization
-    is generally more important, and the field of compiler optimizations is
-    incredibly rich. Grab a classic <span name="cooper">compilers</span> book,
-    and rebuild the front end of clox or jlox to be a sophisticated compilation
-    pipeline with some interesting intermediate representations and optimization
-    passes.
+*   우리의 간단한 단일 패스 바이트코드 컴파일러는 대부분 런타임 최적화로 우리를 밀어붙였습니다. 성숙한 언어 구현에서는 컴파일 타임 최적화가 일반적으로 더 중요하며, 컴파일러 최적화 분야는 믿을 수 없을 정도로 풍부합니다. 고전적인 <span name="cooper">컴파일러</span> 책을 잡고, clox 또는 jlox의 프런트 엔드를 몇 가지 흥미로운 중간 표현 및 최적화 패스가 있는 정교한 컴파일 파이프라인으로 재구축하십시오.
 
-    Dynamic typing will place some restrictions on how far you can go, but there
-    is still a lot you can do. Or maybe you want to take a big leap and add
-    static types and a type checker to Lox. That will certainly give your front
-    end a lot more to chew on.
+    동적 타이핑은 얼마나 멀리 갈 수 있는지에 대한 몇 가지 제한을 두지만, 여전히 할 수 있는 일이 많습니다. 또는 큰 도약을 하고 Lox에 정적 유형과 타입 검사기를 추가하고 싶을 수도 있습니다. 그것은 확실히 프런트 엔드에 씹을 거리를 많이 줄 것입니다.
 
     <aside name="cooper">
 
-    I like Cooper and Torczon's *Engineering a Compiler* for this. Appel's
-    *Modern Compiler Implementation* books are also well regarded.
+    저는 이것에 대해 Cooper와 Torczon의 *컴파일러 엔지니어링*을 좋아합니다. Appel의 *현대 컴파일러 구현* 책도 잘 알려져 있습니다.
 
     </aside>
 
-*   In this book, I aim to be correct, but not particularly rigorous. My goal is
-    mostly to give you an *intuition* and a feel for doing language work. If you
-    like more precision, then the whole world of programming language academia
-    is waiting for you. Languages and compilers have been studied formally since
-    before we even had computers, so there is no shortage of books and papers on
-    parser theory, type systems, semantics, and formal logic. Going down this
-    path will also teach you how to read CS papers, which is a valuable skill in
-    its own right.
+*   이 책에서, 저는 정확하려고 노력하지만, 특별히 엄격하지는 않습니다. 제 목표는 대부분 언어 작업을 하는 것에 대한 *직관*과 느낌을 주는 것입니다. 더 많은 정밀도를 좋아한다면, 프로그래밍 언어 학계의 전체 세계가 당신을 기다리고 있습니다. 언어와 컴파일러는 컴퓨터가 있기 전부터 공식적으로 연구되어 왔으므로, 파서 이론, 타입 시스템, 의미론 및 형식 논리에 대한 책과 논문이 부족하지 않습니다. 이 길을 따라가면 CS 논문을 읽는 방법도 배우게 될 것이며, 이는 그 자체로 귀중한 기술입니다.
 
-*   Or, if you just really enjoy hacking on and making languages, you can take
-    Lox and turn it into your own <span name="license">plaything</span>. Change
-    the syntax to something that delights your eye. Add missing features or
-    remove ones you don't like. Jam new optimizations in there.
+*   또는, 언어를 해킹하고 만드는 것을 정말로 즐긴다면, Lox를 가져와 자신의 <span name="license">장난감</span>으로 만들 수 있습니다. 눈을 즐겁게 하는 구문으로 변경하십시오. 빠진 기능을 추가하거나 좋아하지 않는 기능을 제거하십시오. 거기에 새로운 최적화를 추가하십시오.
 
     <aside name="license">
 
-    The *text* of this book is copyrighted to me, but the *code* and the
-    implementations of jlox and clox use the very permissive [MIT license][].
-    You are more than welcome to [take either of those interpreters][source] and
-    do whatever you want with them. Go to town.
+    이 책의 *텍스트*는 저에게 저작권이 있지만, jlox 및 clox의 *코드*와 구현은 매우 관대한 [MIT 라이선스][]를 사용합니다. [두 인터프리터 중 하나를 가져와][source] 원하는 대로 하셔도 좋습니다. 마음껏 하십시오.
 
-    If you make significant changes to the language, it would be good to also
-    change the name, mostly to avoid confusing people about what the name "Lox"
-    represents.
+    언어에 상당한 변경을 가하면, 주로 "Lox"라는 이름이 무엇을 나타내는지에 대해 사람들을 혼란스럽게 하지 않기 위해 이름도 변경하는 것이 좋습니다.
 
     </aside>
 
-    Eventually you may get to a point where you have something you think others
-    could use as well. That gets you into the very distinct world of programming
-    language *popularity*. Expect to spend a ton of time writing documentation,
-    example programs, tools, and useful libraries. The field is crowded with
-    languages vying for users. To thrive in that space you'll have to put on
-    your marketing hat and *sell*. Not everyone enjoys that kind of
-    public-facing work, but if you do, it can be incredibly gratifying to see
-    people use your language to express themselves.
+    결국 다른 사람들도 사용할 수 있다고 생각하는 지점에 도달할 수 있습니다. 그것은 프로그래밍 언어 *인기*의 매우 독특한 세계로 당신을 이끌 것입니다. 문서, 예제 프로그램, 도구 및 유용한 라이브러리를 작성하는 데 많은 시간을 할애할 것으로 예상하십시오. 이 분야는 사용자를 놓고 경쟁하는 언어로 붐빕니다. 그 공간에서 번성하려면 마케팅 모자를 쓰고 *판매*해야 합니다. 모든 사람이 그런 종류의 대중적인 작업을 즐기는 것은 아니지만, 만약 그렇다면, 사람들이 당신의 언어를 사용하여 자신을 표현하는 것을 보는 것은 믿을 수 없을 정도로 만족스러울 수 있습니다.
 
-Or maybe this book has satisfied your craving and you'll stop here. Whichever
-way you go, or don't go, there is one lesson I hope to lodge in your heart. Like
-I was, you may have initially been intimidated by programming languages. But in
-these chapters, you've seen that even really challenging material can be tackled
-by us mortals if we get our hands dirty and take it a step at a time. If you can
-handle compilers and interpreters, you can do anything you put your mind to.
+아니면 이 책이 당신의 갈증을 만족시켰고 여기서 멈출 수도 있습니다. 어느 길을 가든, 가지 않든, 당신의 마음에 새기고 싶은 한 가지 교훈이 있습니다. 저처럼, 당신은 처음에 프로그래밍 언어에 위축되었을 수 있습니다. 하지만 이 장들에서, 정말 어려운 자료조차도 우리가 손을 더럽히고 한 번에 한 걸음씩 나아가면 우리 필멸자들이 다룰 수 있다는 것을 보았습니다. 컴파일러와 인터프리터를 다룰 수 있다면, 마음먹은 것은 무엇이든 할 수 있습니다.
 
 [mit license]: https://en.wikipedia.org/wiki/MIT_License
 [source]: https://github.com/munificent/craftinginterpreters
 
 <div class="challenges">
 
-## Challenges
+## 도전 과제
 
-Assigning homework on the last day of school seems cruel but if you really want
-something to do during your summer vacation:
+학교 마지막 날에 숙제를 내주는 것은 잔인해 보이지만, 여름 방학 동안 정말로 할 일이 필요하다면:
 
-1.  Fire up your profiler, run a couple of benchmarks, and look for other
-    hotspots in the VM. Do you see anything in the runtime that you can improve?
+1.  프로파일러를 실행하고, 몇 가지 벤치마크를 실행하고, VM의 다른 핫스팟을 찾으십시오. 런타임에서 개선할 수 있는 것이 있습니까?
 
-2.  Many strings in real-world user programs are small, often only a character
-    or two. This is less of a concern in clox because we intern strings, but
-    most VMs don't. For those that don't, heap allocating a tiny character array
-    for each of those little strings and then representing the value as a
-    pointer to that array is wasteful. Often, the pointer is larger than the
-    string's characters. A classic trick is to have a separate value
-    representation for small strings that stores the characters inline in the
-    value.
+2.  실제 사용자 프로그램의 많은 문자열은 작고, 종종 한두 문자뿐입니다. 문자열을 인턴하기 때문에 clox에서는 덜 우려되지만, 대부분의 VM은 그렇지 않습니다. 그렇지 않은 경우, 해당 작은 문자열 각각에 대해 작은 문자 배열을 힙 할당한 다음 값을 해당 배열에 대한 포인터로 나타내는 것은 낭비입니다. 종종 포인터가 문자열의 문자보다 큽니다. 고전적인 트릭은 값에 문자를 인라인으로 저장하는 작은 문자열에 대한 별도의 값 표현을 갖는 것입니다.
 
-    Starting from clox's original tagged union representation, implement that
-    optimization. Write a couple of relevant benchmarks and see if it helps.
+    clox의 원래 태그된 공용체 표현에서 시작하여 해당 최적화를 구현하십시오. 몇 가지 관련 벤치마크를 작성하고 도움이 되는지 확인하십시오.
 
-3.  Reflect back on your experience with this book. What parts of it worked well
-    for you? What didn't? Was it easier for you to learn bottom-up or top-down?
-    Did the illustrations help or distract? Did the analogies clarify or
-    confuse?
+3.  이 책에 대한 경험을 되돌아보십시오. 어떤 부분이 당신에게 잘 맞았습니까? 어떤 부분이 그렇지 않았습니까? 상향식 또는 하향식으로 배우는 것이 더 쉬웠습니까? 삽화가 도움이 되었습니까, 아니면 방해가 되었습니까? 비유가 명확하게 했습니까, 아니면 혼란스럽게 했습니까?
 
-    The more you understand your personal learning style, the more effectively
-    you can upload knowledge into your head. You can specifically target
-    material that teaches you the way you learn best.
+    개인적인 학습 스타일을 더 많이 이해할수록, 머릿속에 지식을 더 효과적으로 업로드할 수 있습니다. 가장 잘 배우는 방식으로 가르치는 자료를 구체적으로 목표로 삼을 수 있습니다.
 
 </div>

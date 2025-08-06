@@ -1,84 +1,43 @@
-> All my life, my heart has yearned for a thing I cannot name.
-> <cite>Andr&eacute; Breton, <em>Mad Love</em></cite>
+> 내 평생, 내 마음은 이름 붙일 수 없는 것을 갈망해왔습니다.
+> <cite>앙드레 브르통, <em>미친 사랑</em></cite>
 
-The interpreter we have so far feels less like programming a real language and
-more like punching buttons on a calculator. "Programming" to me means building
-up a system out of smaller pieces. We can't do that yet because we have no way
-to bind a name to some data or function. We can't compose software without a way
-to refer to the pieces.
+지금까지 우리가 가진 인터프리터는 실제 언어를 프로그래밍하는 것보다 계산기 버튼을 누르는 것에 더 가깝게 느껴집니다. 저에게 "프로그래밍"이란 더 작은 조각들로 시스템을 구축하는 것을 의미합니다. 아직은 어떤 데이터나 함수에 이름을 바인딩할 방법이 없기 때문에 그렇게 할 수 없습니다. 조각들을 참조할 방법 없이는 소프트웨어를 구성할 수 없습니다.
 
-To support bindings, our interpreter needs internal state. When you define a
-variable at the beginning of the program and use it at the end, the interpreter
-has to hold on to the value of that variable in the meantime. So in this
-chapter, we will give our interpreter a brain that can not just process, but
-*remember*.
+바인딩을 지원하려면 인터프리터에 내부 상태가 필요합니다. 프로그램 시작 부분에서 변수를 정의하고 끝에서 사용하면 인터프리터는 그 동안 해당 변수의 값을 유지해야 합니다. 그래서 이 장에서는 인터프리터에 처리만 하는 것이 아니라 *기억*할 수 있는 뇌를 줄 것입니다.
 
-<img src="image/statements-and-state/brain.png" alt="A brain, presumably remembering stuff." />
+<img src="image/statements-and-state/brain.png" alt="아마도 무언가를 기억하고 있는 뇌입니다." />
 
-State and <span name="expr">statements</span> go hand in hand. Since statements,
-by definition, don't evaluate to a value, they need to do something else to be
-useful. That something is called a **side effect**. It could mean producing
-user-visible output or modifying some state in the interpreter that can be
-detected later. The latter makes them a great fit for defining variables or
-other named entities.
+상태와 <span name="expr">문장</span>은 밀접한 관련이 있습니다. 정의상 문장은 값으로 평가되지 않으므로 유용하려면 다른 작업을 수행해야 합니다. 그 무언가를 **부작용**이라고 합니다. 사용자에게 보이는 출력을 생성하거나 나중에 감지할 수 있는 인터프리터의 일부 상태를 수정하는 것을 의미할 수 있습니다. 후자는 변수나 다른 명명된 엔티티를 정의하는 데 매우 적합합니다.
 
 <aside name="expr">
 
-You could make a language that treats variable declarations as expressions that
-both create a binding and produce a value. The only language I know that does
-that is Tcl. Scheme seems like a contender, but note that after a `let`
-expression is evaluated, the variable it bound is forgotten. The `define` syntax
-is not an expression.
+변수 선언을 바인딩을 생성하고 값을 생성하는 표현식으로 취급하는 언어를 만들 수 있습니다. 제가 아는 유일한 언어는 Tcl입니다. 스킴이 경쟁자인 것 같지만, `let` 표현식이 평가된 후에는 바인딩된 변수가 잊혀진다는 점에 유의하십시오. `define` 구문은 표현식이 아닙니다.
 
 </aside>
 
-In this chapter, we'll do all of that. We'll define statements that produce
-output (`print`) and create state (`var`). We'll add expressions to access and
-assign to variables. Finally, we'll add blocks and local scope. That's a lot to
-stuff into one chapter, but we'll chew through it all one bite at a time.
+이 장에서는 그 모든 것을 할 것입니다. 출력을 생성하는 문장(`print`)과 상태를 생성하는 문장(`var`)을 정의할 것입니다. 변수에 액세스하고 할당하는 표현식을 추가할 것입니다. 마지막으로 블록과 지역 범위를 추가할 것입니다. 한 장에 담기에는 많은 내용이지만, 한 번에 한 입씩 다 씹어 먹을 것입니다.
 
-## Statements
+## 문장
 
-We start by extending Lox's grammar with statements. They aren't very different
-from expressions. We start with the two simplest kinds:
+Lox의 문법을 문장으로 확장하는 것부터 시작하겠습니다. 표현식과 크게 다르지 않습니다. 가장 간단한 두 가지 종류부터 시작하겠습니다:
 
-1.  An **expression statement** lets you place an expression where a statement
-    is expected. They exist to evaluate expressions that have side effects. You
-    may not notice them, but you use them all the time in <span
-    name="expr-stmt">C</span>, Java, and other languages. Any time you see a
-    function or method call followed by a `;`, you're looking at an expression
-    statement.
+1.  **표현식 문장**은 문장이 예상되는 곳에 표현식을 배치할 수 있게 해줍니다. 부작용이 있는 표현식을 평가하기 위해 존재합니다. 눈치채지 못할 수도 있지만, <span name="expr-stmt">C</span>, 자바 및 기타 언어에서 항상 사용합니다. `;`가 뒤따르는 함수나 메소드 호출을 볼 때마다 표현식 문장을 보고 있는 것입니다.
 
     <aside name="expr-stmt">
 
-    Pascal is an outlier. It distinguishes between *procedures* and *functions*.
-    Functions return values, but procedures cannot. There is a statement form
-    for calling a procedure, but functions can only be called where an
-    expression is expected. There are no expression statements in Pascal.
+    파스칼은 예외입니다. *프로시저*와 *함수*를 구별합니다. 함수는 값을 반환하지만 프로시저는 반환할 수 없습니다. 프로시저를 호출하는 문장 형식이 있지만 함수는 표현식이 예상되는 곳에서만 호출할 수 있습니다. 파스칼에는 표현식 문장이 없습니다.
 
     </aside>
 
-2.  A **`print` statement** evaluates an expression and displays the result to
-    the user. I admit it's weird to bake printing right into the language
-    instead of making it a library function. Doing so is a concession to the
-    fact that we're building this interpreter one chapter at a time and want to
-    be able to play with it before it's all done. To make print a library
-    function, we'd have to wait until we had all of the machinery for defining
-    and calling functions <span name="print">before</span> we could witness any
-    side effects.
+2.  **`print` 문장**은 표현식을 평가하고 그 결과를 사용자에게 표시합니다. 인쇄를 라이브러리 함수로 만드는 대신 언어에 바로 내장하는 것이 이상하다는 것을 인정합니다. 그렇게 하는 것은 우리가 이 인터프리터를 한 번에 한 장씩 만들고 있고 모든 것이 끝나기 전에 가지고 놀 수 있기를 원한다는 사실에 대한 타협입니다. 인쇄를 라이브러리 함수로 만들려면 부작용을 목격하기 <span name="print">전에</span> 함수를 정의하고 호출하는 데 필요한 모든 메커니즘을 가질 때까지 기다려야 합니다.
 
     <aside name="print">
 
-    I will note with only a modicum of defensiveness that BASIC and Python
-    have dedicated `print` statements and they are real languages. Granted,
-    Python did remove their `print` statement in 3.0...
+    BASIC과 파이썬에는 전용 `print` 문장이 있으며 실제 언어라는 점을 약간의 방어적인 태도로 언급하겠습니다. 물론 파이썬은 3.0에서 `print` 문장을 제거했지만...
 
     </aside>
 
-New syntax means new grammar rules. In this chapter, we finally gain the ability
-to parse an entire Lox script. Since Lox is an imperative, dynamically typed
-language, the "top level" of a script is simply a list of statements. The new
-rules are:
+새로운 구문은 새로운 문법 규칙을 의미합니다. 이 장에서 우리는 마침내 전체 Lox 스크립트를 구문 분석하는 능력을 얻게 됩니다. Lox는 명령형, 동적 타입 언어이므로 스크립트의 "최상위 수준"은 단순히 문장 목록입니다. 새로운 규칙은 다음과 같습니다:
 
 ```ebnf
 program        → statement* EOF ;
@@ -90,38 +49,21 @@ exprStmt       → expression ";" ;
 printStmt      → "print" expression ";" ;
 ```
 
-The first rule is now `program`, which is the starting point for the grammar and
-represents a complete Lox script or REPL entry. A program is a list of
-statements followed by the special "end of file" token. The mandatory end token
-ensures the parser consumes the entire input and doesn't silently ignore
-erroneous unconsumed tokens at the end of a script.
+첫 번째 규칙은 이제 `program`이며, 이는 문법의 시작점이며 완전한 Lox 스크립트 또는 REPL 항목을 나타냅니다. 프로그램은 문장 목록 뒤에 특수 "파일 끝" 토큰이 옵니다. 필수 끝 토큰은 파서가 전체 입력을 소비하고 스크립트 끝에서 잘못된 소비되지 않은 토큰을 조용히 무시하지 않도록 합니다.
 
-Right now, `statement` only has two cases for the two kinds of statements we've
-described. We'll fill in more later in this chapter and in the following ones.
-The next step is turning this grammar into something we can store in memory --
-syntax trees.
+지금 `statement`에는 설명한 두 종류의 문장에 대한 두 가지 경우만 있습니다. 이 장의 뒷부분과 다음 장에서 더 채울 것입니다. 다음 단계는 이 문법을 메모리에 저장할 수 있는 것, 즉 구문 트리로 바꾸는 것입니다.
 
-### Statement syntax trees
+### 문장 구문 트리
 
-There is no place in the grammar where both an expression and a statement are
-allowed. The operands of, say, `+` are always expressions, never statements. The
-body of a `while` loop is always a statement.
+문법에서 표현식과 문장이 모두 허용되는 곳은 없습니다. 예를 들어, `+`의 피연산자는 항상 표현식이지 문장이 아닙니다. `while` 루프의 본문은 항상 문장입니다.
 
-Since the two syntaxes are disjoint, we don't need a single base class that they
-all inherit from. Splitting expressions and statements into separate class
-hierarchies enables the Java compiler to help us find dumb mistakes like passing
-a statement to a Java method that expects an expression.
+두 구문이 분리되어 있으므로 모두가 상속하는 단일 기본 클래스가 필요하지 않습니다. 표현식과 문장을 별도의 클래스 계층으로 분리하면 자바 컴파일러가 표현식을 예상하는 자바 메소드에 문장을 전달하는 것과 같은 어리석은 실수를 찾는 데 도움이 됩니다.
 
-That means a new base class for statements. As our elders did before us, we will
-use the cryptic name "Stmt". With great <span name="foresight">foresight</span>,
-I have designed our little AST metaprogramming script in anticipation of this.
-That's why we passed in "Expr" as a parameter to `defineAst()`. Now we add
-another call to define Stmt and its <span name="stmt-ast">subclasses</span>.
+이는 문장에 대한 새로운 기본 클래스를 의미합니다. 우리 조상들이 이전에 그랬듯이, 우리는 암호 같은 이름 "Stmt"를 사용할 것입니다. 위대한 <span name="foresight">선견지명</span>으로, 저는 이 작은 AST 메타프로그래밍 스크립트를 예상하여 설계했습니다. 그래서 `defineAst()`에 "Expr"을 매개변수로 전달했습니다. 이제 Stmt와 그 <span name="stmt-ast">서브클래스</span>를 정의하기 위해 다른 호출을 추가합니다.
 
 <aside name="foresight">
 
-Not really foresight: I wrote all the code for the book before I sliced it into
-chapters.
+선견지명이 아니라, 책의 모든 코드를 장으로 나누기 전에 작성했습니다.
 
 </aside>
 
@@ -129,7 +71,7 @@ chapters.
 
 <aside name="stmt-ast">
 
-The generated code for the new nodes is in [Appendix II][appendix-ii]: [Expression statement][], [Print statement][].
+새 노드에 대한 생성된 코드는 [부록 II][appendix-ii]에 있습니다: [표현식 문장][], [인쇄 문장][].
 
 [appendix-ii]: appendix-ii.html
 [expression statement]: appendix-ii.html#expression-statement
@@ -137,137 +79,97 @@ The generated code for the new nodes is in [Appendix II][appendix-ii]: [Expressi
 
 </aside>
 
-Run the AST generator script and behold the resulting "Stmt.java" file with the
-syntax tree classes we need for expression and `print` statements. Don't forget
-to add the file to your IDE project or makefile or whatever.
+AST 생성기 스크립트를 실행하고 결과 "Stmt.java" 파일에 표현식 및 `print` 문장에 필요한 구문 트리 클래스가 있는지 확인하십시오. 파일을 IDE 프로젝트나 메이크파일 등에 추가하는 것을 잊지 마십시오.
 
-### Parsing statements
+### 문장 구문 분석
 
-The parser's `parse()` method that parses and returns a single expression was a
-temporary hack to get the last chapter up and running. Now that our grammar has
-the correct starting rule, `program`, we can turn `parse()` into the real deal.
+단일 표현식을 구문 분석하고 반환하는 파서의 `parse()` 메소드는 지난 장을 실행하기 위한 임시 해킹이었습니다. 이제 문법에 올바른 시작 규칙인 `program`이 있으므로 `parse()`를 제대로 된 것으로 바꿀 수 있습니다.
 
 ^code parse
 
 <aside name="parse-error-handling">
 
-What about the code we had in here for catching `ParseError` exceptions? We'll
-put better parse error handling in place soon when we add support for additional
-statement types.
+`ParseError` 예외를 잡기 위해 여기에 있던 코드는 어떻습니까? 추가 문장 유형에 대한 지원을 추가할 때 곧 더 나은 구문 분석 오류 처리를 구현할 것입니다.
 
 </aside>
 
-This parses a series of statements, as many as it can find until it hits the end
-of the input. This is a pretty direct translation of the `program` rule into
-recursive descent style. We must also chant a minor prayer to the Java verbosity
-gods since we are using ArrayList now.
+이것은 입력의 끝에 도달할 때까지 찾을 수 있는 만큼의 문장 시리즈를 구문 분석합니다. 이것은 `program` 규칙을 재귀 하강 스타일로 매우 직접적으로 변환한 것입니다. 이제 ArrayList를 사용하고 있으므로 자바의 장황함 신들에게 작은 기도를 드려야 합니다.
 
 ^code parser-imports (2 before, 1 after)
 
-A program is a list of statements, and we parse one of those statements using
-this method:
+프로그램은 문장 목록이며, 이 메소드를 사용하여 해당 문장 중 하나를 구문 분석합니다:
 
 ^code parse-statement
 
-A little bare bones, but we'll fill it in with more statement types later. We
-determine which specific statement rule is matched by looking at the current
-token. A `print` token means it's obviously a `print` statement.
+약간 기본적인 내용이지만, 나중에 더 많은 문장 유형으로 채울 것입니다. 현재 토큰을 보고 일치하는 특정 문장 규칙을 결정합니다. `print` 토큰은 분명히 `print` 문장임을 의미합니다.
 
-If the next token doesn't look like any known kind of statement, we assume it
-must be an expression statement. That's the typical final fallthrough case when
-parsing a statement, since it's hard to proactively recognize an expression from
-its first token.
+다음 토큰이 알려진 종류의 문장처럼 보이지 않으면 표현식 문장이라고 가정합니다. 이는 문장을 구문 분석할 때 일반적으로 마지막 대체 사례입니다. 첫 번째 토큰에서 표현식을 사전에 인식하기 어렵기 때문입니다.
 
-Each statement kind gets its own method. First `print`:
+각 문장 종류는 자체 메소드를 갖습니다. 먼저 `print`:
 
 ^code parse-print-statement
 
-Since we already matched and consumed the `print` token itself, we don't need to
-do that here. We parse the subsequent expression, consume the terminating
-semicolon, and emit the syntax tree.
+`print` 토큰 자체를 이미 일치시키고 소비했으므로 여기서 그렇게 할 필요가 없습니다. 후속 표현식을 구문 분석하고, 종료 세미콜론을 소비하고, 구문 트리를 내보냅니다.
 
-If we didn't match a `print` statement, we must have one of these:
+`print` 문장과 일치하지 않으면 다음 중 하나가 있어야 합니다:
 
 ^code parse-expression-statement
 
-Similar to the previous method, we parse an expression followed by a semicolon.
-We wrap that Expr in a Stmt of the right type and return it.
+이전 메소드와 유사하게 세미콜론이 뒤따르는 표현식을 구문 분석합니다. 해당 Expr을 올바른 유형의 Stmt로 래핑하고 반환합니다.
 
-### Executing statements
+### 문장 실행
 
-We're running through the previous couple of chapters in microcosm, working our
-way through the front end. Our parser can now produce statement syntax trees, so
-the next and final step is to interpret them. As in expressions, we use the
-Visitor pattern, but we have a new visitor interface, Stmt.Visitor, to
-implement since statements have their own base class.
+우리는 지난 몇 장을 축소판으로 실행하며 프런트 엔드를 통과하고 있습니다. 이제 파서는 문장 구문 트리를 생성할 수 있으므로 다음이자 마지막 단계는 이를 해석하는 것입니다. 표현식에서와 마찬가지로 방문자 패턴을 사용하지만, 문장에는 자체 기본 클래스가 있으므로 구현할 새로운 방문자 인터페이스인 Stmt.Visitor가 있습니다.
 
-We add that to the list of interfaces Interpreter implements.
+이를 Interpreter가 구현하는 인터페이스 목록에 추가합니다.
 
 ^code interpreter (1 after)
 
 <aside name="void">
 
-Java doesn't let you use lowercase "void" as a generic type argument for obscure
-reasons having to do with type erasure and the stack. Instead, there is a
-separate "Void" type specifically for this use. Sort of a "boxed void", like
-"Integer" is for "int".
+자바는 타입 소거 및 스택과 관련된 모호한 이유로 소문자 "void"를 제네릭 타입 인수로 사용하는 것을 허용하지 않습니다. 대신, 이 용도를 위해 특별히 "Void"라는 별도의 타입이 있습니다. "Integer"가 "int"에 대한 것과 같은 "박스형 void"와 같습니다.
 
 </aside>
 
-Unlike expressions, statements produce no values, so the return type of the
-visit methods is Void, not Object. We have two statement types, and we need a
-visit method for each. The easiest is expression statements.
+표현식과 달리 문장은 값을 생성하지 않으므로 방문 메소드의 반환 유형은 Object가 아닌 Void입니다. 두 가지 문장 유형이 있으며 각각에 대한 방문 메소드가 필요합니다. 가장 쉬운 것은 표현식 문장입니다.
 
 ^code visit-expression-stmt
 
-We evaluate the inner expression using our existing `evaluate()` method and
-<span name="discard">discard</span> the value. Then we return `null`. Java
-requires that to satisfy the special capitalized Void return type. Weird, but
-what can you do?
+기존 `evaluate()` 메소드를 사용하여 내부 표현식을 평가하고 값을 <span name="discard">버립니다</span>. 그런 다음 `null`을 반환합니다. 자바는 특수 대문자 Void 반환 유형을 충족시키기 위해 이를 요구합니다. 이상하지만 어쩔 수 없죠?
 
 <aside name="discard">
 
-Appropriately enough, we discard the value returned by `evaluate()` by placing
-that call inside a *Java* expression statement.
+적절하게도, *자바* 표현식 문장 내에 해당 호출을 배치하여 `evaluate()`에서 반환된 값을 버립니다.
 
 </aside>
 
-The `print` statement's visit method isn't much different.
+`print` 문의 방문 메소드는 크게 다르지 않습니다.
 
 ^code visit-print
 
-Before discarding the expression's value, we convert it to a string using the
-`stringify()` method we introduced in the last chapter and then dump it to
-stdout.
+표현식의 값을 버리기 전에, 지난 장에서 소개한 `stringify()` 메소드를 사용하여 문자열로 변환한 다음 stdout으로 덤프합니다.
 
-Our interpreter is able to visit statements now, but we have some work to do to
-feed them to it. First, modify the old `interpret()` method in the Interpreter
-class to accept a list of statements -- in other words, a program.
+이제 인터프리터는 문장을 방문할 수 있지만, 이를 제공하기 위해 해야 할 일이 있습니다. 먼저, Interpreter 클래스의 이전 `interpret()` 메소드를 수정하여 문장 목록, 즉 프로그램을 받도록 합니다.
 
 ^code interpret
 
-This replaces the old code which took a single expression. The new code relies
-on this tiny helper method:
+이것은 단일 표현식을 사용했던 이전 코드를 대체합니다. 새 코드는 이 작은 도우미 메소드에 의존합니다:
 
 ^code execute
 
-That's the statement analogue to the `evaluate()` method we have for
-expressions. Since we're working with lists now, we need to let Java know.
+이는 표현식에 대해 가지고 있는 `evaluate()` 메소드에 대한 문장 유사체입니다. 이제 목록으로 작업하고 있으므로 자바에 알려야 합니다.
 
 ^code import-list (2 before, 2 after)
 
-The main Lox class is still trying to parse a single expression and pass it to
-the interpreter. We fix the parsing line like so:
+주요 Lox 클래스는 여전히 단일 표현식을 구문 분석하여 인터프리터에 전달하려고 합니다. 다음과 같이 구문 분석 줄을 수정합니다:
 
 ^code parse-statements (1 before, 2 after)
 
-And then replace the call to the interpreter with this:
+그런 다음 인터프리터 호출을 다음으로 바꿉니다:
 
 ^code interpret-statements (2 before, 1 after)
 
-Basically just plumbing the new syntax through. OK, fire up the interpreter and
-give it a try. At this point, it's worth sketching out a little Lox program in a
-text file to run as a script. Something like:
+기본적으로 새 구문을 통과시키는 것입니다. 자, 인터프리터를 실행하고 시도해 보십시오. 이 시점에서 스크립트로 실행할 작은 Lox 프로그램을 텍스트 파일에 스케치하는 것이 좋습니다. 다음과 같은 것:
 
 ```lox
 print "one";
@@ -275,95 +177,63 @@ print true;
 print 2 + 1;
 ```
 
-It almost looks like a real program! Note that the REPL, too, now requires you
-to enter a full statement instead of a simple expression. Don't forget your
-semicolons.
+거의 실제 프로그램처럼 보입니다! REPL도 이제 간단한 표현식 대신 전체 문장을 입력해야 한다는 점에 유의하십시오. 세미콜론을 잊지 마십시오.
 
-## Global Variables
+## 전역 변수
 
-Now that we have statements, we can start working on state. Before we get into
-all of the complexity of lexical scoping, we'll start off with the easiest kind
-of variables -- <span name="globals">globals</span>. We need two new constructs.
+이제 문장이 있으므로 상태 작업을 시작할 수 있습니다. 어휘 범위 지정의 모든 복잡성에 들어가기 전에 가장 쉬운 종류의 변수인 <span name="globals">전역</span> 변수부터 시작하겠습니다. 두 가지 새로운 구성이 필요합니다.
 
-1.  A **variable declaration** statement brings a new variable into the world.
+1.  **변수 선언** 문은 새로운 변수를 세상에 내놓습니다.
 
     ```lox
     var beverage = "espresso";
     ```
 
-    This creates a new binding that associates a name (here "beverage") with a
-    value (here, the string `"espresso"`).
+    이것은 이름(여기서는 "beverage")을 값(여기서는 문자열 `"espresso"`)과 연관시키는 새로운 바인딩을 생성합니다.
 
-2.  Once that's done, a **variable expression** accesses that binding. When the
-    identifier "beverage" is used as an expression, it looks up the value bound
-    to that name and returns it.
+2.  그렇게 하면 **변수 표현식**이 해당 바인딩에 액세스합니다. 식별자 "beverage"가 표현식으로 사용되면 해당 이름에 바인딩된 값을 조회하고 반환합니다.
 
     ```lox
     print beverage; // "espresso".
     ```
 
-Later, we'll add assignment and block scope, but that's enough to get moving.
+나중에 할당 및 블록 범위를 추가하겠지만, 시작하기에는 충분합니다.
 
 <aside name="globals">
 
-Global state gets a bad rap. Sure, lots of global state -- especially *mutable*
-state -- makes it hard to maintain large programs. It's good software
-engineering to minimize how much you use.
+전역 상태는 나쁜 평판을 받습니다. 물론, 많은 전역 상태, 특히 *가변* 상태는 대규모 프로그램을 유지 관리하기 어렵게 만듭니다. 사용량을 최소화하는 것이 좋은 소프트웨어 엔지니어링입니다.
 
-But when you're slapping together a simple programming language or, heck, even
-learning your first language, the flat simplicity of global variables helps. My
-first language was BASIC and, though I outgrew it eventually, it was nice that I
-didn't have to wrap my head around scoping rules before I could make a computer
-do fun stuff.
+하지만 간단한 프로그래밍 언어를 급조하거나, 심지어 첫 번째 언어를 배울 때, 전역 변수의 평평한 단순함이 도움이 됩니다. 제 첫 번째 언어는 BASIC이었고, 결국에는 그것을 넘어섰지만, 컴퓨터가 재미있는 일을 하도록 하기 전에 범위 지정 규칙에 대해 머리를 싸맬 필요가 없어서 좋았습니다.
 
 </aside>
 
-### Variable syntax
+### 변수 구문
 
-As before, we'll work through the implementation from front to back, starting
-with the syntax. Variable declarations are statements, but they are different
-from other statements, and we're going to split the statement grammar in two to
-handle them. That's because the grammar restricts where some kinds of statements
-are allowed.
+이전과 마찬가지로, 구문부터 시작하여 앞에서 뒤로 구현을 진행할 것입니다. 변수 선언은 문장이지만 다른 문장과는 다르며, 이를 처리하기 위해 문장 문법을 둘로 나눌 것입니다. 이는 문법이 일부 종류의 문장이 허용되는 위치를 제한하기 때문입니다.
 
-The clauses in control flow statements -- think the then and else branches of
-an `if` statement or the body of a `while` -- are each a single statement. But
-that statement is not allowed to be one that declares a name. This is OK:
+제어 흐름 문의 절(예: `if` 문의 then 및 else 분기 또는 `while` 문의 본문)은 각각 단일 문장입니다. 하지만 해당 문장은 이름을 선언하는 문장이 될 수 없습니다. 이것은 괜찮습니다:
 
 ```lox
 if (monday) print "Ugh, already?";
 ```
 
-But this is not:
+하지만 이것은 그렇지 않습니다:
 
 ```lox
 if (monday) var beverage = "espresso";
 ```
 
-We *could* allow the latter, but it's confusing. What is the scope of that
-`beverage` variable? Does it persist after the `if` statement? If so, what is
-its value on days other than Monday? Does the variable exist at all on those
-days?
+후자를 허용할 수도 있지만 혼란스럽습니다. 해당 `beverage` 변수의 범위는 무엇입니까? `if` 문 뒤에도 유지됩니까? 그렇다면 월요일이 아닌 다른 날에는 그 값은 무엇입니까? 해당 변수는 그날에 존재하기는 합니까?
 
-Code like this is weird, so C, Java, and friends all disallow it. It's as if
-there are two levels of <span name="brace">"precedence"</span> for statements.
-Some places where a statement is allowed -- like inside a block or at the top
-level -- allow any kind of statement, including declarations. Others allow only
-the "higher" precedence statements that don't declare names.
+이와 같은 코드는 이상하므로 C, 자바 및 친구들은 모두 이를 허용하지 않습니다. 문장에 대해 두 가지 수준의 <span name="brace">"우선순위"</span>가 있는 것과 같습니다. 블록 내부나 최상위 수준과 같이 문장이 허용되는 일부 위치에서는 선언을 포함한 모든 종류의 문장이 허용됩니다. 다른 위치에서는 이름을 선언하지 않는 "더 높은" 우선순위의 문장만 허용됩니다.
 
 <aside name="brace">
 
-In this analogy, block statements work sort of like parentheses do for
-expressions. A block is itself in the "higher" precedence level and can be used
-anywhere, like in the clauses of an `if` statement. But the statements it
-*contains* can be lower precedence. You're allowed to declare variables and
-other names inside the block. The curlies let you escape back into the full
-statement grammar from a place where only some statements are allowed.
+이 비유에서 블록 문은 표현식에 대한 괄호와 같이 작동합니다. 블록 자체는 "더 높은" 우선순위 수준에 있으며 `if` 문의 절과 같이 어디에서나 사용할 수 있습니다. 하지만 *포함*하는 문장은 더 낮은 우선순위일 수 있습니다. 블록 내에서 변수 및 기타 이름을 선언할 수 있습니다. 중괄호는 일부 문장만 허용되는 곳에서 전체 문장 문법으로 다시 이스케이프할 수 있게 해줍니다.
 
 </aside>
 
-To accommodate the distinction, we add another rule for kinds of statements that
-declare names.
+구별을 수용하기 위해 이름을 선언하는 종류의 문장에 대한 다른 규칙을 추가합니다.
 
 ```ebnf
 program        → declaration* EOF ;
@@ -375,24 +245,17 @@ statement      → exprStmt
                | printStmt ;
 ```
 
-Declaration statements go under the new `declaration` rule. Right now, it's only
-variables, but later it will include functions and classes. Any place where a
-declaration is allowed also allows non-declaring statements, so the
-`declaration` rule falls through to `statement`. Obviously, you can declare
-stuff at the top level of a script, so `program` routes to the new rule.
+선언 문은 새로운 `declaration` 규칙 아래에 있습니다. 지금은 변수뿐이지만 나중에는 함수와 클래스를 포함할 것입니다. 선언이 허용되는 모든 곳에서는 선언하지 않는 문장도 허용되므로 `declaration` 규칙은 `statement`로 넘어갑니다. 분명히 스크립트의 최상위 수준에서 선언할 수 있으므로 `program`은 새 규칙으로 라우팅됩니다.
 
-The rule for declaring a variable looks like:
+변수를 선언하는 규칙은 다음과 같습니다:
 
 ```ebnf
 varDecl        → "var" IDENTIFIER ( "=" expression )? ";" ;
 ```
 
-Like most statements, it starts with a leading keyword. In this case, `var`.
-Then an identifier token for the name of the variable being declared, followed
-by an optional initializer expression. Finally, we put a bow on it with the
-semicolon.
+대부분의 문장과 마찬가지로 선행 키워드로 시작합니다. 이 경우 `var`입니다. 그런 다음 선언되는 변수의 이름에 대한 식별자 토큰, 그 뒤에 선택적 초기화 표현식이 옵니다. 마지막으로 세미콜론으로 마무리합니다.
 
-To access a variable, we define a new kind of primary expression.
+변수에 액세스하기 위해 새로운 종류의 기본 표현식을 정의합니다.
 
 ```ebnf
 primary        → "true" | "false" | "nil"
@@ -401,148 +264,102 @@ primary        → "true" | "false" | "nil"
                | IDENTIFIER ;
 ```
 
-That `IDENTIFIER` clause matches a single identifier token, which is understood
-to be the name of the variable being accessed.
+해당 `IDENTIFIER` 절은 단일 식별자 토큰과 일치하며, 이는 액세스되는 변수의 이름으로 이해됩니다.
 
-These new grammar rules get their corresponding syntax trees. Over in the AST
-generator, we add a <span name="var-stmt-ast">new statement</span> node for a
-variable declaration.
+이러한 새로운 문법 규칙은 해당 구문 트리를 얻습니다. AST 생성기에서 변수 선언에 대한 <span name="var-stmt-ast">새 문장</span> 노드를 추가합니다.
 
 ^code var-stmt-ast (1 before, 1 after)
 
 <aside name="var-stmt-ast">
 
-The generated code for the new node is in [Appendix II][appendix-var-stmt].
+새 노드에 대한 생성된 코드는 [부록 II][appendix-var-stmt]에 있습니다.
 
 [appendix-var-stmt]: appendix-ii.html#variable-statement
 
 </aside>
 
-It stores the name token so we know what it's declaring, along with the
-initializer expression. (If there isn't an initializer, that field is `null`.)
+선언하는 내용을 알 수 있도록 이름 토큰과 초기화 표현식을 저장합니다. (초기화 표현식이 없으면 해당 필드는 `null`입니다.)
 
-Then we add an expression node for accessing a variable.
+그런 다음 변수에 액세스하기 위한 표현식 노드를 추가합니다.
 
 ^code var-expr (1 before, 1 after)
 
-<span name="var-expr-ast">It's</span> simply a wrapper around the token for the
-variable name. That's it. As always, don't forget to run the AST generator
-script so that you get updated "Expr.java" and "Stmt.java" files.
+<span name="var-expr-ast">이것은</span> 단순히 변수 이름에 대한 토큰을 감싸는 래퍼입니다. 그게 다입니다. 항상 그렇듯이 AST 생성기 스크립트를 실행하여 업데이트된 "Expr.java" 및 "Stmt.java" 파일을 얻는 것을 잊지 마십시오.
 
 <aside name="var-expr-ast">
 
-The generated code for the new node is in [Appendix II][appendix-var-expr].
+새 노드에 대한 생성된 코드는 [부록 II][appendix-var-expr]에 있습니다.
 
 [appendix-var-expr]: appendix-ii.html#variable-expression
 
 </aside>
 
-### Parsing variables
+### 변수 구문 분석
 
-Before we parse variable statements, we need to shift around some code to make
-room for the new `declaration` rule in the grammar. The top level of a program
-is now a list of declarations, so the entrypoint method to the parser changes.
+변수 문장을 구문 분석하기 전에, 문법에 새로운 `declaration` 규칙을 위한 공간을 만들기 위해 일부 코드를 이동해야 합니다. 프로그램의 최상위 수준은 이제 선언 목록이므로 파서의 진입점 메소드가 변경됩니다.
 
 ^code parse-declaration (3 before, 4 after)
 
-That calls this new method:
+이것은 이 새로운 메소드를 호출합니다:
 
 ^code declaration
 
-Hey, do you remember way back in that [earlier chapter][parsing] when we put the
-infrastructure in place to do error recovery? We are finally ready to hook that
-up.
+이봐요, [이전 장][parsing]에서 오류 복구를 수행하기 위해 인프라를 마련했던 것을 기억하십니까? 드디어 연결할 준비가 되었습니다.
 
 [parsing]: parsing-expressions.html
 [error recovery]: parsing-expressions.html#panic-mode-error-recovery
 
-This `declaration()` method is the method we call repeatedly when parsing a
-series of statements in a block or a script, so it's the right place to
-synchronize when the parser goes into panic mode. The whole body of this method
-is wrapped in a try block to catch the exception thrown when the parser begins
-error recovery. This gets it back to trying to parse the beginning of the next
-statement or declaration.
+이 `declaration()` 메소드는 블록이나 스크립트에서 일련의 문장을 구문 분석할 때 반복적으로 호출하는 메소드이므로, 파서가 패닉 모드로 들어갈 때 동기화하기에 적합한 장소입니다. 이 메소드의 전체 본문은 파서가 오류 복구를 시작할 때 발생하는 예외를 잡기 위해 try 블록으로 래핑됩니다. 이렇게 하면 다음 문장이나 선언의 시작을 구문 분석하려고 시도하는 것으로 돌아갑니다.
 
-The real parsing happens inside the try block. First, it looks to see if we're
-at a variable declaration by looking for the leading `var` keyword. If not, it
-falls through to the existing `statement()` method that parses `print` and
-expression statements.
+실제 구문 분석은 try 블록 내부에서 발생합니다. 먼저, 선행 `var` 키워드를 찾아 변수 선언에 있는지 확인합니다. 그렇지 않으면 `print` 및 표현식 문장을 구문 분석하는 기존 `statement()` 메소드로 넘어갑니다.
 
-Remember how `statement()` tries to parse an expression statement if no other
-statement matches? And `expression()` reports a syntax error if it can't parse
-an expression at the current token? That chain of calls ensures we report an
-error if a valid declaration or statement isn't parsed.
+`statement()`가 다른 문장과 일치하지 않으면 표현식 문장을 구문 분석하려고 시도하는 것을 기억하십니까? 그리고 `expression()`이 현재 토큰에서 표현식을 구문 분석할 수 없으면 구문 오류를 보고하는 것을 기억하십니까? 이 호출 체인은 유효한 선언이나 문장이 구문 분석되지 않으면 오류를 보고하도록 보장합니다.
 
-When the parser matches a `var` token, it branches to:
+파서가 `var` 토큰과 일치하면 다음으로 분기합니다:
 
 ^code parse-var-declaration
 
-As always, the recursive descent code follows the grammar rule. The parser has
-already matched the `var` token, so next it requires and consumes an identifier
-token for the variable name.
+언제나처럼, 재귀 하강 코드는 문법 규칙을 따릅니다. 파서는 이미 `var` 토큰과 일치했으므로, 다음으로 변수 이름에 대한 식별자 토큰을 요구하고 소비합니다.
 
-Then, if it sees an `=` token, it knows there is an initializer expression and
-parses it. Otherwise, it leaves the initializer `null`. Finally, it consumes the
-required semicolon at the end of the statement. All this gets wrapped in a
-Stmt.Var syntax tree node and we're groovy.
+그런 다음 `=` 토큰을 보면 초기화 표현식이 있다는 것을 알고 구문 분석합니다. 그렇지 않으면 초기화자를 `null`로 둡니다. 마지막으로, 문장 끝에 필요한 세미콜론을 소비합니다. 이 모든 것이 Stmt.Var 구문 트리 노드로 래핑되고 우리는 멋지게 끝납니다.
 
-Parsing a variable expression is even easier. In `primary()`, we look for an
-identifier token.
+변수 표현식을 구문 분석하는 것은 훨씬 쉽습니다. `primary()`에서 식별자 토큰을 찾습니다.
 
 ^code parse-identifier (2 before, 2 after)
 
-That gives us a working front end for declaring and using variables. All that's
-left is to feed it into the interpreter. Before we get to that, we need to talk
-about where variables live in memory.
+이것은 변수를 선언하고 사용하는 데 작동하는 프런트 엔드를 제공합니다. 남은 것은 인터프리터에 공급하는 것뿐입니다. 그 전에, 변수가 메모리의 어디에 있는지에 대해 이야기해야 합니다.
 
-## Environments
+## 환경
 
-The bindings that associate variables to values need to be stored somewhere.
-Ever since the Lisp folks invented parentheses, this data structure has been
-called an <span name="env">**environment**</span>.
+변수를 값과 연관시키는 바인딩은 어딘가에 저장되어야 합니다. 리스프 사람들이 괄호를 발명한 이래로, 이 데이터 구조는 <span name="env">**환경**</span>이라고 불렸습니다.
 
-<img src="image/statements-and-state/environment.png" alt="An environment containing two bindings." />
+<img src="image/statements-and-state/environment.png" alt="두 개의 바인딩을 포함하는 환경입니다." />
 
 <aside name="env">
 
-I like to imagine the environment literally, as a sylvan wonderland where
-variables and values frolic.
+저는 환경을 문자 그대로, 변수와 값이 뛰노는 숲속의 이상향으로 상상하는 것을 좋아합니다.
 
 </aside>
 
-You can think of it like a <span name="map">map</span> where the keys are
-variable names and the values are the variable's, uh, values. In fact, that's
-how we'll implement it in Java. We could stuff that map and the code to manage
-it right into Interpreter, but since it forms a nicely delineated concept, we'll
-pull it out into its own class.
+키가 변수 이름이고 값이 변수의 값인 <span name="map">맵</span>과 같다고 생각할 수 있습니다. 사실, 자바에서 그렇게 구현할 것입니다. 해당 맵과 이를 관리하는 코드를 Interpreter에 바로 넣을 수도 있지만, 잘 구분된 개념을 형성하므로 자체 클래스로 분리할 것입니다.
 
-Start a new file and add:
+새 파일을 시작하고 다음을 추가하십시오:
 
 <aside name="map">
 
-Java calls them **maps** or **hashmaps**. Other languages call them **hash
-tables**, **dictionaries** (Python and C#), **hashes** (Ruby and Perl),
-**tables** (Lua), or **associative arrays** (PHP). Way back when, they were
-known as **scatter tables**.
+자바는 이를 **맵** 또는 **해시맵**이라고 부릅니다. 다른 언어는 **해시 테이블**, **사전**(파이썬 및 C#), **해시**(루비 및 펄), **테이블**(루아) 또는 **연관 배열**(PHP)이라고 부릅니다. 오래전에는 **산포 테이블**로 알려졌습니다.
 
 </aside>
 
 ^code environment-class
 
-There's a Java Map in there to store the bindings. It uses bare strings for the
-keys, not tokens. A token represents a unit of code at a specific place in the
-source text, but when it comes to looking up variables, all identifier tokens
-with the same name should refer to the same variable (ignoring scope for now).
-Using the raw string ensures all of those tokens refer to the same map key.
+바인딩을 저장하는 자바 맵이 있습니다. 키에는 토큰이 아닌 일반 문자열을 사용합니다. 토큰은 소스 텍스트의 특정 위치에 있는 코드 단위를 나타내지만, 변수를 조회할 때 동일한 이름을 가진 모든 식별자 토큰은 동일한 변수를 참조해야 합니다(지금은 범위를 무시함). 원시 문자열을 사용하면 모든 해당 토큰이 동일한 맵 키를 참조하도록 보장합니다.
 
-There are two operations we need to support. First, a variable definition binds
-a new name to a value.
+지원해야 할 두 가지 작업이 있습니다. 첫째, 변수 정의는 새 이름을 값에 바인딩합니다.
 
 ^code environment-define
 
-Not exactly brain surgery, but we have made one interesting semantic choice.
-When we add the key to the map, we don't check to see if it's already present.
-That means that this program works:
+뇌 수술은 아니지만, 한 가지 흥미로운 의미론적 선택을 했습니다. 맵에 키를 추가할 때, 이미 있는지 확인하지 않습니다. 즉, 이 프로그램이 작동한다는 의미입니다:
 
 ```lox
 var a = "before";
@@ -551,59 +368,35 @@ var a = "after";
 print a; // "after".
 ```
 
-A variable statement doesn't just define a *new* variable, it can also be used
-to *re*define an existing variable. We could <span name="scheme">choose</span>
-to make this an error instead. The user may not intend to redefine an existing
-variable. (If they did mean to, they probably would have used assignment, not
-`var`.) Making redefinition an error would help them find that bug.
+변수 문은 *새로운* 변수를 정의할 뿐만 아니라 기존 변수를 *재정의*하는 데에도 사용할 수 있습니다. 대신 이것을 오류로 <span name="scheme">선택</span>할 수도 있습니다. 사용자는 기존 변수를 재정의할 의도가 없을 수 있습니다. (그랬다면 아마도 `var`가 아닌 할당을 사용했을 것입니다.) 재정의를 오류로 만들면 해당 버그를 찾는 데 도움이 될 것입니다.
 
-However, doing so interacts poorly with the REPL. In the middle of a REPL
-session, it's nice to not have to mentally track which variables you've already
-defined. We could allow redefinition in the REPL but not in scripts, but then
-users would have to learn two sets of rules, and code copied and pasted from one
-form to the other might not work.
+그러나 그렇게 하면 REPL과 잘 상호 작용하지 않습니다. REPL 세션 중간에 이미 정의한 변수를 정신적으로 추적할 필요가 없어서 좋습니다. REPL에서는 재정의를 허용하지만 스크립트에서는 허용하지 않을 수도 있지만, 그러면 사용자는 두 가지 규칙 집합을 배워야 하고 한 형식에서 다른 형식으로 복사하여 붙여넣은 코드가 작동하지 않을 수 있습니다.
 
 <aside name="scheme">
 
-My rule about variables and scoping is, "When in doubt, do what Scheme does".
-The Scheme folks have probably spent more time thinking about variable scope
-than we ever will -- one of the main goals of Scheme was to introduce lexical
-scoping to the world -- so it's hard to go wrong if you follow in their
-footsteps.
+변수와 범위에 대한 제 규칙은 "의심스러울 때는 스킴이 하는 대로 하라"입니다. 스킴 사람들은 아마도 우리가 생각하는 것보다 변수 범위에 대해 더 많은 시간을 생각했을 것입니다. 스킴의 주요 목표 중 하나는 세상에 어휘 범위를 도입하는 것이었으므로, 그들의 발자취를 따르면 잘못될 일이 거의 없습니다.
 
-Scheme allows redefining variables at the top level.
+스킴은 최상위 수준에서 변수 재정의를 허용합니다.
 
 </aside>
 
-So, to keep the two modes consistent, we'll allow it -- at least for global
-variables. Once a variable exists, we need a way to look it up.
+따라서 두 모드를 일관되게 유지하기 위해, 적어도 전역 변수에 대해서는 허용할 것입니다. 변수가 존재하면 조회할 방법이 필요합니다.
 
 ^code environment-get (2 before, 1 after)
 
-This is a little more semantically interesting. If the variable is found, it
-simply returns the value bound to it. But what if it's not? Again, we have a
-choice:
+이것은 의미론적으로 조금 더 흥미롭습니다. 변수가 발견되면 단순히 바인딩된 값을 반환합니다. 하지만 그렇지 않으면 어떻게 될까요? 다시 한 번 선택의 여지가 있습니다:
 
-* Make it a syntax error.
+* 구문 오류로 만듭니다.
 
-* Make it a runtime error.
+* 런타임 오류로 만듭니다.
 
-* Allow it and return some default value like `nil`.
+* 허용하고 `nil`과 같은 기본값을 반환합니다.
 
-Lox is pretty lax, but the last option is a little *too* permissive to me.
-Making it a syntax error -- a compile-time error -- seems like a smart choice.
-Using an undefined variable is a bug, and the sooner you detect the mistake, the
-better.
+Lox는 꽤 느슨하지만, 마지막 옵션은 저에게는 약간 *너무* 관대합니다. 구문 오류, 즉 컴파일 타임 오류로 만드는 것이 현명한 선택인 것 같습니다. 정의되지 않은 변수를 사용하는 것은 버그이며, 실수를 빨리 감지할수록 좋습니다.
 
-The problem is that *using* a variable isn't the same as *referring* to it. You
-can refer to a variable in a chunk of code without immediately evaluating it if
-that chunk of code is wrapped inside a function. If we make it a static error to
-*mention* a variable before it's been declared, it becomes much harder to define
-recursive functions.
+문제는 변수를 *사용*하는 것이 *참조*하는 것과 같지 않다는 것입니다. 해당 코드 청크가 함수 내에 래핑되어 있으면 즉시 평가하지 않고 코드 청크에서 변수를 참조할 수 있습니다. 변수가 선언되기 전에 *언급*하는 것을 정적 오류로 만들면 재귀 함수를 정의하기가 훨씬 더 어려워집니다.
 
-We could accommodate single recursion -- a function that calls itself -- by
-declaring the function's own name before we examine its body. But that doesn't
-help with mutually recursive procedures that call each other. Consider:
+함수가 자신을 호출하는 단일 재귀는 함수의 자체 이름을 본문을 검사하기 전에 선언하여 수용할 수 있습니다. 하지만 서로를 호출하는 상호 재귀 프로시저에는 도움이 되지 않습니다. 다음을 고려하십시오:
 
 <span name="contrived"></span>
 
@@ -621,89 +414,57 @@ fun isEven(n) {
 
 <aside name="contrived">
 
-Granted, this is probably not the most efficient way to tell if a number is even
-or odd (not to mention the bad things that happen if you pass a non-integer or
-negative number to them). Bear with me.
+물론, 이것은 숫자가 짝수인지 홀수인지 판별하는 가장 효율적인 방법은 아닐 것입니다(정수가 아니거나 음수를 전달하면 발생하는 나쁜 일은 말할 것도 없고요). 잠시만 참아주세요.
 
 </aside>
 
-The `isEven()` function isn't defined by the <span name="declare">time</span> we
-are looking at the body of `isOdd()` where it's called. If we swap the order of
-the two functions, then `isOdd()` isn't defined when we're looking at
-`isEven()`'s body.
+`isEven()` 함수는 `isOdd()`의 본문을 볼 <span name="declare">때</span> 정의되지 않습니다. 두 함수의 순서를 바꾸면 `isEven()`의 본문을 볼 때 `isOdd()`가 정의되지 않습니다.
 
 <aside name="declare">
 
-Some statically typed languages like Java and C# solve this by specifying that
-the top level of a program isn't a sequence of imperative statements. Instead, a
-program is a set of declarations which all come into being simultaneously. The
-implementation declares *all* of the names before looking at the bodies of *any*
-of the functions.
+자바나 C#과 같은 일부 정적으로 타입이 지정된 언어는 프로그램의 최상위 수준이 명령형 문장의 시퀀스가 아니라고 지정하여 이 문제를 해결합니다. 대신, 프로그램은 동시에 존재하는 선언 집합입니다. 구현은 *어떤* 함수의 본문을 보기 전에 *모든* 이름을 선언합니다.
 
-Older languages like C and Pascal don't work like this. Instead, they force you
-to add explicit *forward declarations* to declare a name before it's fully
-defined. That was a concession to the limited computing power at the time. They
-wanted to be able to compile a source file in one single pass through the text,
-so those compilers couldn't gather up all of the declarations first before
-processing function bodies.
+C나 파스칼과 같은 오래된 언어는 이렇게 작동하지 않습니다. 대신, 완전히 정의되기 전에 이름을 선언하기 위해 명시적인 *전방 선언*을 추가하도록 강요합니다. 이는 당시의 제한된 컴퓨팅 성능에 대한 타협이었습니다. 그들은 텍스트를 한 번만 통과하여 소스 파일을 컴파일할 수 있기를 원했기 때문에 해당 컴파일러는 함수 본문을 처리하기 전에 모든 선언을 먼저 수집할 수 없었습니다.
 
 </aside>
 
-Since making it a *static* error makes recursive declarations too difficult,
-we'll defer the error to runtime. It's OK to refer to a variable before it's
-defined as long as you don't *evaluate* the reference. That lets the program
-for even and odd numbers work, but you'd get a runtime error in:
+*정적* 오류로 만들면 재귀 선언이 너무 어려워지므로, 오류를 런타임으로 미룰 것입니다. *평가*하지 않는 한 정의되기 전에 변수를 참조하는 것은 괜찮습니다. 이렇게 하면 짝수 및 홀수 숫자에 대한 프로그램이 작동하지만, 다음에서는 런타임 오류가 발생합니다:
 
 ```lox
 print a;
 var a = "too late!";
 ```
 
-As with type errors in the expression evaluation code, we report a runtime error
-by throwing an exception. The exception contains the variable's token so we can
-tell the user where in their code they messed up.
+표현식 평가 코드의 타입 오류와 마찬가지로, 예외를 발생시켜 런타임 오류를 보고합니다. 예외에는 변수의 토큰이 포함되어 있어 사용자가 코드의 어느 부분에서 실수를 했는지 알 수 있습니다.
 
-### Interpreting global variables
+### 전역 변수 해석
 
-The Interpreter class gets an instance of the new Environment class.
+Interpreter 클래스는 새 Environment 클래스의 인스턴스를 얻습니다.
 
 ^code environment-field (2 before, 1 after)
 
-We store it as a field directly in Interpreter so that the variables stay in
-memory as long as the interpreter is still running.
+인터프리터가 계속 실행되는 동안 변수가 메모리에 남아 있도록 Interpreter에 직접 필드로 저장합니다.
 
-We have two new syntax trees, so that's two new visit methods. The first is for
-declaration statements.
+두 개의 새로운 구문 트리가 있으므로 두 개의 새로운 방문 메소드가 있습니다. 첫 번째는 선언 문에 대한 것입니다.
 
 ^code visit-var
 
-If the variable has an initializer, we evaluate it. If not, we have another
-choice to make. We could have made this a syntax error in the parser by
-*requiring* an initializer. Most languages don't, though, so it feels a little
-harsh to do so in Lox.
+변수에 초기화자가 있으면 평가합니다. 그렇지 않으면 다른 선택을 해야 합니다. 초기화자를 *요구*하여 파서에서 구문 오류로 만들 수도 있었습니다. 하지만 대부분의 언어는 그렇지 않으므로 Lox에서 그렇게 하는 것은 약간 가혹하게 느껴집니다.
 
-We could make it a runtime error. We'd let you define an uninitialized variable,
-but if you accessed it before assigning to it, a runtime error would occur. It's
-not a bad idea, but most dynamically typed languages don't do that. Instead,
-we'll keep it simple and say that Lox sets a variable to `nil` if it isn't
-explicitly initialized.
+런타임 오류로 만들 수도 있습니다. 초기화되지 않은 변수를 정의할 수는 있지만, 할당하기 전에 액세스하면 런타임 오류가 발생합니다. 나쁜 생각은 아니지만, 대부분의 동적으로 타입이 지정된 언어는 그렇게 하지 않습니다. 대신, 간단하게 유지하고 Lox는 명시적으로 초기화되지 않은 경우 변수를 `nil`로 설정한다고 말할 것입니다.
 
 ```lox
 var a;
 print a; // "nil".
 ```
 
-Thus, if there isn't an initializer, we set the value to `null`, which is the
-Java representation of Lox's `nil` value. Then we tell the environment to bind
-the variable to that value.
+따라서 초기화자가 없으면 값을 `null`로 설정하는데, 이는 Lox의 `nil` 값의 자바 표현입니다. 그런 다음 환경에 변수를 해당 값에 바인딩하도록 지시합니다.
 
-Next, we evaluate a variable expression.
+다음으로, 변수 표현식을 평가합니다.
 
 ^code visit-variable
 
-This simply forwards to the environment which does the heavy lifting to make
-sure the variable is defined. With that, we've got rudimentary variables
-working. Try this out:
+이것은 단순히 환경으로 전달되며, 환경은 변수가 정의되었는지 확인하는 힘든 작업을 수행합니다. 이것으로 우리는 기본적인 변수가 작동하도록 했습니다. 다음을 시도해 보십시오:
 
 ```lox
 var a = 1;
@@ -711,47 +472,29 @@ var b = 2;
 print a + b;
 ```
 
-We can't reuse *code* yet, but we can start to build up programs that reuse
-*data*.
+아직 *코드*를 재사용할 수는 없지만, *데이터*를 재사용하는 프로그램을 구축하기 시작할 수 있습니다.
 
-## Assignment
+## 할당
 
-It's possible to create a language that has variables but does not let you
-reassign -- or **mutate** -- them. Haskell is one example. SML supports only
-mutable references and arrays -- variables cannot be reassigned. Rust steers you
-away from mutation by requiring a `mut` modifier to enable assignment.
+변수는 있지만 재할당하거나 **변경**할 수 없는 언어를 만들 수 있습니다. 하스켈이 한 예입니다. SML은 가변 참조 및 배열만 지원하며 변수는 재할당할 수 없습니다. 러스트는 할당을 활성화하기 위해 `mut` 수정자가 필요하도록 하여 변경을 피하도록 유도합니다.
 
-Mutating a variable is a side effect and, as the name suggests, some language
-folks think side effects are <span name="pure">dirty</span> or inelegant. Code
-should be pure math that produces values -- crystalline, unchanging ones -- like
-an act of divine creation. Not some grubby automaton that beats blobs of data
-into shape, one imperative grunt at a time.
+변수를 변경하는 것은 부작용이며, 이름에서 알 수 있듯이 일부 언어 사람들은 부작용이 <span name="pure">더럽거나</span> 우아하지 않다고 생각합니다. 코드는 신성한 창조 행위처럼 값을 생성하는 순수한 수학이어야 합니다. 한 번에 하나의 명령적인 투덜거림으로 데이터 덩어리를 모양으로 만드는 지저분한 자동 장치가 아닙니다.
 
 <aside name="pure">
 
-I find it delightful that the same group of people who pride themselves on
-dispassionate logic are also the ones who can't resist emotionally loaded terms
-for their work: "pure", "side effect", "lazy", "persistent", "first-class",
-"higher-order".
+냉정한 논리를 자랑하는 바로 그 그룹의 사람들이 자신의 작업에 대해 감정적으로 가득 찬 용어를 사용하는 것을 참을 수 없다는 것이 즐겁습니다: "순수", "부작용", "게으른", "지속적인", "일급", "고차".
 
 </aside>
 
-Lox is not so austere. Lox is an imperative language, and mutation comes with
-the territory. Adding support for assignment doesn't require much work. Global
-variables already support redefinition, so most of the machinery is there now.
-Mainly, we're missing an explicit assignment notation.
+Lox는 그렇게 엄격하지 않습니다. Lox는 명령형 언어이며, 변경은 그 영역에 속합니다. 할당 지원을 추가하는 데는 많은 작업이 필요하지 않습니다. 전역 변수는 이미 재정의를 지원하므로 대부분의 메커니즘이 지금 있습니다. 주로 명시적인 할당 표기법이 없습니다.
 
-### Assignment syntax
+### 할당 구문
 
-That little `=` syntax is more complex than it might seem. Like most C-derived
-languages, assignment is an <span name="assign">expression</span> and not a
-statement. As in C, it is the lowest precedence expression form. That means the
-rule slots between `expression` and `equality` (the next lowest precedence
-expression).
+그 작은 `=` 구문은 보이는 것보다 더 복잡합니다. 대부분의 C 파생 언어와 마찬가지로, 할당은 문장이 아니라 <span name="assign">표현식</span>입니다. C에서와 마찬가지로 가장 낮은 우선순위의 표현식 형식입니다. 즉, 규칙은 `expression`과 `equality`(다음으로 낮은 우선순위 표현식) 사이에 위치합니다.
 
 <aside name="assign">
 
-In some other languages, like Pascal, Python, and Go, assignment is a statement.
+파스칼, 파이썬, 고와 같은 다른 일부 언어에서는 할당이 문장입니다.
 
 </aside>
 
@@ -761,70 +504,48 @@ assignment     → IDENTIFIER "=" assignment
                | equality ;
 ```
 
-This says an `assignment` is either an identifier followed by an `=` and an
-expression for the value, or an `equality` (and thus any other) expression.
-Later, `assignment` will get more complex when we add property setters on
-objects, like:
+이것은 `assignment`가 식별자 뒤에 `=`와 값에 대한 표현식이 오거나, `equality`(따라서 다른 모든) 표현식이라는 것을 의미합니다. 나중에, 다음과 같이 객체에 대한 속성 설정자를 추가할 때 `assignment`가 더 복잡해질 것입니다:
 
 ```lox
 instance.field = "value";
 ```
 
-The easy part is adding the <span name="assign-ast">new syntax tree node</span>.
+쉬운 부분은 <span name="assign-ast">새 구문 트리 노드</span>를 추가하는 것입니다.
 
 ^code assign-expr (1 before, 1 after)
 
 <aside name="assign-ast">
 
-The generated code for the new node is in [Appendix II][appendix-assign].
+새 노드에 대한 생성된 코드는 [부록 II][appendix-assign]에 있습니다.
 
 [appendix-assign]: appendix-ii.html#assign-expression
 
 </aside>
 
-It has a token for the variable being assigned to, and an expression for the new
-value. After you run the AstGenerator to get the new Expr.Assign class, swap out
-the body of the parser's existing `expression()` method to match the updated
-rule.
+할당되는 변수에 대한 토큰과 새 값에 대한 표현식이 있습니다. AstGenerator를 실행하여 새 Expr.Assign 클래스를 얻은 후, 파서의 기존 `expression()` 메소드의 본문을 업데이트된 규칙과 일치하도록 바꿉니다.
 
 ^code expression (1 before, 1 after)
 
-Here is where it gets tricky. A single token lookahead recursive descent parser
-can't see far enough to tell that it's parsing an assignment until *after* it
-has gone through the left-hand side and stumbled onto the `=`. You might wonder
-why it even needs to. After all, we don't know we're parsing a `+` expression
-until after we've finished parsing the left operand.
+여기서 까다로워집니다. 단일 토큰 미리보기 재귀 하강 파서는 왼쪽을 통과하고 `=`에 걸려 넘어질 때까지 할당을 구문 분석하고 있다는 것을 알 만큼 멀리 볼 수 없습니다. 왜 필요한지 궁금할 것입니다. 결국, 왼쪽 피연산자 구문 분석을 마칠 때까지 `+` 표현식을 구문 분석하고 있다는 것을 알지 못합니다.
 
-The difference is that the left-hand side of an assignment isn't an expression
-that evaluates to a value. It's a sort of pseudo-expression that evaluates to a
-"thing" you can assign to. Consider:
+차이점은 할당의 왼쪽이 값으로 평가되는 표현식이 아니라는 것입니다. 할당할 수 있는 "것"으로 평가되는 일종의 의사 표현식입니다. 다음을 고려하십시오:
 
 ```lox
 var a = "before";
 a = "value";
 ```
 
-On the second line, we don't *evaluate* `a` (which would return the string
-"before"). We figure out what variable `a` refers to so we know where to store
-the right-hand side expression's value. The [classic terms][l-value] for these
-two <span name="l-value">constructs</span> are **l-value** and **r-value**. All
-of the expressions that we've seen so far that produce values are r-values. An
-l-value "evaluates" to a storage location that you can assign into.
+두 번째 줄에서, 우리는 `a`를 *평가*하지 않습니다(그러면 문자열 "before"가 반환됨). 우리는 `a`가 어떤 변수를 참조하는지 알아내어 오른쪽 표현식의 값을 어디에 저장할지 알 수 있습니다. 이 두 <span name="l-value">구성</span>에 대한 [고전적인 용어][l-value]는 **l-값**과 **r-값**입니다. 지금까지 본 모든 값 생성 표현식은 r-값입니다. l-값은 할당할 수 있는 저장 위치로 "평가"됩니다.
 
 [l-value]: https://en.wikipedia.org/wiki/Value_(computer_science)#lrvalue
 
 <aside name="l-value">
 
-In fact, the names come from assignment expressions: *l*-values appear on the
-*left* side of the `=` in an assignment, and *r*-values on the *right*.
+사실, 이름은 할당 표현식에서 유래했습니다. *l*-값은 할당에서 `=`의 *왼쪽*에 나타나고, *r*-값은 *오른쪽*에 나타납니다.
 
 </aside>
 
-We want the syntax tree to reflect that an l-value isn't evaluated like a normal
-expression. That's why the Expr.Assign node has a *Token* for the left-hand
-side, not an Expr. The problem is that the parser doesn't know it's parsing an
-l-value until it hits the `=`. In a complex l-value, that may occur <span
-name="many">many</span> tokens later.
+우리는 구문 트리가 l-값이 일반 표현식처럼 평가되지 않는다는 것을 반영하기를 원합니다. 그래서 Expr.Assign 노드에는 왼쪽을 위한 Expr이 아닌 *토큰*이 있습니다. 문제는 파서가 `=`에 도달할 때까지 l-값을 구문 분석하고 있다는 것을 모른다는 것입니다. 복잡한 l-값에서는 <span name="many">많은</span> 토큰이 지난 후에 발생할 수 있습니다.
 
 ```lox
 makeList().head.next = node;
@@ -832,50 +553,31 @@ makeList().head.next = node;
 
 <aside name="many">
 
-Since the receiver of a field assignment can be any expression, and expressions
-can be as long as you want to make them, it may take an *unbounded* number of
-tokens of lookahead to find the `=`.
+필드 할당의 수신자는 모든 표현식이 될 수 있고, 표현식은 원하는 만큼 길게 만들 수 있으므로, `=`를 찾기 위해 *무한한* 수의 토큰을 미리 봐야 할 수도 있습니다.
 
 </aside>
 
-We have only a single token of lookahead, so what do we do? We use a little
-trick, and it looks like this:
+우리는 단일 토큰만 미리 볼 수 있는데, 어떻게 해야 할까요? 작은 트릭을 사용하는데, 다음과 같습니다:
 
 ^code parse-assignment
 
-Most of the code for parsing an assignment expression looks similar to that of
-the other binary operators like `+`. We parse the left-hand side, which can be
-any expression of higher precedence. If we find an `=`, we parse the right-hand
-side and then wrap it all up in an assignment expression tree node.
+할당 표현식을 구문 분석하는 대부분의 코드는 `+`와 같은 다른 이항 연산자의 코드와 유사합니다. 더 높은 우선순위의 모든 표현식이 될 수 있는 왼쪽을 구문 분석합니다. `=`를 찾으면 오른쪽을 구문 분석한 다음 모든 것을 할당 표현식 트리 노드로 래핑합니다.
 
 <aside name="no-throw">
 
-We *report* an error if the left-hand side isn't a valid assignment target, but
-we don't *throw* it because the parser isn't in a confused state where we need
-to go into panic mode and synchronize.
+왼쪽이 유효한 할당 대상이 아니면 오류를 *보고*하지만, 파서가 패닉 모드로 들어가 동기화해야 하는 혼란스러운 상태가 아니므로 *던지지*는 않습니다.
 
 </aside>
 
-One slight difference from binary operators is that we don't loop to build up a
-sequence of the same operator. Since assignment is right-associative, we instead
-recursively call `assignment()` to parse the right-hand side.
+이항 연산자와 약간 다른 점은 동일한 연산자의 시퀀스를 만들기 위해 반복하지 않는다는 것입니다. 할당은 오른쪽 결합이므로, 대신 `assignment()`를 재귀적으로 호출하여 오른쪽을 구문 분석합니다.
 
-The trick is that right before we create the assignment expression node, we look
-at the left-hand side expression and figure out what kind of assignment target
-it is. We convert the r-value expression node into an l-value representation.
+트릭은 할당 표현식 노드를 만들기 직전에 왼쪽 표현식을 보고 어떤 종류의 할당 대상인지 알아내는 것입니다. r-값 표현식 노드를 l-값 표현으로 변환합니다.
 
-This conversion works because it turns out that every valid assignment target
-happens to also be <span name="converse">valid syntax</span> as a normal
-expression. Consider a complex field assignment like:
+이 변환이 작동하는 이유는 모든 유효한 할당 대상이 일반 표현식으로도 <span name="converse">유효한 구문</span>이라는 것이 밝혀졌기 때문입니다. 다음과 같은 복잡한 필드 할당을 고려하십시오:
 
 <aside name="converse">
 
-You can still use this trick even if there are assignment targets that are not
-valid expressions. Define a **cover grammar**, a looser grammar that accepts
-all of the valid expression *and* assignment target syntaxes. When you hit
-an `=`, report an error if the left-hand side isn't within the valid assignment
-target grammar. Conversely, if you *don't* hit an `=`, report an error if the
-left-hand side isn't a valid *expression*.
+유효한 표현식이 아닌 할당 대상이 있더라도 이 트릭을 계속 사용할 수 있습니다. 모든 유효한 표현식 *과* 할당 대상 구문을 허용하는 더 느슨한 문법인 **커버 문법**을 정의하십시오. `=`를 만나면 왼쪽이 유효한 할당 대상 문법 내에 없으면 오류를 보고하십시오. 반대로, `=`를 *만나지 않으면* 왼쪽이 유효한 *표현식*이 아니면 오류를 보고하십시오.
 
 </aside>
 
@@ -883,19 +585,15 @@ left-hand side isn't a valid *expression*.
 newPoint(x + 2, 0).y = 3;
 ```
 
-The left-hand side of that assignment could also work as a valid expression.
+해당 할당의 왼쪽은 유효한 표현식으로도 작동할 수 있습니다.
 
 ```lox
 newPoint(x + 2, 0).y;
 ```
 
-The first example sets the field, the second gets it.
+첫 번째 예는 필드를 설정하고, 두 번째 예는 필드를 가져옵니다.
 
-This means we can parse the left-hand side *as if it were* an expression and
-then after the fact produce a syntax tree that turns it into an assignment
-target. If the left-hand side expression isn't a <span name="paren">valid</span>
-assignment target, we fail with a syntax error. That ensures we report an error
-on code like this:
+이것은 우리가 왼쪽을 *마치* 표현식인 것처럼 구문 분석한 다음, 나중에 그것을 할당 대상으로 바꾸는 구문 트리를 생성할 수 있다는 것을 의미합니다. 왼쪽 표현식이 <span name="paren">유효한</span> 할당 대상이 아니면 구문 오류로 실패합니다. 이렇게 하면 다음과 같은 코드에서 오류를 보고하도록 보장합니다:
 
 ```lox
 a + b = c;
@@ -903,9 +601,7 @@ a + b = c;
 
 <aside name="paren">
 
-Way back in the parsing chapter, I said we represent parenthesized expressions
-in the syntax tree because we'll need them later. This is why. We need to be
-able to distinguish these cases:
+구문 분석 장에서, 나중에 필요할 것이기 때문에 구문 트리에 괄호로 묶인 표현식을 나타낸다고 말했습니다. 이것이 이유입니다. 다음 경우를 구별할 수 있어야 합니다:
 
 ```lox
 a = 3;   // OK.
@@ -914,94 +610,63 @@ a = 3;   // OK.
 
 </aside>
 
-Right now, the only valid target is a simple variable expression, but we'll add
-fields later. The end result of this trick is an assignment expression tree node
-that knows what it is assigning to and has an expression subtree for the value
-being assigned. All with only a single token of lookahead and no backtracking.
+지금은 유일하게 유효한 대상은 간단한 변수 표현식이지만, 나중에 필드를 추가할 것입니다. 이 트릭의 최종 결과는 무엇을 할당하는지 알고 할당되는 값에 대한 표현식 하위 트리를 가진 할당 표현식 트리 노드입니다. 모두 단일 토큰 미리보기와 백트래킹 없이 가능합니다.
 
-### Assignment semantics
+### 할당 의미론
 
-We have a new syntax tree node, so our interpreter gets a new visit method.
+새로운 구문 트리 노드가 있으므로 인터프리터에 새로운 방문 메소드가 생깁니다.
 
 ^code visit-assign
 
-For obvious reasons, it's similar to variable declaration. It evaluates the
-right-hand side to get the value, then stores it in the named variable. Instead
-of using `define()` on Environment, it calls this new method:
+명백한 이유로 변수 선언과 유사합니다. 오른쪽을 평가하여 값을 얻은 다음 명명된 변수에 저장합니다. Environment에서 `define()`을 사용하는 대신 이 새로운 메소드를 호출합니다:
 
 ^code environment-assign
 
-The key difference between assignment and definition is that assignment is not
-<span name="new">allowed</span> to create a *new* variable. In terms of our
-implementation, that means it's a runtime error if the key doesn't already exist
-in the environment's variable map.
+할당과 정의의 주요 차이점은 할당은 *새로운* 변수를 생성하는 것이 <span name="new">허용되지 않는다</span>는 것입니다. 구현 측면에서, 이는 환경의 변수 맵에 키가 아직 존재하지 않으면 런타임 오류라는 것을 의미합니다.
 
 <aside name="new">
 
-Unlike Python and Ruby, Lox doesn't do [implicit variable declaration][].
+파이썬이나 루비와 달리, Lox는 [암시적 변수 선언][]을 하지 않습니다.
 
-[implicit variable declaration]: #design-note
+[암시적 변수 선언]: #design-note
 
 </aside>
 
-The last thing the `visit()` method does is return the assigned value. That's
-because assignment is an expression that can be nested inside other expressions,
-like so:
+`visit()` 메소드가 마지막으로 하는 일은 할당된 값을 반환하는 것입니다. 이는 할당이 다음과 같이 다른 표현식 내에 중첩될 수 있는 표현식이기 때문입니다:
 
 ```lox
 var a = 1;
 print a = 2; // "2".
 ```
 
-Our interpreter can now create, read, and modify variables. It's about as
-sophisticated as early <span name="basic">BASICs</span>. Global variables are
-simple, but writing a large program when any two chunks of code can accidentally
-step on each other's state is no fun. We want *local* variables, which means
-it's time for *scope*.
+이제 우리 인터프리터는 변수를 생성, 읽기, 수정할 수 있습니다. 초기 <span name="basic">BASIC</span>만큼 정교합니다. 전역 변수는 간단하지만, 두 코드 청크가 우연히 서로의 상태를 밟을 수 있을 때 대규모 프로그램을 작성하는 것은 재미가 없습니다. 우리는 *지역* 변수를 원하며, 이는 *범위*의 시간이라는 것을 의미합니다.
 
 <aside name="basic">
 
-Maybe a little better than that. Unlike some old BASICs, Lox can handle variable
-names longer than two characters.
+아마도 그보다 조금 나을 것입니다. 일부 오래된 BASIC과 달리, Lox는 두 글자보다 긴 변수 이름을 처리할 수 있습니다.
 
 </aside>
 
-## Scope
+## 범위
 
-A **scope** defines a region where a name maps to a certain entity. Multiple
-scopes enable the same name to refer to different things in different contexts.
-In my house, "Bob" usually refers to me. But maybe in your town you know a
-different Bob. Same name, but different dudes based on where you say it.
+**범위**는 이름이 특정 엔티티에 매핑되는 영역을 정의합니다. 여러 범위를 사용하면 동일한 이름이 다른 컨텍스트에서 다른 것을 참조할 수 있습니다. 우리 집에서는 "밥"이 보통 저를 가리킵니다. 하지만 당신의 마을에서는 다른 밥을 알 수도 있습니다. 같은 이름이지만, 어디서 말하느냐에 따라 다른 사람입니다.
 
-<span name="lexical">**Lexical scope**</span> (or the less commonly heard
-**static scope**) is a specific style of scoping where the text of the program
-itself shows where a scope begins and ends. In Lox, as in most modern languages,
-variables are lexically scoped. When you see an expression that uses some
-variable, you can figure out which variable declaration it refers to just by
-statically reading the code.
+<span name="lexical">**어휘 범위**</span>(또는 덜 일반적으로 들리는 **정적 범위**)는 프로그램의 텍스트 자체가 범위가 시작되고 끝나는 위치를 보여주는 특정 스타일의 범위 지정입니다. Lox에서는 대부분의 현대 언어와 마찬가지로 변수가 어휘적으로 범위가 지정됩니다. 어떤 변수를 사용하는 표현식을 볼 때, 코드를 정적으로 읽는 것만으로 어떤 변수 선언을 참조하는지 알 수 있습니다.
 
 <aside name="lexical">
 
-"Lexical" comes from the Greek "lexikos" which means "related to words". When we
-use it in programming languages, it usually means a thing you can figure out
-from source code itself without having to execute anything.
+"어휘적"은 "단어와 관련된"을 의미하는 그리스어 "lexikos"에서 유래했습니다. 프로그래밍 언어에서 사용할 때, 일반적으로 아무것도 실행하지 않고 소스 코드 자체에서 알 수 있는 것을 의미합니다.
 
-Lexical scope came onto the scene with ALGOL. Earlier languages were often
-dynamically scoped. Computer scientists back then believed dynamic scope was
-faster to execute. Today, thanks to early Scheme hackers, we know that isn't
-true. If anything, it's the opposite.
+어휘 범위는 ALGOL과 함께 등장했습니다. 이전 언어는 종종 동적으로 범위가 지정되었습니다. 당시 컴퓨터 과학자들은 동적 범위가 실행 속도가 더 빠르다고 믿었습니다. 오늘날, 초기 스킴 해커들 덕분에 그것이 사실이 아니라는 것을 압니다. 오히려 그 반대입니다.
 
-Dynamic scope for variables lives on in some corners. Emacs Lisp defaults to
-dynamic scope for variables. The [`binding`][binding] macro in Clojure provides
-it. The widely disliked [`with` statement][with] in JavaScript turns properties
-on an object into dynamically scoped variables.
+변수에 대한 동적 범위는 일부 구석에 남아 있습니다. 이맥스 리스프는 변수에 대해 동적 범위를 기본값으로 합니다. 클로저의 [`binding`][binding] 매크로는 이를 제공합니다. 자바스크립트에서 널리 싫어하는 [`with` 문][with]은 객체의 속성을 동적으로 범위가 지정된 변수로 바꿉니다.
 
 [binding]: http://clojuredocs.org/clojure.core/binding
 [with]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/with
 
 </aside>
 
-For example:
+예를 들어:
 
 ```lox
 {
@@ -1015,16 +680,11 @@ For example:
 }
 ```
 
-Here, we have two blocks with a variable `a` declared in each of them. You and
-I can tell just from looking at the code that the use of `a` in the first
-`print` statement refers to the first `a`, and the second one refers to the
-second.
+여기에는 각각 `a` 변수가 선언된 두 개의 블록이 있습니다. 당신과 나는 코드를 보는 것만으로 첫 번째 `print` 문에서 `a`의 사용이 첫 번째 `a`를 참조하고 두 번째 것이 두 번째 것을 참조한다는 것을 알 수 있습니다.
 
-<img src="image/statements-and-state/blocks.png" alt="An environment for each 'a'." />
+<img src="image/statements-and-state/blocks.png" alt="각 'a'에 대한 환경입니다." />
 
-This is in contrast to **dynamic scope** where you don't know what a name refers
-to until you execute the code. Lox doesn't have dynamically scoped *variables*,
-but methods and fields on objects are dynamically scoped.
+이것은 코드를 실행할 때까지 이름이 무엇을 참조하는지 알 수 없는 **동적 범위**와 대조됩니다. Lox에는 동적으로 범위가 지정된 *변수*가 없지만, 객체의 메소드와 필드는 동적으로 범위가 지정됩니다.
 
 ```lox
 class Saxophone {
@@ -1044,15 +704,9 @@ fun playIt(thing) {
 }
 ```
 
-When `playIt()` calls `thing.play()`, we don't know if we're about to hear
-"Careless Whisper" or "Fore!" It depends on whether you pass a Saxophone or a
-GolfClub to the function, and we don't know that until runtime.
+`playIt()`이 `thing.play()`를 호출할 때, 우리는 "Careless Whisper"를 들을지 "Fore!"를 들을지 모릅니다. 함수에 색소폰을 전달하는지 골프 클럽을 전달하는지에 따라 다르며, 런타임까지는 알 수 없습니다.
 
-Scope and environments are close cousins. The former is the theoretical concept,
-and the latter is the machinery that implements it. As our interpreter works its
-way through code, syntax tree nodes that affect scope will change the
-environment. In a C-ish syntax like Lox's, scope is controlled by curly-braced
-blocks. (That's why we call it **block scope**.)
+범위와 환경은 가까운 사촌입니다. 전자는 이론적인 개념이고, 후자는 그것을 구현하는 메커니즘입니다. 인터프리터가 코드를 통과하면서 범위에 영향을 미치는 구문 트리 노드가 환경을 변경합니다. Lox와 같은 C와 유사한 구문에서는 범위가 중괄호로 묶인 블록에 의해 제어됩니다. (그래서 **블록 범위**라고 부릅니다.)
 
 ```lox
 {
@@ -1061,56 +715,39 @@ blocks. (That's why we call it **block scope**.)
 print a; // Error! No more "a".
 ```
 
-The beginning of a block introduces a new local scope, and that scope ends when
-execution passes the closing `}`. Any variables declared inside the block
-disappear.
+블록의 시작은 새로운 지역 범위를 도입하고, 실행이 닫는 `}`를 지나면 해당 범위가 끝납니다. 블록 내에서 선언된 모든 변수는 사라집니다.
 
-### Nesting and shadowing
+### 중첩 및 섀도잉
 
-A first cut at implementing block scope might work like this:
+블록 범위를 구현하는 첫 번째 시도는 다음과 같이 작동할 수 있습니다:
 
-1.  As we visit each statement inside the block, keep track of any variables
-    declared.
+1.  블록 내의 각 문장을 방문하면서 선언된 모든 변수를 추적합니다.
 
-2.  After the last statement is executed, tell the environment to delete all of
-    those variables.
+2.  마지막 문장이 실행된 후, 환경에 해당 변수를 모두 삭제하도록 지시합니다.
 
-That would work for the previous example. But remember, one motivation for
-local scope is encapsulation -- a block of code in one corner of the program
-shouldn't interfere with some other block. Check this out:
+이전 예제에서는 작동할 것입니다. 하지만 지역 범위의 동기 중 하나는 캡슐화라는 것을 기억하십시오. 프로그램의 한 구석에 있는 코드 블록이 다른 블록을 방해해서는 안 됩니다. 이것을 확인하십시오:
 
 ```lox
-// How loud?
+// 얼마나 크게?
 var volume = 11;
 
-// Silence.
+// 침묵.
 volume = 0;
 
-// Calculate size of 3x4x5 cuboid.
+// 3x4x5 직육면체의 부피 계산.
 {
   var volume = 3 * 4 * 5;
   print volume;
 }
 ```
 
-Look at the block where we calculate the volume of the cuboid using a local
-declaration of `volume`. After the block exits, the interpreter will delete the
-*global* `volume` variable. That ain't right. When we exit the block, we should
-remove any variables declared inside the block, but if there is a variable with
-the same name declared outside of the block, *that's a different variable*. It
-shouldn't get touched.
+`volume`의 지역 선언을 사용하여 직육면체의 부피를 계산하는 블록을 보십시오. 블록이 종료된 후, 인터프리터는 *전역* `volume` 변수를 삭제합니다. 그것은 옳지 않습니다. 블록을 종료할 때, 블록 내에서 선언된 모든 변수를 제거해야 하지만, 블록 외부에서 동일한 이름으로 선언된 변수가 있는 경우, *그것은 다른 변수*입니다. 건드려서는 안 됩니다.
 
-When a local variable has the same name as a variable in an enclosing scope, it
-**shadows** the outer one. Code inside the block can't see it any more -- it is
-hidden in the "shadow" cast by the inner one -- but it's still there.
+지역 변수가 둘러싸는 범위의 변수와 이름이 같으면 외부 변수를 **가립니다**. 블록 내부의 코드는 더 이상 볼 수 없습니다. 내부 변수가 드리운 "그림자"에 숨겨져 있지만 여전히 존재합니다.
 
-When we enter a new block scope, we need to preserve variables defined in outer
-scopes so they are still around when we exit the inner block. We do that by
-defining a fresh environment for each block containing only the variables
-defined in that scope. When we exit the block, we discard its environment and
-restore the previous one.
+새로운 블록 범위에 들어갈 때, 내부 블록을 종료할 때 여전히 존재하도록 외부 범위에 정의된 변수를 보존해야 합니다. 해당 범위에 정의된 변수만 포함하는 각 블록에 대해 새로운 환경을 정의하여 그렇게 합니다. 블록을 종료할 때, 해당 환경을 버리고 이전 환경을 복원합니다.
 
-We also need to handle enclosing variables that are *not* shadowed.
+가려지지 *않은* 둘러싸는 변수도 처리해야 합니다.
 
 ```lox
 var global = "outside";
@@ -1120,81 +757,55 @@ var global = "outside";
 }
 ```
 
-Here, `global` lives in the outer global environment and `local` is defined
-inside the block's environment. In that `print` statement, both of those
-variables are in scope. In order to find them, the interpreter must search not
-only the current innermost environment, but also any enclosing ones.
+여기서 `global`은 외부 전역 환경에 있고 `local`은 블록의 환경 내에 정의됩니다. 해당 `print` 문에서 두 변수 모두 범위 내에 있습니다. 이를 찾으려면 인터프리터는 현재 가장 안쪽 환경뿐만 아니라 둘러싸는 모든 환경도 검색해야 합니다.
 
-We implement this by <span name="cactus">chaining</span> the environments
-together. Each environment has a reference to the environment of the immediately
-enclosing scope. When we look up a variable, we walk that chain from innermost
-out until we find the variable. Starting at the inner scope is how we make local
-variables shadow outer ones.
+환경을 <span name="cactus">연결</span>하여 이를 구현합니다. 각 환경은 즉시 둘러싸는 범위의 환경에 대한 참조를 가집니다. 변수를 조회할 때, 변수를 찾을 때까지 해당 체인을 가장 안쪽에서 바깥쪽으로 탐색합니다. 내부 범위에서 시작하는 것이 지역 변수가 외부 변수를 가리도록 하는 방법입니다.
 
-<img src="image/statements-and-state/chaining.png" alt="Environments for each scope, linked together." />
+<img src="image/statements-and-state/chaining.png" alt="각 범위에 대한 환경이 함께 연결되어 있습니다." />
 
 <aside name="cactus">
 
-While the interpreter is running, the environments form a linear list of
-objects, but consider the full set of environments created during the entire
-execution. An outer scope may have multiple blocks nested within it, and each
-will point to the outer one, giving a tree-like structure, though only one path
-through the tree exists at a time.
+인터프리터가 실행되는 동안 환경은 객체의 선형 목록을 형성하지만, 전체 실행 중에 생성된 전체 환경 집합을 고려하십시오. 외부 범위에는 여러 블록이 중첩될 수 있으며, 각 블록은 외부 블록을 가리키므로 트리와 같은 구조를 갖지만, 한 번에 트리를 통과하는 경로는 하나만 존재합니다.
 
-The boring name for this is a [**parent-pointer tree**][parent pointer], but I
-much prefer the evocative **cactus stack**.
+이에 대한 지루한 이름은 [**부모 포인터 트리**][parent pointer]이지만, 저는 훨씬 더 연상적인 **선인장 스택**을 선호합니다.
 
 [parent pointer]: https://en.wikipedia.org/wiki/Parent_pointer_tree
 
-<img class="above" src="image/statements-and-state/cactus.png" alt="Each branch points to its parent. The root is global scope." />
+<img class="above" src="image/statements-and-state/cactus.png" alt="각 분기는 부모를 가리킵니다. 루트는 전역 범위입니다." />
 
 </aside>
 
-Before we add block syntax to the grammar, we'll beef up our Environment class
-with support for this nesting. First, we give each environment a reference to
-its enclosing one.
+문법에 블록 구문을 추가하기 전에, 이 중첩을 지원하도록 Environment 클래스를 강화할 것입니다. 먼저, 각 환경에 둘러싸는 환경에 대한 참조를 제공합니다.
 
 ^code enclosing-field (1 before, 1 after)
 
-This field needs to be initialized, so we add a couple of constructors.
+이 필드는 초기화해야 하므로 몇 가지 생성자를 추가합니다.
 
 ^code environment-constructors
 
-The no-argument constructor is for the global scope's environment, which ends
-the chain. The other constructor creates a new local scope nested inside the
-given outer one.
+인수가 없는 생성자는 체인을 끝내는 전역 범위의 환경을 위한 것입니다. 다른 생성자는 주어진 외부 범위 내에 중첩된 새 지역 범위를 만듭니다.
 
-We don't have to touch the `define()` method -- a new variable is always
-declared in the current innermost scope. But variable lookup and assignment work
-with existing variables and they need to walk the chain to find them. First,
-lookup:
+`define()` 메소드를 건드릴 필요는 없습니다. 새 변수는 항상 현재 가장 안쪽 범위에 선언됩니다. 하지만 변수 조회 및 할당은 기존 변수와 함께 작동하며 이를 찾기 위해 체인을 탐색해야 합니다. 먼저, 조회:
 
 ^code environment-get-enclosing (2 before, 3 after)
 
-If the variable isn't found in this environment, we simply try the enclosing
-one. That in turn does the same thing <span name="recurse">recursively</span>,
-so this will ultimately walk the entire chain. If we reach an environment with
-no enclosing one and still don't find the variable, then we give up and report
-an error as before.
+이 환경에서 변수를 찾지 못하면, 단순히 둘러싸는 환경을 시도합니다. 그러면 <span name="recurse">재귀적으로</span> 동일한 작업을 수행하므로, 결국 전체 체인을 탐색하게 됩니다. 둘러싸는 환경이 없는 환경에 도달하고도 변수를 찾지 못하면, 이전과 같이 포기하고 오류를 보고합니다.
 
-Assignment works the same way.
+할당도 같은 방식으로 작동합니다.
 
 <aside name="recurse">
 
-It's likely faster to iteratively walk the chain, but I think the recursive
-solution is prettier. We'll do something *much* faster in clox.
+체인을 반복적으로 탐색하는 것이 더 빠를 수 있지만, 재귀적인 해결책이 더 예쁘다고 생각합니다. clox에서는 *훨씬* 더 빠른 작업을 할 것입니다.
 
 </aside>
 
 ^code environment-assign-enclosing (4 before, 1 after)
 
-Again, if the variable isn't in this environment, it checks the outer one,
-recursively.
+다시 말하지만, 이 환경에 변수가 없으면 재귀적으로 외부 환경을 확인합니다.
 
-### Block syntax and semantics
+### 블록 구문 및 의미론
 
-Now that Environments nest, we're ready to add blocks to the language. Behold
-the grammar:
+이제 환경이 중첩되므로 언어에 블록을 추가할 준비가 되었습니다. 문법을 보십시오:
 
 ```ebnf
 statement      → exprStmt
@@ -1204,90 +815,61 @@ statement      → exprStmt
 block          → "{" declaration* "}" ;
 ```
 
-A block is a (possibly empty) series of statements or declarations surrounded by
-curly braces. A block is itself a statement and can appear anywhere a statement
-is allowed. The <span name="block-ast">syntax tree</span> node looks like this:
+블록은 중괄호로 둘러싸인 (비어 있을 수 있는) 일련의 문장 또는 선언입니다. 블록 자체는 문장이며 문장이 허용되는 모든 곳에 나타날 수 있습니다. <span name="block-ast">구문 트리</span> 노드는 다음과 같습니다:
 
 ^code block-ast (1 before, 1 after)
 
 <aside name="block-ast">
 
-The generated code for the new node is in [Appendix II][appendix-block].
+새 노드에 대한 생성된 코드는 [부록 II][appendix-block]에 있습니다.
 
 [appendix-block]: appendix-ii.html#block-statement
 
 </aside>
 
-<span name="generate">It</span> contains the list of statements that are inside
-the block. Parsing is straightforward. Like other statements, we detect the
-beginning of a block by its leading token -- in this case the `{`. In the
-`statement()` method, we add:
+<span name="generate">이것은</span> 블록 내에 있는 문장 목록을 포함합니다. 구문 분석은 간단합니다. 다른 문장과 마찬가지로, 선행 토큰, 이 경우 `{`로 블록의 시작을 감지합니다. `statement()` 메소드에 다음을 추가합니다:
 
 <aside name="generate">
 
-As always, don't forget to run "GenerateAst.java".
+언제나처럼, "GenerateAst.java"를 실행하는 것을 잊지 마십시오.
 
 </aside>
 
 ^code parse-block (1 before, 2 after)
 
-All the real work happens here:
+모든 실제 작업은 여기서 발생합니다:
 
 ^code block
 
-We <span name="list">create</span> an empty list and then parse statements and
-add them to the list until we reach the end of the block, marked by the closing
-`}`. Note that the loop also has an explicit check for `isAtEnd()`. We have to
-be careful to avoid infinite loops, even when parsing invalid code. If the user
-forgets a closing `}`, the parser needs to not get stuck.
+<span name="list">빈</span> 목록을 만들고 문장을 구문 분석하여 닫는 `}`로 표시된 블록의 끝에 도달할 때까지 목록에 추가합니다. 루프에는 `isAtEnd()`에 대한 명시적인 검사도 있습니다. 잘못된 코드를 구문 분석할 때도 무한 루프를 피하도록 주의해야 합니다. 사용자가 닫는 `}`를 잊어버리면 파서가 멈추지 않아야 합니다.
 
 <aside name="list">
 
-Having `block()` return the raw list of statements and leaving it to
-`statement()` to wrap the list in a Stmt.Block looks a little odd. I did it that
-way because we'll reuse `block()` later for parsing function bodies and we don't
-want that body wrapped in a Stmt.Block.
+`block()`이 원시 문장 목록을 반환하고 `statement()`가 목록을 Stmt.Block으로 래핑하도록 하는 것은 약간 이상해 보입니다. 나중에 함수 본문을 구문 분석하는 데 `block()`을 재사용할 것이고 해당 본문이 Stmt.Block으로 래핑되는 것을 원하지 않기 때문에 그렇게 했습니다.
 
 </aside>
 
-That's it for syntax. For semantics, we add another visit method to Interpreter.
+구문은 여기까지입니다. 의미론을 위해 Interpreter에 다른 방문 메소드를 추가합니다.
 
 ^code visit-block
 
-To execute a block, we create a new environment for the block's scope and pass
-it off to this other method:
+블록을 실행하기 위해, 블록의 범위에 대한 새 환경을 만들고 이 다른 메소드에 전달합니다:
 
 ^code execute-block
 
-This new method executes a list of statements in the context of a given <span
-name="param">environment</span>. Up until now, the `environment` field in
-Interpreter always pointed to the same environment -- the global one. Now, that
-field represents the *current* environment. That's the environment that
-corresponds to the innermost scope containing the code to be executed.
+이 새로운 메소드는 주어진 <span name="param">환경</span>의 컨텍스트에서 문장 목록을 실행합니다. 지금까지 Interpreter의 `environment` 필드는 항상 동일한 환경, 즉 전역 환경을 가리켰습니다. 이제 해당 필드는 *현재* 환경을 나타냅니다. 이는 실행할 코드를 포함하는 가장 안쪽 범위에 해당하는 환경입니다.
 
-To execute code within a given scope, this method updates the interpreter's
-`environment` field, visits all of the statements, and then restores the
-previous value. As is always good practice in Java, it restores the previous
-environment using a finally clause. That way it gets restored even if an
-exception is thrown.
+주어진 범위 내에서 코드를 실행하기 위해, 이 메소드는 인터프리터의 `environment` 필드를 업데이트하고, 모든 문장을 방문한 다음, 이전 값을 복원합니다. 자바에서 항상 좋은 습관이듯이, finally 절을 사용하여 이전 환경을 복원합니다. 이렇게 하면 예외가 발생하더라도 복원됩니다.
 
 <aside name="param">
 
-Manually changing and restoring a mutable `environment` field feels inelegant.
-Another classic approach is to explicitly pass the environment as a parameter to
-each visit method. To "change" the environment, you pass a different one as you
-recurse down the tree. You don't have to restore the old one, since the new one
-lives on the Java stack and is implicitly discarded when the interpreter returns
-from the block's visit method.
+가변 `environment` 필드를 수동으로 변경하고 복원하는 것은 우아하지 않게 느껴집니다. 또 다른 고전적인 접근 방식은 각 방문 메소드에 환경을 매개변수로 명시적으로 전달하는 것입니다. 환경을 "변경"하려면 트리를 재귀적으로 내려가면서 다른 환경을 전달합니다. 새 환경은 자바 스택에 있으며 인터프리터가 블록의 방문 메소드에서 반환될 때 암시적으로 버려지므로 이전 환경을 복원할 필요가 없습니다.
 
-I considered that for jlox, but it's kind of tedious and verbose adding an
-environment parameter to every single visit method. To keep the book a little
-simpler, I went with the mutable field.
+저는 jlox에 대해 그것을 고려했지만, 모든 단일 방문 메소드에 환경 매개변수를 추가하는 것은 다소 지루하고 장황합니다. 책을 조금 더 간단하게 유지하기 위해 가변 필드를 사용했습니다.
 
 </aside>
 
-Surprisingly, that's all we need to do in order to fully support local
-variables, nesting, and shadowing. Go ahead and try this out:
+놀랍게도, 지역 변수, 중첩 및 섀도잉을 완전히 지원하기 위해 해야 할 일은 이것이 전부입니다. 다음을 시도해 보십시오:
 
 ```lox
 var a = "global a";
@@ -1311,36 +893,28 @@ print b;
 print c;
 ```
 
-Our little interpreter can remember things now. We are inching closer to
-something resembling a full-featured programming language.
+이제 우리 작은 인터프리터는 사물을 기억할 수 있습니다. 우리는 모든 기능을 갖춘 프로그래밍 언어에 조금씩 가까워지고 있습니다.
 
 <div class="challenges">
 
-## Challenges
+## 도전 과제
 
-1.  The REPL no longer supports entering a single expression and automatically
-    printing its result value. That's a drag. Add support to the REPL to let
-    users type in both statements and expressions. If they enter a statement,
-    execute it. If they enter an expression, evaluate it and display the result
-    value.
+1.  REPL은 더 이상 단일 표현식을 입력하고 결과 값을 자동으로 인쇄하는 것을 지원하지 않습니다. 그것은 문제입니다. 사용자가 문장과 표현식을 모두 입력할 수 있도록 REPL에 지원을 추가하십시오. 문장을 입력하면 실행하십시오. 표현식을 입력하면 평가하고 결과 값을 표시하십시오.
 
-2.  Maybe you want Lox to be a little more explicit about variable
-    initialization. Instead of implicitly initializing variables to `nil`, make
-    it a runtime error to access a variable that has not been initialized or
-    assigned to, as in:
+2.  아마도 Lox가 변수 초기화에 대해 좀 더 명시적이기를 원할 것입니다. 변수를 암시적으로 `nil`로 초기화하는 대신, 다음과 같이 초기화되거나 할당되지 않은 변수에 액세스하는 것을 런타임 오류로 만드십시오:
 
     ```lox
-    // No initializers.
+    // 초기화자 없음.
     var a;
     var b;
 
     a = "assigned";
-    print a; // OK, was assigned first.
+    print a; // OK, 먼저 할당됨.
 
     print b; // Error!
     ```
 
-3.  What does the following program do?
+3.  다음 프로그램은 무엇을 합니까?
 
     ```lox
     var a = 1;
@@ -1350,109 +924,52 @@ something resembling a full-featured programming language.
     }
     ```
 
-    What did you *expect* it to do? Is it what you think it should do? What
-    does analogous code in other languages you are familiar with do? What do
-    you think users will expect this to do?
+    *무엇을* 할 것으로 예상했습니까? 그것이 해야 한다고 생각하는 것입니까? 익숙한 다른 언어의 유사한 코드는 무엇을 합니까? 사용자가 이것이 무엇을 할 것으로 예상할 것이라고 생각하십니까?
 
 </div>
 
 <div class="design-note">
 
-## Design Note: Implicit Variable Declaration
+## 디자인 노트: 암시적 변수 선언
 
-Lox has distinct syntax for declaring a new variable and assigning to an
-existing one. Some languages collapse those to only assignment syntax. Assigning
-to a non-existent variable automatically brings it into being. This is called
-**implicit variable declaration** and exists in Python, Ruby, and CoffeeScript,
-among others. JavaScript has an explicit syntax to declare variables, but can
-also create new variables on assignment. Visual Basic has [an option to enable
-or disable implicit variables][vb].
+Lox는 새 변수를 선언하고 기존 변수에 할당하는 데 별도의 구문이 있습니다. 일부 언어는 이를 할당 구문으로만 축소합니다. 존재하지 않는 변수에 할당하면 자동으로 생성됩니다. 이것을 **암시적 변수 선언**이라고 하며, 파이썬, 루비, 커피스크립트 등에서 사용됩니다. 자바스크립트는 변수를 선언하는 명시적인 구문이 있지만, 할당 시 새 변수를 생성할 수도 있습니다. 비주얼 베이직에는 [암시적 변수를 활성화 또는 비활성화하는 옵션][vb]이 있습니다.
 
 [vb]: https://msdn.microsoft.com/en-us/library/xe53dz5w(v=vs.100).aspx
 
-When the same syntax can assign or create a variable, each language must decide
-what happens when it isn't clear about which behavior the user intends. In
-particular, each language must choose how implicit declaration interacts with
-shadowing, and which scope an implicitly declared variable goes into.
+동일한 구문이 변수를 할당하거나 생성할 수 있을 때, 각 언어는 사용자가 어떤 동작을 의도하는지 명확하지 않을 때 어떻게 해야 하는지 결정해야 합니다. 특히, 각 언어는 암시적 선언이 섀도잉과 어떻게 상호 작용하는지, 그리고 암시적으로 선언된 변수가 어떤 범위에 들어가는지 선택해야 합니다.
 
-*   In Python, assignment always creates a variable in the current function's
-    scope, even if there is a variable with the same name declared outside of
-    the function.
+*   파이썬에서는, 함수 외부에서 동일한 이름의 변수가 선언되어 있더라도 할당은 항상 현재 함수의 범위에 변수를 생성합니다.
 
-*   Ruby avoids some ambiguity by having different naming rules for local and
-    global variables. However, blocks in Ruby (which are more like closures than
-    like "blocks" in C) have their own scope, so it still has the problem.
-    Assignment in Ruby assigns to an existing variable outside of the current
-    block if there is one with the same name. Otherwise, it creates a new
-    variable in the current block's scope.
+*   루비는 지역 변수와 전역 변수에 대해 다른 명명 규칙을 가짐으로써 일부 모호성을 피합니다. 그러나 루비의 블록(C의 "블록"과 유사하기보다는 클로저에 더 가깝습니다)은 자체 범위를 가지므로 여전히 문제가 있습니다. 루비의 할당은 동일한 이름의 변수가 있는 경우 현재 블록 외부의 기존 변수에 할당합니다. 그렇지 않으면 현재 블록의 범위에 새 변수를 생성합니다.
 
-*   CoffeeScript, which takes after Ruby in many ways, is similar. It explicitly
-    disallows shadowing by saying that assignment always assigns to a variable
-    in an outer scope if there is one, all the way up to the outermost global
-    scope. Otherwise, it creates the variable in the current function scope.
+*   여러 면에서 루비를 따르는 커피스크립트도 비슷합니다. 외부 범위에 변수가 있는 경우 할당은 항상 해당 변수에 할당한다고 명시적으로 섀도잉을 허용하지 않습니다. 그렇지 않으면 현재 함수 범위에 변수를 생성합니다.
 
-*   In JavaScript, assignment modifies an existing variable in any enclosing
-    scope, if found. If not, it implicitly creates a new variable in the
-    *global* scope.
+*   자바스크립트에서는, 할당은 발견되면 둘러싸는 모든 범위의 기존 변수를 수정합니다. 그렇지 않으면 *전역* 범위에 암시적으로 새 변수를 생성합니다.
 
-The main advantage to implicit declaration is simplicity. There's less syntax
-and no "declaration" concept to learn. Users can just start assigning stuff and
-the language figures it out.
+암시적 선언의 주요 장점은 단순성입니다. 구문이 적고 배울 "선언" 개념이 없습니다. 사용자는 그냥 할당을 시작하면 언어가 알아서 처리합니다.
 
-Older, statically typed languages like C benefit from explicit declaration
-because they give the user a place to tell the compiler what type each variable
-has and how much storage to allocate for it. In a dynamically typed,
-garbage-collected language, that isn't really necessary, so you can get away
-with making declarations implicit. It feels a little more "scripty", more "you
-know what I mean".
+C와 같은 오래된 정적으로 타입이 지정된 언어는 명시적 선언의 이점을 누립니다. 각 변수가 어떤 타입을 가지고 얼마나 많은 저장 공간을 할당해야 하는지 컴파일러에 알려줄 수 있는 장소를 사용자에게 제공하기 때문입니다. 동적으로 타입이 지정되고 가비지 수집되는 언어에서는 이것이 실제로 필요하지 않으므로 선언을 암시적으로 만들 수 있습니다. 좀 더 "스크립트처럼", 좀 더 "내가 무슨 말 하는지 알잖아"처럼 느껴집니다.
 
-But is that a good idea? Implicit declaration has some problems.
+하지만 그것이 좋은 생각일까요? 암시적 선언에는 몇 가지 문제가 있습니다.
 
-*   A user may intend to assign to an existing variable, but may have misspelled
-    it. The interpreter doesn't know that, so it goes ahead and silently creates
-    some new variable and the variable the user wanted to assign to still has
-    its old value. This is particularly heinous in JavaScript where a typo will
-    create a *global* variable, which may in turn interfere with other code.
+*   사용자는 기존 변수에 할당하려고 할 수 있지만, 철자를 잘못 입력했을 수 있습니다. 인터프리터는 그것을 모르므로, 조용히 새로운 변수를 만들고 사용자가 할당하려던 변수는 여전히 이전 값을 가지고 있습니다. 이것은 특히 자바스크립트에서 심각한데, 오타가 *전역* 변수를 생성하여 다른 코드와 간섭할 수 있습니다.
 
-*   JS, Ruby, and CoffeeScript use the presence of an existing variable with the
-    same name -- even in an outer scope -- to determine whether or not an
-    assignment creates a new variable or assigns to an existing one. That means
-    adding a new variable in a surrounding scope can change the meaning of
-    existing code. What was once a local variable may silently turn into an
-    assignment to that new outer variable.
+*   JS, 루비, 커피스크립트는 동일한 이름의 기존 변수의 존재(외부 범위에서도)를 사용하여 할당이 새 변수를 생성하는지 아니면 기존 변수에 할당하는지 결정합니다. 즉, 주변 범위에 새 변수를 추가하면 기존 코드의 의미가 변경될 수 있습니다. 한때 지역 변수였던 것이 조용히 해당 새로운 외부 변수에 대한 할당으로 바뀔 수 있습니다.
 
-*   In Python, you may *want* to assign to some variable outside of the current
-    function instead of creating a new variable in the current one, but you
-    can't.
+*   파이썬에서는 현재 함수 외부의 일부 변수에 할당하고 싶을 수 있지만, 현재 함수에 새 변수를 생성하는 대신 할 수 없습니다.
 
-Over time, the languages I know with implicit variable declaration ended up
-adding more features and complexity to deal with these problems.
+시간이 지남에 따라, 제가 아는 암시적 변수 선언이 있는 언어들은 이러한 문제를 해결하기 위해 더 많은 기능과 복잡성을 추가하게 되었습니다.
 
-*   Implicit declaration of global variables in JavaScript is universally
-    considered a mistake today. "Strict mode" disables it and makes it a compile
-    error.
+*   자바스크립트에서 전역 변수의 암시적 선언은 오늘날 보편적으로 실수로 간주됩니다. "엄격 모드"는 이를 비활성화하고 컴파일 오류로 만듭니다.
 
-*   Python added a `global` statement to let you explicitly assign to a global
-    variable from within a function. Later, as functional programming and nested
-    functions became more popular, they added a similar `nonlocal` statement to
-    assign to variables in enclosing functions.
+*   파이썬은 함수 내에서 전역 변수에 명시적으로 할당할 수 있도록 `global` 문을 추가했습니다. 나중에 함수형 프로그래밍과 중첩 함수가 더 인기를 얻으면서, 둘러싸는 함수의 변수에 할당하기 위해 유사한 `nonlocal` 문을 추가했습니다.
 
-*   Ruby extended its block syntax to allow declaring certain variables to be
-    explicitly local to the block even if the same name exists in an outer
-    scope.
+*   루비는 블록 구문을 확장하여 외부 범위에 동일한 이름이 존재하더라도 특정 변수를 블록에 명시적으로 지역적으로 선언할 수 있도록 했습니다.
 
-Given those, I think the simplicity argument is mostly lost. There is an
-argument that implicit declaration is the right *default* but I personally find
-that less compelling.
+이러한 점을 감안할 때, 단순성 주장은 대부분 설득력을 잃었다고 생각합니다. 암시적 선언이 올바른 *기본값*이라는 주장이 있지만, 개인적으로는 덜 설득력 있다고 생각합니다.
 
-My opinion is that implicit declaration made sense in years past when most
-scripting languages were heavily imperative and code was pretty flat. As
-programmers have gotten more comfortable with deep nesting, functional
-programming, and closures, it's become much more common to want access to
-variables in outer scopes. That makes it more likely that users will run into
-the tricky cases where it's not clear whether they intend their assignment to
-create a new variable or reuse a surrounding one.
+제 의견은, 암시적 선언은 대부분의 스크립팅 언어가 매우 명령형이고 코드가 상당히 평평했던 과거에는 의미가 있었습니다. 프로그래머들이 깊은 중첩, 함수형 프로그래밍, 클로저에 더 익숙해짐에 따라, 외부 범위의 변수에 액세스하려는 경우가 훨씬 더 흔해졌습니다. 이로 인해 사용자가 할당이 새 변수를 생성하려는 것인지 아니면 주변 변수를 재사용하려는 것인지 명확하지 않은 까다로운 경우에 직면할 가능성이 더 높아집니다.
 
-So I prefer explicitly declaring variables, which is why Lox requires it.
+그래서 저는 변수를 명시적으로 선언하는 것을 선호하며, 이것이 Lox가 이를 요구하는 이유입니다.
 
 </div>

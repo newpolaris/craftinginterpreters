@@ -1,972 +1,599 @@
-> In the middle of the journey of our life I found myself within a dark woods
-> where the straight way was lost.
+> 우리 삶의 여정 한가운데서 나는 길을 잃은 어두운 숲 속에 있는 나 자신을 발견했다.
 >
-> <cite>Dante Alighieri, <em>Inferno</em></cite>
+> <cite>단테 알리기에리, <em>인페르노</em></cite>
 
-This chapter is exciting for not one, not two, but *three* reasons. First, it
-provides the final segment of our VM's execution pipeline. Once in place, we can
-plumb the user's source code from scanning all the way through to executing it.
+이 장은 하나도, 둘도 아닌, *세 가지* 이유로 흥미진진합니다. 첫째, VM의 실행 파이프라인의 마지막 부분을 제공합니다. 일단 제자리에 놓이면, 사용자의 소스 코드를 스캐닝부터 실행까지 모두 연결할 수 있습니다.
 
-<img src="image/compiling-expressions/pipeline.png" alt="Lowering the 'compiler' section of pipe between 'scanner' and 'VM'." />
+<img src="image/compiling-expressions/pipeline.png" alt="'스캐너'와 'VM' 사이의 파이프의 '컴파일러' 섹션을 낮춥니다." />
 
-Second, we get to write an actual, honest-to-God *compiler*. It parses source
-code and outputs a low-level series of binary instructions. Sure, it's <span
-name="wirth">bytecode</span> and not some chip's native instruction set, but
-it's way closer to the metal than jlox was. We're about to be real language
-hackers.
+둘째, 실제, 정직한 *컴파일러*를 작성하게 됩니다. 소스 코드를 구문 분석하고 저수준의 이진 명령어 시리즈를 출력합니다. 물론, <span
+name="wirth">바이트코드</span>이고 칩의 네이티브 명령어 집합은 아니지만, jlox보다 훨씬 금속에 가깝습니다. 우리는 곧 진짜 언어 해커가 될 것입니다.
 
 <aside name="wirth">
 
-Bytecode was good enough for Niklaus Wirth, and no one questions his street
-cred.
+바이트코드는 니클라우스 워스에게는 충분히 좋았고, 아무도 그의 길거리 신용을 의심하지 않습니다.
 
 </aside>
 
-<span name="pratt">Third</span> and finally, I get to show you one of my
-absolute favorite algorithms: Vaughan Pratt's "top-down operator precedence
-parsing". It's the most elegant way I know to parse expressions. It gracefully
-handles prefix operators, postfix, infix, *mixfix*, any kind of *-fix* you got.
-It deals with precedence and associativity without breaking a sweat. I love it.
+<span name="pratt">셋째</span>이자 마지막으로, 제가 가장 좋아하는 알고리즘 중 하나인 Vaughan Pratt의 "하향식 연산자 우선 순위 구문 분석"을 보여드릴 수 있습니다. 표현식을 구문 분석하는 가장 우아한 방법입니다. 접두사 연산자, 후위, 중위, *혼합형*, 어떤 종류의 *-fix*든 우아하게 처리합니다. 땀 한 방울 흘리지 않고 우선 순위와 결합성을 처리합니다. 저는 그것을 사랑합니다.
 
 <aside name="pratt">
 
-Pratt parsers are a sort of oral tradition in industry. No compiler or language
-book I've read teaches them. Academia is very focused on generated parsers, and
-Pratt's technique is for handwritten ones, so it gets overlooked.
+프랫 파서는 업계에서 일종의 구전 전통입니다. 제가 읽은 어떤 컴파일러나 언어 책도 그것들을 가르치지 않습니다. 학계는 생성된 파서에 매우 집중하고 있으며, 프랫의 기술은 수작업으로 작성된 것이므로 간과됩니다.
 
-But in production compilers, where hand-rolled parsers are common, you'd be
-surprised how many people know it. Ask where they learned it, and it's always,
-"Oh, I worked on this compiler years ago and my coworker said they took it from
-this old front end..."
+하지만 수작업 파서가 일반적인 생산 컴파일러에서는, 얼마나 많은 사람들이 그것을 알고 있는지 놀랄 것입니다. 어디서 배웠는지 물어보면, 항상, "오, 몇 년 전에 이 컴파일러에서 일했는데, 동료가 이 오래된 프런트 엔드에서 가져왔다고 하더군요..."
 
 </aside>
 
-As usual, before we get to the fun stuff, we've got some preliminaries to work
-through. You have to eat your vegetables before you get dessert. First, let's
-ditch that temporary scaffolding we wrote for testing the scanner and replace it
-with something more useful.
+평소와 같이, 재미있는 부분에 도달하기 전에, 처리해야 할 몇 가지 예비 작업이 있습니다. 디저트를 먹기 전에 야채를 먹어야 합니다. 먼저, 스캐너 테스트를 위해 작성한 임시 비계를 버리고 더 유용한 것으로 교체합시다.
 
 ^code interpret-chunk (1 before, 1 after)
 
-We create a new empty chunk and pass it over to the compiler. The compiler will
-take the user's program and fill up the chunk with bytecode. At least, that's
-what it will do if the program doesn't have any compile errors. If it does
-encounter an error, `compile()` returns `false` and we discard the unusable
-chunk.
+새로운 빈 청크를 만들고 컴파일러에 전달합니다. 컴파일러는 사용자 프로그램을 가져와 청크를 바이트코드로 채울 것입니다. 적어도, 프로그램에 컴파일 오류가 없는 경우 그렇게 할 것입니다. 오류가 발생하면, `compile()`은 `false`를 반환하고 사용할 수 없는 청크를 버립니다.
 
-Otherwise, we send the completed chunk over to the VM to be executed. When the
-VM finishes, we free the chunk and we're done. As you can see, the signature to
-`compile()` is different now.
+그렇지 않으면, 완성된 청크를 실행하기 위해 VM으로 보냅니다. VM이 끝나면, 청크를 해제하고 끝입니다. 보시다시피, `compile()`의 서명이 이제 다릅니다.
 
 ^code compile-h (2 before, 2 after)
 
-We pass in the chunk where the compiler will write the code, and then
-`compile()` returns whether or not compilation succeeded. We make the same
-change to the signature in the implementation.
+컴파일러가 코드를 쓸 청크를 전달하고, `compile()`은 컴파일이 성공했는지 여부를 반환합니다. 구현에서 서명에 동일한 변경을 합니다.
 
 ^code compile-signature (2 before, 1 after)
 
-That call to `initScanner()` is the only line that survives this chapter. Rip
-out the temporary code we wrote to test the scanner and replace it with these
-three lines:
+`initScanner()`에 대한 해당 호출은 이 장에서 살아남는 유일한 줄입니다. 스캐너를 테스트하기 위해 작성한 임시 코드를 찢어내고 이 세 줄로 바꾸십시오:
 
 ^code compile-chunk (1 before, 1 after)
 
-The call to `advance()` "primes the pump" on the scanner. We'll see what it does
-soon. Then we parse a single expression. We aren't going to do statements yet,
-so that's the only subset of the grammar we support. We'll revisit this when we
-[add statements in a few chapters][globals]. After we compile the expression, we
-should be at the end of the source code, so we check for the sentinel EOF token.
+`advance()` 호출은 스캐너의 "펌프를 프라이밍"합니다. 곧 그것이 무엇을 하는지 볼 것입니다. 그런 다음 단일 표현식을 구문 분석합니다. 아직 문을 하지 않을 것이므로, 그것이 우리가 지원하는 문법의 유일한 하위 집합입니다. [몇 장 후에 문을 추가할 때][globals] 이것을 다시 방문할 것입니다. 표현식을 컴파일한 후, 소스 코드의 끝에 있어야 하므로, 센티넬 EOF 토큰을 확인합니다.
 
 [globals]: global-variables.html
 
-We're going to spend the rest of the chapter making this function work,
-especially that little `expression()` call. Normally, we'd dive right into that
-function definition and work our way through the implementation from top to
-bottom.
+이 장의 나머지 부분은 이 함수, 특히 작은 `expression()` 호출을 작동시키는 데 보낼 것입니다. 보통, 우리는 해당 함수 정의로 바로 뛰어들어 위에서 아래로 구현을 진행할 것입니다.
 
-This chapter is <span name="blog">different</span>. Pratt's parsing technique is
-remarkably simple once you have it all loaded in your head, but it's a little
-tricky to break into bite-sized pieces. It's recursive, of course, which is part
-of the problem. But it also relies on a big table of data. As we build up the
-algorithm, that table grows additional columns.
+이 장은 <span name="blog">다릅니다</span>. 프랫의 구문 분석 기술은 일단 머릿속에 모두 로드하면 놀라울 정도로 간단하지만, 한 입 크기의 조각으로 나누기가 약간 까다롭습니다. 물론, 재귀적이며, 그것이 문제의 일부입니다. 하지만 또한 큰 데이터 테이블에 의존합니다. 알고리즘을 구축함에 따라, 해당 테이블은 추가 열로 성장합니다.
 
 <aside name="blog">
 
-If this chapter isn't clicking with you and you'd like another take on the
-concepts, I wrote an article that teaches the same algorithm but using Java and
-an object-oriented style: ["Pratt Parsing: Expression Parsing Made Easy"][blog].
+이 장이 마음에 들지 않고 개념에 대한 다른 견해를 원한다면, 자바와 객체 지향 스타일을 사용하여 동일한 알고리즘을 가르치는 기사를 썼습니다: ["프랫 구문 분석: 표현식 구문 분석을 쉽게 만들기"][blog].
 
 [blog]: http://journal.stuffwithstuff.com/2011/03/19/pratt-parsers-expression-parsing-made-easy/
 
 </aside>
 
-I don't want to revisit 40-something lines of code each time we extend the
-table. So we're going to work our way into the core of the parser from the
-outside and cover all of the surrounding bits before we get to the juicy center.
-This will require a little more patience and mental scratch space than most
-chapters, but it's the best I could do.
+테이블을 확장할 때마다 40여 줄의 코드를 다시 방문하고 싶지 않습니다. 그래서 우리는 파서의 핵심으로 외부에서 작업하고, 육즙이 많은 중앙에 도달하기 전에 모든 주변 비트를 다룰 것입니다. 이것은 대부분의 장보다 약간 더 많은 인내심과 정신적인 스크래치 공간이 필요하지만, 제가 할 수 있는 최선이었습니다.
 
-## Single-Pass Compilation
+## 단일 패스 컴파일
 
-A compiler has roughly two jobs. It parses the user's source code to understand
-what it means. Then it takes that knowledge and outputs low-level instructions
-that produce the same semantics. Many languages split those two roles into two
-separate <span name="passes">passes</span> in the implementation. A parser
-produces an AST -- just like jlox does -- and then a code generator traverses
-the AST and outputs target code.
+컴파일러는 대략 두 가지 작업을 합니다. 사용자의 소스 코드를 구문 분석하여 그것이 무엇을 의미하는지 이해합니다. 그런 다음 해당 지식을 가져와 동일한 의미를 생성하는 저수준 명령어를 출력합니다. 많은 언어는 해당 두 역할을 구현에서 두 개의 별도 <span name="passes">패스</span>로 나눕니다. 파서는 AST(jlox와 마찬가지로)를 생성한 다음, 코드 생성기는 AST를 순회하고 대상 코드를 출력합니다.
 
 <aside name="passes">
 
-In fact, most sophisticated optimizing compilers have a heck of a lot more than
-two passes. Determining not just *what* optimization passes to have, but how to
-order them to squeeze the most performance out of the compiler -- since the
-optimizations often interact in complex ways -- is somewhere between an "open
-area of research" and a "dark art".
+사실, 대부분의 정교한 최적화 컴파일러는 두 개보다 훨씬 더 많은 패스를 가지고 있습니다. *어떤* 최적화 패스를 가질지뿐만 아니라, 컴파일러에서 최대한의 성능을 짜내기 위해 그것들을 어떻게 정렬할지 결정하는 것은(최적화가 종종 복잡한 방식으로 상호 작용하기 때문에) "열린 연구 분야"와 "어두운 예술" 사이 어딘가에 있습니다.
 
 </aside>
 
-In clox, we're taking an old-school approach and merging these two passes into
-one. Back in the day, language hackers did this because computers literally
-didn't have enough memory to store an entire source file's AST. We're doing it
-because it keeps our compiler simpler, which is a real asset when programming in
-C.
+clox에서는, 이 두 패스를 하나로 병합하는 구식 접근 방식을 취하고 있습니다. 옛날에는, 언어 해커들이 컴퓨터에 전체 소스 파일의 AST를 저장할 만큼 충분한 메모리가 없었기 때문에 이것을 했습니다. 우리는 컴파일러를 더 간단하게 유지하기 위해 그렇게 하고 있으며, C로 프로그래밍할 때 실제 자산입니다.
 
-Single-pass compilers like we're going to build don't work well for all
-languages. Since the compiler has only a peephole view into the user's program
-while generating code, the language must be designed such that you don't need
-much surrounding context to understand a piece of syntax. Fortunately, tiny,
-dynamically typed Lox is <span name="lox">well-suited</span> to that.
+우리가 만들 단일 패스 컴파일러는 모든 언어에 잘 작동하지 않습니다. 컴파일러는 코드를 생성하는 동안 사용자 프로그램에 대한 작은 구멍 보기만 가지고 있으므로, 구문 조각을 이해하기 위해 많은 주변 컨텍스트가 필요하지 않도록 언어를 설계해야 합니다. 다행히도, 작고, 동적으로 타입이 지정된 Lox는 그것에 <span name="lox">잘 맞습니다</span>.
 
 <aside name="lox">
 
-Not that this should come as much of a surprise. I did design the language
-specifically for this book after all.
+이것이 그리 놀라운 일이 아니라는 것은 아닙니다. 결국 이 책을 위해 특별히 언어를 설계했습니다.
 
-<img src="image/compiling-expressions/keyhole.png" alt="Peering through a keyhole at 'var x;'" />
+<img src="image/compiling-expressions/keyhole.png" alt="'var x;'를 열쇠 구멍으로 들여다봅니다." />
 
 </aside>
 
-What this means in practical terms is that our "compiler" C module has
-functionality you'll recognize from jlox for parsing -- consuming tokens,
-matching expected token types, etc. And it also has functions for code gen --
-emitting bytecode and adding constants to the destination chunk. (And it means
-I'll use "parsing" and "compiling" interchangeably throughout this and later
-chapters.)
+실용적인 관점에서 이것이 의미하는 바는, 우리 "컴파일러" C 모듈이 jlox에서 인식할 수 있는 구문 분석 기능(토큰 소비, 예상 토큰 유형 일치 등)을 가지고 있다는 것입니다. 그리고 코드 생성 기능(바이트코드 내보내기 및 대상 청크에 상수 추가)도 가지고 있습니다. (그리고 이 장과 나중 장에서 "구문 분석"과 "컴파일"을 같은 의미로 사용할 것임을 의미합니다.)
 
-We'll build the parsing and code generation halves first. Then we'll stitch them
-together with the code in the middle that uses Pratt's technique to parse Lox's
-particular grammar and output the right bytecode.
+먼저 구문 분석 및 코드 생성 반쪽을 만들 것입니다. 그런 다음, 프랫의 기술을 사용하여 Lox의 특정 문법을 구문 분석하고 올바른 바이트코드를 출력하는 중간 코드로 그것들을 함께 꿰맬 것입니다.
 
-## Parsing Tokens
+## 토큰 구문 분석
 
-First up, the front half of the compiler. This function's name should sound
-familiar.
+먼저, 컴파일러의 앞부분입니다. 이 함수의 이름은 익숙하게 들릴 것입니다.
 
 ^code advance (1 before)
 
-Just like in jlox, it steps forward through the token stream. It asks the
-scanner for the next token and stores it for later use. Before doing that, it
-takes the old `current` token and stashes that in a `previous` field. That will
-come in handy later so that we can get at the lexeme after we match a token.
+jlox에서와 마찬가지로, 토큰 스트림을 통해 앞으로 나아갑니다. 스캐너에게 다음 토큰을 요청하고 나중에 사용할 수 있도록 저장합니다. 그렇게 하기 전에, 이전 `current` 토큰을 가져와 `previous` 필드에 저장합니다. 그것은 나중에 토큰을 일치시킨 후 어휘소에 액세스할 수 있도록 하는 데 유용할 것입니다.
 
-The code to read the next token is wrapped in a loop. Remember, clox's scanner
-doesn't report lexical errors. Instead, it creates special *error tokens* and
-leaves it up to the parser to report them. We do that here.
+다음 토큰을 읽는 코드는 루프로 감싸여 있습니다. clox의 스캐너는 어휘 오류를 보고하지 않는다는 것을 기억하십시오. 대신, 특수 *오류 토큰*을 생성하고 파서가 보고하도록 합니다. 여기서 그렇게 합니다.
 
-We keep looping, reading tokens and reporting the errors, until we hit a
-non-error one or reach the end. That way, the rest of the parser sees only valid
-tokens. The current and previous token are stored in this struct:
+오류가 아닌 토큰에 도달하거나 끝에 도달할 때까지 계속 반복하면서 토큰을 읽고 오류를 보고합니다. 그렇게 하면, 나머지 파서는 유효한 토큰만 봅니다. 현재 및 이전 토큰은 이 구조체에 저장됩니다:
 
 ^code parser (1 before, 2 after)
 
-Like we did in other modules, we have a single global variable of this struct
-type so we don't need to pass the state around from function to function in the
-compiler.
+다른 모듈에서 했던 것처럼, 이 구조체 유형의 단일 전역 변수가 있어 컴파일러의 함수에서 함수로 상태를 전달할 필요가 없습니다.
 
-### Handling syntax errors
+### 구문 오류 처리
 
-If the scanner hands us an error token, we need to actually tell the user. That
-happens using this:
+스캐너가 오류 토큰을 전달하면, 실제로 사용자에게 알려야 합니다. 이것을 사용하여 발생합니다:
 
 ^code error-at-current
 
-We pull the location out of the current token in order to tell the user where
-the error occurred and forward it to `errorAt()`. More often, we'll report an
-error at the location of the token we just consumed, so we give the shorter name
-to this other function:
+오류가 발생한 위치를 사용자에게 알리기 위해 현재 토큰에서 위치를 가져와 `errorAt()`에 전달합니다. 더 자주, 방금 소비한 토큰의 위치에서 오류를 보고할 것이므로, 이 다른 함수에 더 짧은 이름을 부여합니다:
 
 ^code error
 
-The actual work happens here:
+실제 작업은 여기서 발생합니다:
 
 ^code error-at
 
-First, we print where the error occurred. We try to show the lexeme if it's
-human-readable. Then we print the error message itself. After that, we set this
-`hadError` flag. That records whether any errors occurred during compilation.
-This field also lives in the parser struct.
+먼저, 오류가 발생한 위치를 인쇄합니다. 사람이 읽을 수 있는 경우 어휘소를 표시하려고 시도합니다. 그런 다음 오류 메시지 자체를 인쇄합니다. 그 후, 이 `hadError` 플래그를 설정합니다. 그것은 컴파일 중에 오류가 발생했는지 여부를 기록합니다. 이 필드는 또한 파서 구조체에 있습니다.
 
 ^code had-error-field (1 before, 1 after)
 
-Earlier I said that `compile()` should return `false` if an error occurred. Now
-we can make it do that.
+이전에 `compile()`이 오류가 발생하면 `false`를 반환해야 한다고 말했습니다. 이제 그렇게 할 수 있습니다.
 
 ^code return-had-error (1 before, 1 after)
 
-I've got another flag to introduce for error handling. We want to avoid error
-cascades. If the user has a mistake in their code and the parser gets confused
-about where it is in the grammar, we don't want it to spew out a whole pile of
-meaningless knock-on errors after the first one.
+오류 처리를 위해 소개할 또 다른 플래그가 있습니다. 오류 연쇄를 피하고 싶습니다. 사용자가 코드에 실수가 있고 파서가 문법에서 어디에 있는지 혼란스러워하면, 첫 번째 오류 후에 의미 없는 연쇄 오류 더미를 쏟아내는 것을 원하지 않습니다.
 
-We fixed that in jlox using panic mode error recovery. In the Java interpreter,
-we threw an exception to unwind out of all of the parser code to a point where
-we could skip tokens and resynchronize. We don't have <span
-name="setjmp">exceptions</span> in C. Instead, we'll do a little smoke and
-mirrors. We add a flag to track whether we're currently in panic mode.
+우리는 jlox에서 패닉 모드 오류 복구를 사용하여 그것을 수정했습니다. 자바 인터프리터에서는, 파서 코드 전체를 풀어 토큰을 건너뛰고 다시 동기화할 수 있는 지점으로 예외를 던졌습니다. C에는 <span
+name="setjmp">예외</span>가 없습니다. 대신, 약간의 연기와 거울을 할 것입니다. 현재 패닉 모드에 있는지 여부를 추적하기 위해 플래그를 추가합니다.
 
 <aside name="setjmp">
 
-There is `setjmp()` and `longjmp()`, but I'd rather not go there. Those make it
-too easy to leak memory, forget to maintain invariants, or otherwise have a Very
-Bad Day.
+`setjmp()`와 `longjmp()`가 있지만, 거기에 가고 싶지 않습니다. 그것들은 메모리를 누출하고, 불변을 유지하는 것을 잊어버리거나, 그렇지 않으면 매우 나쁜 하루를 보내기 너무 쉽게 만듭니다.
 
 </aside>
 
 ^code panic-mode-field (1 before, 1 after)
 
-When an error occurs, we set it.
+오류가 발생하면, 설정합니다.
 
 ^code set-panic-mode (1 before, 1 after)
 
-After that, we go ahead and keep compiling as normal as if the error never
-occurred. The bytecode will never get executed, so it's harmless to keep on
-trucking. The trick is that while the panic mode flag is set, we simply suppress
-any other errors that get detected.
+그 후, 오류가 발생하지 않은 것처럼 정상적으로 컴파일을 계속합니다. 바이트코드는 절대 실행되지 않으므로, 계속 진행하는 것은 무해합니다. 트릭은 패닉 모드 플래그가 설정되어 있는 동안, 감지된 다른 모든 오류를 단순히 억제한다는 것입니다.
 
 ^code check-panic-mode (1 before, 1 after)
 
-There's a good chance the parser will go off in the weeds, but the user won't
-know because the errors all get swallowed. Panic mode ends when the parser
-reaches a synchronization point. For Lox, we chose statement boundaries, so when
-we later add those to our compiler, we'll clear the flag there.
+파서가 길을 잃을 가능성이 높지만, 오류가 모두 삼켜지기 때문에 사용자는 알지 못할 것입니다. 파서가 동기화 지점에 도달하면 패닉 모드가 끝납니다. Lox의 경우, 문 경계를 해당 지점으로 선택했으므로, 나중에 컴파일러에 추가할 때, 거기서 플래그를 지울 것입니다.
 
-These new fields need to be initialized.
+이러한 새로운 필드는 초기화해야 합니다.
 
 ^code init-parser-error (1 before, 1 after)
 
-And to display the errors, we need a standard header.
+그리고 오류를 표시하려면, 표준 헤더가 필요합니다.
 
 ^code compiler-include-stdlib (1 before, 2 after)
 
-There's one last parsing function, another old friend from jlox.
+마지막 구문 분석 함수가 하나 있습니다. jlox의 또 다른 오랜 친구입니다.
 
 ^code consume
 
-It's similar to `advance()` in that it reads the next token. But it also
-validates that the token has an expected type. If not, it reports an error. This
-function is the foundation of most syntax errors in the compiler.
+`advance()`와 마찬가지로 다음 토큰을 읽습니다. 하지만 토큰이 예상 유형을 가지고 있는지도 확인합니다. 그렇지 않으면 오류를 보고합니다. 이 함수는 컴파일러의 대부분의 구문 오류의 기초입니다.
 
-OK, that's enough on the front end for now.
+좋아요, 지금은 프런트 엔드에 대해 충분합니다.
 
-## Emitting Bytecode
+## 바이트코드 내보내기
 
-After we parse and understand a piece of the user's program, the next step is to
-translate that to a series of bytecode instructions. It starts with the easiest
-possible step: appending a single byte to the chunk.
+사용자 프로그램의 일부를 구문 분석하고 이해한 후, 다음 단계는 그것을 일련의 바이트코드 명령어로 번역하는 것입니다. 가장 쉬운 가능한 단계부터 시작합니다: 청크에 단일 바이트를 추가하는 것입니다.
 
 ^code emit-byte
 
-It's hard to believe great things will flow through such a simple function. It
-writes the given byte, which may be an opcode or an operand to an instruction.
-It sends in the previous token's line information so that runtime errors are
-associated with that line.
+그런 간단한 함수를 통해 위대한 일이 흘러나올 것이라고 믿기 어렵습니다. 주어진 바이트를 쓰며, 이는 옵코드이거나 명령어의 피연산자일 수 있습니다. 런타임 오류가 해당 줄과 연관되도록 이전 토큰의 줄 정보를 보냅니다.
 
-The chunk that we're writing gets passed into `compile()`, but it needs to make
-its way to `emitByte()`. To do that, we rely on this intermediary function:
+우리가 쓰고 있는 청크는 `compile()`에 전달되지만, `emitByte()`에 도달해야 합니다. 그렇게 하기 위해, 이 중간 함수에 의존합니다:
 
 ^code compiling-chunk (1 before, 1 after)
 
-Right now, the chunk pointer is stored in a module-level variable like we store
-other global state. Later, when we start compiling user-defined functions, the
-notion of "current chunk" gets more complicated. To avoid having to go back and
-change a lot of code, I encapsulate that logic in the `currentChunk()` function.
+지금은 청크 포인터가 다른 전역 상태처럼 모듈 수준 변수에 저장됩니다. 나중에 사용자 정의 함수를 컴파일하기 시작하면, "현재 청크"의 개념이 더 복잡해집니다. 많은 코드를 다시 변경할 필요가 없도록, 해당 논리를 `currentChunk()` 함수에 캡슐화합니다.
 
-We initialize this new module variable before we write any bytecode:
+바이트코드를 작성하기 전에 이 새로운 모듈 변수를 초기화합니다:
 
 ^code init-compile-chunk (2 before, 2 after)
 
-Then, at the very end, when we're done compiling the chunk, we wrap things up.
+그런 다음, 맨 끝에서, 청크 컴파일을 마쳤을 때, 일을 마무리합니다.
 
 ^code finish-compile (1 before, 1 after)
 
-That calls this:
+다음을 호출합니다:
 
 ^code end-compiler
 
-In this chapter, our VM deals only with expressions. When you run clox, it will
-parse, compile, and execute a single expression, then print the result. To print
-that value, we are temporarily using the `OP_RETURN` instruction. So we have the
-compiler add one of those to the end of the chunk.
+이 장에서, 우리 VM은 표현식만 다룹니다. clox를 실행하면, 단일 표현식을 구문 분석, 컴파일 및 실행한 다음, 결과를 인쇄합니다. 해당 값을 인쇄하기 위해, 임시로 `OP_RETURN` 명령어를 사용하고 있습니다. 그래서 컴파일러가 청크 끝에 그것 중 하나를 추가하도록 합니다.
 
 ^code emit-return
 
-While we're here in the back end we may as well make our lives easier.
+여기 백엔드에 있는 동안, 우리 삶을 더 쉽게 만들어 봅시다.
 
 ^code emit-bytes
 
-Over time, we'll have enough cases where we need to write an opcode followed by
-a one-byte operand that it's worth defining this convenience function.
+시간이 지남에 따라, 옵코드 뒤에 1바이트 피연산자를 써야 하는 경우가 충분히 많아져 이 편의 함수를 정의할 가치가 있습니다.
 
-## Parsing Prefix Expressions
+## 접두사 표현식 구문 분석
 
-We've assembled our parsing and code generation utility functions. The missing
-piece is the code in the middle that connects those together.
+구문 분석 및 코드 생성 유틸리티 함수를 조립했습니다. 빠진 부분은 그것들을 연결하는 중간 코드입니다.
 
-<img src="image/compiling-expressions/mystery.png" alt="Parsing functions on the left, bytecode emitting functions on the right. What goes in the middle?" />
+<img src="image/compiling-expressions/mystery.png" alt="왼쪽에는 구문 분석 함수, 오른쪽에는 바이트코드 내보내기 함수. 중간에는 무엇이 들어갈까요?" />
 
-The only step in `compile()` that we have left to implement is this function:
+`compile()`에서 구현해야 할 유일한 단계는 이 함수입니다:
 
 ^code expression
 
-We aren't ready to implement every kind of expression in Lox yet. Heck, we don't
-even have Booleans. For this chapter, we're only going to worry about four:
+아직 Lox의 모든 종류의 표현식을 구현할 준비가 되지 않았습니다. 이런, 불리언조차도 없습니다. 이 장에서는 네 가지만 걱정할 것입니다:
 
-* Number literals: `123`
-* Parentheses for grouping: `(123)`
-* Unary negation: `-123`
-* The Four Horsemen of the Arithmetic: `+`, `-`, `*`, `/`
+* 숫자 리터럴: `123`
+* 그룹화를 위한 괄호: `(123)`
+* 단항 부정: `-123`
+* 산술의 네 기수: `+`, `-`, `*`, `/`
 
-As we work through the functions to compile each of those kinds of expressions,
-we'll also assemble the requirements for the table-driven parser that calls
-them.
+각 종류의 표현식을 컴파일하는 함수를 작업하면서, 그것들을 호출하는 테이블 기반 파서에 대한 요구 사항도 조립할 것입니다.
 
-### Parsers for tokens
+### 토큰에 대한 파서
 
-For now, let's focus on the Lox expressions that are each only a single token.
-In this chapter, that's just number literals, but there will be more later. Here's
-how we can compile them:
+지금은, 각각 단일 토큰인 Lox 표현식에만 집중합시다. 이 장에서는, 그것은 단지 숫자 리터럴이지만, 나중에 더 많아질 것입니다. 다음과 같이 컴파일할 수 있습니다:
 
-We map each token type to a different kind of expression. We define a function
-for each expression that outputs the appropriate bytecode. Then we build an
-array of function pointers. The indexes in the array correspond to the
-`TokenType` enum values, and the function at each index is the code to compile
-an expression of that token type.
+각 토큰 유형을 다른 종류의 표현식에 매핑합니다. 각 표현식에 대해 적절한 바이트코드를 출력하는 함수를 정의합니다. 그런 다음 함수 포인터 배열을 만듭니다. 배열의 인덱스는 `TokenType` 열거형 값에 해당하며, 각 인덱스의 함수는 해당 토큰 유형의 표현식을 컴파일하는 코드입니다.
 
-To compile number literals, we store a pointer to the following function at the
-`TOKEN_NUMBER` index in the array.
+숫자 리터럴을 컴파일하기 위해, 배열의 `TOKEN_NUMBER` 인덱스에 다음 함수에 대한 포인터를 저장합니다.
 
 ^code number
 
-We assume the token for the number literal has already been consumed and is
-stored in `previous`. We take that lexeme and use the C standard library to
-convert it to a double value. Then we generate the code to load that value using
-this function:
+숫자 리터럴에 대한 토큰이 이미 소비되었고 `previous`에 저장되어 있다고 가정합니다. 해당 어휘소를 가져와 C 표준 라이브러리를 사용하여 double 값으로 변환합니다. 그런 다음 이 함수를 사용하여 해당 값을 로드하는 코드를 생성합니다:
 
 ^code emit-constant
 
-First, we add the value to the constant table, then we emit an `OP_CONSTANT`
-instruction that pushes it onto the stack at runtime. To insert an entry in the
-constant table, we rely on:
+먼저, 값을 상수 테이블에 추가한 다음, 런타임에 스택에 푸시하는 `OP_CONSTANT` 명령어를 내보냅니다. 상수 테이블에 항목을 삽입하기 위해, 다음에 의존합니다:
 
 ^code make-constant
 
-Most of the work happens in `addConstant()`, which we defined back in an
-[earlier chapter][bytecode]. That adds the given value to the end of the chunk's
-constant table and returns its index. The new function's job is mostly to make
-sure we don't have too many constants. Since the `OP_CONSTANT` instruction uses
-a single byte for the index operand, we can store and load only up to <span
-name="256">256</span> constants in a chunk.
+대부분의 작업은 [이전 장][bytecode]에서 정의한 `addConstant()`에서 발생합니다. 주어진 값을 청크의 상수 테이블 끝에 추가하고 인덱스를 반환합니다. 새로운 함수의 임무는 주로 상수가 너무 많지 않도록 하는 것입니다. `OP_CONSTANT` 명령어는 인덱스 피연산자에 단일 바이트를 사용하므로, 청크에 최대 <span
+name="256">256</span>개의 상수만 저장하고 로드할 수 있습니다.
 
 [bytecode]: chunks-of-bytecode.html
 
 <aside name="256">
 
-Yes, that limit is pretty low. If this were a full-sized language
-implementation, we'd want to add another instruction like `OP_CONSTANT_16` that
-stores the index as a two-byte operand so we could handle more constants when
-needed.
+네, 그 제한은 꽤 낮습니다. 이것이 본격적인 언어 구현이었다면, 필요할 때 더 많은 상수를 처리할 수 있도록 인덱스를 2바이트 피연산자로 저장하는 `OP_CONSTANT_16`과 같은 다른 명령어를 추가하고 싶을 것입니다.
 
-The code to support that isn't particularly illuminating, so I omitted it from
-clox, but you'll want your VMs to scale to larger programs.
+그것을 지원하는 코드는 특별히 계몽적이지 않으므로, clox에서 생략했지만, VM이 더 큰 프로그램으로 확장되기를 원할 것입니다.
 
 </aside>
 
-That's basically all it takes. Provided there is some suitable code that
-consumes a `TOKEN_NUMBER` token, looks up `number()` in the function pointer
-array, and then calls it, we can now compile number literals to bytecode.
+기본적으로 그것이 전부입니다. `TOKEN_NUMBER` 토큰을 소비하고, 함수 포인터 배열에서 `number()`를 조회한 다음, 호출하는 적절한 코드가 있다면, 이제 숫자 리터럴을 바이트코드로 컴파일할 수 있습니다.
 
-### Parentheses for grouping
+### 그룹화를 위한 괄호
 
-Our as-yet-imaginary array of parsing function pointers would be great if every
-expression was only a single token long. Alas, most are longer. However, many
-expressions *start* with a particular token. We call these *prefix* expressions.
-For example, when we're parsing an expression and the current token is `(`, we
-know we must be looking at a parenthesized grouping expression.
+아직 상상 속의 파싱 함수 포인터 배열은 모든 표현식이 단일 토큰 길이인 경우에 좋을 것입니다. 아아, 대부분은 더 깁니다. 그러나, 많은 표현식은 특정 토큰으로 *시작*합니다. 우리는 이것들을 *접두사* 표현식이라고 부릅니다. 예를 들어, 표현식을 구문 분석하고 현재 토큰이 `(`이면, 괄호로 묶인 그룹화 표현식을 보고 있다는 것을 압니다.
 
-It turns out our function pointer array handles those too. The parsing function
-for an expression type can consume any additional tokens that it wants to, just
-like in a regular recursive descent parser. Here's how parentheses work:
+우리 함수 포인터 배열이 그것들도 처리한다는 것이 밝혀졌습니다. 표현식 유형에 대한 파싱 함수는 일반적인 재귀 하강 파서에서처럼 원하는 추가 토큰을 소비할 수 있습니다. 괄호가 작동하는 방식은 다음과 같습니다:
 
 ^code grouping
 
-Again, we assume the initial `(` has already been consumed. We <span
-name="recursive">recursively</span> call back into `expression()` to compile the
-expression between the parentheses, then parse the closing `)` at the end.
+다시 말하지만, 초기 `(`가 이미 소비되었다고 가정합니다. 괄호 안의 표현식을 컴파일하기 위해 `expression()`을 <span
+name="recursive">재귀적으로</span> 다시 호출한 다음, 끝에 닫는 `)`를 구문 분석합니다.
 
 <aside name="recursive">
 
-A Pratt parser isn't a recursive *descent* parser, but it's still recursive.
-That's to be expected since the grammar itself is recursive.
+프랫 파서는 재귀적 *하강* 파서는 아니지만, 여전히 재귀적입니다. 문법 자체가 재귀적이므로 예상되는 일입니다.
 
 </aside>
 
-As far as the back end is concerned, there's literally nothing to a grouping
-expression. Its sole function is syntactic -- it lets you insert a
-lower-precedence expression where a higher precedence is expected. Thus, it has
-no runtime semantics on its own and therefore doesn't emit any bytecode. The
-inner call to `expression()` takes care of generating bytecode for the
-expression inside the parentheses.
+백엔드에 관한 한, 그룹화 표현식에는 말 그대로 아무것도 없습니다. 그 유일한 기능은 구문적입니다. 더 낮은 우선 순위 표현식을 더 높은 우선 순위가 예상되는 곳에 삽입할 수 있게 해줍니다. 따라서, 자체적으로 런타임 의미가 없으므로 바이트코드를 내보내지 않습니다. 내부 `expression()` 호출은 괄호 안의 표현식에 대한 바이트코드를 생성하는 것을 처리합니다.
 
-### Unary negation
+### 단항 부정
 
-Unary minus is also a prefix expression, so it works with our model too.
+단항 마이너스도 접두사 표현식이므로, 우리 모델에서도 작동합니다.
 
 ^code unary
 
-The leading `-` token has been consumed and is sitting in `parser.previous`. We
-grab the token type from that to note which unary operator we're dealing with.
-It's unnecessary right now, but this will make more sense when we use this same
-function to compile the `!` operator in [the next chapter][next].
+선행 `-` 토큰이 소비되었고 `parser.previous`에 있습니다. 거기서 토큰 유형을 가져와 어떤 단항 연산자를 다루고 있는지 기록합니다. 지금은 불필요하지만, [다음 장][next]에서 `!` 연산자를 컴파일하기 위해 이 동일한 함수를 사용할 때 더 의미가 있을 것입니다.
 
 [next]: types-of-values.html
 
-As in `grouping()`, we recursively call `expression()` to compile the operand.
-After that, we emit the bytecode to perform the negation. It might seem a little
-weird to write the negate instruction *after* its operand's bytecode since the
-`-` appears on the left, but think about it in terms of order of execution:
+`grouping()`에서와 마찬가지로, 피연산자를 컴파일하기 위해 `expression()`을 재귀적으로 호출합니다. 그 후, 부정을 수행하는 바이트코드를 내보냅니다. `-`가 왼쪽에 나타나기 때문에 피연산자의 바이트코드 *후에* 부정 명령어를 쓰는 것이 약간 이상하게 보일 수 있지만, 실행 순서의 관점에서 생각해 보십시오:
 
-1. We evaluate the operand first which leaves its value on the stack.
+1. 먼저 피연산자를 평가하여 그 값을 스택에 남깁니다.
 
-2. Then we pop that value, negate it, and push the result.
+2. 그런 다음 해당 값을 팝하고, 부정하고, 결과를 푸시합니다.
 
-So the `OP_NEGATE` instruction should be emitted <span name="line">last</span>.
-This is part of the compiler's job -- parsing the program in the order it
-appears in the source code and rearranging it into the order that execution
-happens.
+따라서 `OP_NEGATE` 명령어는 <span name="line">마지막</span>에 내보내져야 합니다. 이것이 컴파일러의 임무의 일부입니다. 소스 코드에 나타나는 순서대로 프로그램을 구문 분석하고 실행이 발생하는 순서대로 재정렬합니다.
 
 <aside name="line">
 
-Emitting the `OP_NEGATE` instruction after the operands does mean that the
-current token when the bytecode is written is *not* the `-` token. That mostly
-doesn't matter, except that we use that token for the line number to associate
-with that instruction.
+피연산자 뒤에 `OP_NEGATE` 명령어를 내보내는 것은 바이트코드가 작성될 때 현재 토큰이 `-` 토큰이 *아님*을 의미합니다. 그것은 대부분 중요하지 않지만, 해당 명령어를 연관시킬 줄 번호에 해당 토큰을 사용한다는 점을 제외하고는 말입니다.
 
-This means if you have a multi-line negation expression, like:
+이것은 여러 줄 부정 표현식이 있는 경우, 다음과 같이:
 
 ```lox
 print -
   true;
 ```
 
-Then the runtime error will be reported on the wrong line. Here, it would show
-the error on line 2, even though the `-` is on line 1. A more robust approach
-would be to store the token's line before compiling the operand and then pass
-that into `emitByte()`, but I wanted to keep things simple for the book.
+런타임 오류가 잘못된 줄에 보고될 것임을 의미합니다. 여기서, `-`가 1행에 있더라도 오류는 2행에 표시될 것입니다. 더 견고한 접근 방식은 피연산자를 컴파일하기 전에 토큰의 줄을 저장한 다음, `emitByte()`에 전달하는 것이지만, 책을 위해 간단하게 유지하고 싶었습니다.
 
 </aside>
 
-There is one problem with this code, though. The `expression()` function it
-calls will parse any expression for the operand, regardless of precedence. Once
-we add binary operators and other syntax, that will do the wrong thing.
-Consider:
+하지만 이 코드에는 한 가지 문제가 있습니다. 그것이 호출하는 `expression()` 함수는 우선 순위에 관계없이 모든 표현식을 구문 분석할 것입니다. 이항 연산자 및 기타 구문을 추가하면, 그것은 잘못된 작업을 수행할 것입니다. 다음을 고려하십시오:
 
 ```lox
 -a.b + c;
 ```
 
-Here, the operand to `-` should be just the `a.b` expression, not the entire
-`a.b + c`. But if `unary()` calls `expression()`, the latter will happily chew
-through all of the remaining code including the `+`. It will erroneously treat
-the `-` as lower precedence than the `+`.
+여기서, `-`에 대한 피연산자는 전체 `a.b + c`가 아니라 `a.b` 표현식이어야 합니다. 하지만 `unary()`가 `expression()`을 호출하면, 후자는 `+`를 포함한 나머지 모든 코드를 행복하게 씹어 먹을 것입니다. `-`를 `+`보다 낮은 우선 순위로 잘못 취급할 것입니다.
 
-When parsing the operand to unary `-`, we need to compile only expressions at a
-certain precedence level or higher. In jlox's recursive descent parser we
-accomplished that by calling into the parsing method for the lowest-precedence
-expression we wanted to allow (in this case, `call()`). Each method for parsing
-a specific expression also parsed any expressions of higher precedence too, so
-that included the rest of the precedence table.
+단항 `-`에 대한 피연산자를 구문 분석할 때, 특정 우선 순위 수준 이상의 표현식만 컴파일해야 합니다. jlox의 재귀 하강 파서에서는, 허용하려는 가장 낮은 우선 순위 표현식(이 경우 `call()`)에 대한 구문 분석 메소드를 호출하여 그것을 달성했습니다. 특정 표현식을 구문 분석하는 각 메소드는 더 높은 우선 순위의 모든 표현식도 구문 분석했으므로, 나머지 우선 순위 테이블이 포함되었습니다.
 
-The parsing functions like `number()` and `unary()` here in clox are different.
-Each only parses exactly one type of expression. They don't cascade to include
-higher-precedence expression types too. We need a different solution, and it
-looks like this:
+clox의 `number()` 및 `unary()`와 같은 파싱 함수는 다릅니다. 각각은 정확히 한 가지 유형의 표현식만 구문 분석합니다. 더 높은 우선 순위 표현식 유형을 포함하도록 계단식으로 내려가지 않습니다. 다른 해결책이 필요하며, 다음과 같습니다:
 
 ^code parse-precedence
 
-This function -- once we implement it -- starts at the current token and parses
-any expression at the given precedence level or higher. We have some other setup
-to get through before we can write the body of this function, but you can
-probably guess that it will use that table of parsing function pointers I've
-been talking about. For now, don't worry too much about how it works. In order
-to take the "precedence" as a parameter, we define it numerically.
+이 함수는(일단 구현하면) 현재 토큰에서 시작하여 주어진 우선 순위 수준 이상의 모든 표현식을 구문 분석합니다. 이 함수의 본문을 작성하기 전에 다른 설정이 필요하지만, 제가 이야기해 온 파싱 함수 포인터 테이블을 사용할 것이라고 추측할 수 있습니다. 지금은 어떻게 작동하는지 너무 걱정하지 마십시오. "우선 순위"를 매개변수로 사용하기 위해, 숫자적으로 정의합니다.
 
 ^code precedence (1 before, 2 after)
 
-These are all of Lox's precedence levels in order from lowest to highest. Since
-C implicitly gives successively larger numbers for enums, this means that
-`PREC_CALL` is numerically larger than `PREC_UNARY`. For example, say the
-compiler is sitting on a chunk of code like:
+이것들은 Lox의 모든 우선 순위 수준이며, 가장 낮은 것부터 가장 높은 것 순서입니다. C가 암시적으로 열거형에 연속적으로 더 큰 숫자를 부여하기 때문에, 이것은 `PREC_CALL`이 `PREC_UNARY`보다 숫자적으로 더 크다는 것을 의미합니다. 예를 들어, 컴파일러가 다음과 같은 코드 덩어리에 있다고 가정해 봅시다:
 
 ```lox
 -a.b + c
 ```
 
-If we call `parsePrecedence(PREC_ASSIGNMENT)`, then it will parse the entire
-expression because `+` has higher precedence than assignment. If instead we
-call `parsePrecedence(PREC_UNARY)`, it will compile the `-a.b` and stop there.
-It doesn't keep going through the `+` because the addition has lower precedence
-than unary operators.
+`parsePrecedence(PREC_ASSIGNMENT)`를 호출하면, `+`가 할당보다 우선 순위가 높기 때문에 전체 표현식을 구문 분석할 것입니다. 대신 `parsePrecedence(PREC_UNARY)`를 호출하면, `-a.b`를 컴파일하고 거기서 멈출 것입니다. 덧셈이 단항 연산자보다 우선 순위가 낮기 때문에 `+`를 통해 계속 진행하지 않습니다.
 
-With this function in hand, it's a snap to fill in the missing body for
-`expression()`.
+이 함수가 있으면, `expression()`에 대한 빠진 본문을 채우는 것은 간단합니다.
 
 ^code expression-body (1 before, 1 after)
 
-We simply parse the lowest precedence level, which subsumes all of the
-higher-precedence expressions too. Now, to compile the operand for a unary
-expression, we call this new function and limit it to the appropriate level:
+단순히 가장 낮은 우선 순위 수준을 구문 분석하며, 이는 더 높은 우선 순위 표현식도 모두 포함합니다. 이제, 단항 표현식에 대한 피연산자를 컴파일하려면, 이 새로운 함수를 호출하고 적절한 수준으로 제한합니다:
 
 ^code unary-operand (1 before, 2 after)
 
-We use the unary operator's own `PREC_UNARY` precedence to permit <span
-name="useful">nested</span> unary expressions like `!!doubleNegative`. Since
-unary operators have pretty high precedence, that correctly excludes things like
-binary operators. Speaking of which...
+단항 연산자 자체의 `PREC_UNARY` 우선 순위를 사용하여 `!!doubleNegative`와 같은 <span
+name="useful">중첩된</span> 단항 표현식을 허용합니다. 단항 연산자는 꽤 높은 우선 순위를 가지므로, 이항 연산자와 같은 것을 올바르게 제외합니다. 그것에 대해 말하자면...
 
 <aside name="useful">
 
-Not that nesting unary expressions is particularly useful in Lox. But other
-languages let you do it, so we do too.
+Lox에서 단항 표현식을 중첩하는 것이 특별히 유용하지는 않습니다. 하지만 다른 언어는 그것을 허용하므로, 우리도 그렇게 합니다.
 
 </aside>
 
-## Parsing Infix Expressions
+## 중위 표현식 구문 분석
 
-Binary operators are different from the previous expressions because they are
-*infix*. With the other expressions, we know what we are parsing from the very
-first token. With infix expressions, we don't know we're in the middle of a
-binary operator until *after* we've parsed its left operand and then stumbled
-onto the operator token in the middle.
+이항 연산자는 이전 표현식과 다릅니다. 왜냐하면 *중위*이기 때문입니다. 다른 표현식의 경우, 첫 번째 토큰에서 무엇을 구문 분석하고 있는지 압니다. 중위 표현식의 경우, 왼쪽 피연산자를 구문 분석한 다음 중간에 연산자 토큰을 우연히 발견할 때까지 이항 연산자 중간에 있다는 것을 모릅니다.
 
-Here's an example:
+예는 다음과 같습니다:
 
 ```lox
 1 + 2
 ```
 
-Let's walk through trying to compile it with what we know so far:
+지금까지 알고 있는 것으로 컴파일하려고 시도해 봅시다:
 
-1.  We call `expression()`. That in turn calls
-    `parsePrecedence(PREC_ASSIGNMENT)`.
+1.  `expression()`을 호출합니다. 그것은 차례로 `parsePrecedence(PREC_ASSIGNMENT)`를 호출합니다.
 
-2.  That function (once we implement it) sees the leading number token and
-    recognizes it is parsing a number literal. It hands off control to
-    `number()`.
+2.  해당 함수는(일단 구현하면) 선행 숫자 토큰을 보고 숫자 리터럴을 구문 분석하고 있음을 인식합니다. `number()`에 제어를 넘깁니다.
 
-3.  `number()` creates a constant, emits an `OP_CONSTANT`, and returns back to
-    `parsePrecedence()`.
+3.  `number()`는 상수를 만들고, `OP_CONSTANT`를 내보내고, `parsePrecedence()`로 돌아갑니다.
 
-Now what? The call to `parsePrecedence()` should consume the entire addition
-expression, so it needs to keep going somehow. Fortunately, the parser is right
-where we need it to be. Now that we've compiled the leading number expression,
-the next token is `+`. That's the exact token that `parsePrecedence()` needs to
-detect that we're in the middle of an infix expression and to realize that the
-expression we already compiled is actually an operand to that.
+이제 무엇을 합니까? `parsePrecedence()` 호출은 전체 덧셈 표현식을 소비해야 하므로, 어떻게든 계속 진행해야 합니다. 다행히도, 파서는 우리가 필요한 곳에 있습니다. 이제 선행 숫자 표현식을 컴파일했으므로, 다음 토큰은 `+`입니다. 그것이 `parsePrecedence()`가 중위 표현식 중간에 있다는 것을 감지하고, 이미 컴파일한 표현식이 실제로 해당 피연산자라는 것을 깨닫는 데 필요한 정확한 토큰입니다.
 
-So this hypothetical array of function pointers doesn't just list functions to
-parse expressions that start with a given token. Instead, it's a *table* of
-function pointers. One column associates prefix parser functions with token
-types. The second column associates infix parser functions with token types.
+따라서 이 가상의 함수 포인터 배열은 주어진 토큰으로 시작하는 표현식을 구문 분석하는 함수만 나열하는 것이 아닙니다. 대신, 함수 포인터 *테이블*입니다. 한 열은 접두사 파서 함수를 토큰 유형과 연관시킵니다. 두 번째 열은 중위 파서 함수를 토큰 유형과 연관시킵니다.
 
-The function we will use as the infix parser for `TOKEN_PLUS`, `TOKEN_MINUS`,
-`TOKEN_STAR`, and `TOKEN_SLASH` is this:
+`TOKEN_PLUS`, `TOKEN_MINUS`, `TOKEN_STAR`, `TOKEN_SLASH`에 대한 중위 파서로 사용할 함수는 다음과 같습니다:
 
 ^code binary
 
-When a prefix parser function is called, the leading token has already been
-consumed. An infix parser function is even more *in medias res* -- the entire
-left-hand operand expression has already been compiled and the subsequent infix
-operator consumed.
+접두사 파서 함수가 호출될 때, 선행 토큰은 이미 소비되었습니다. 중위 파서 함수는 훨씬 더 *중간에* 있습니다. 전체 왼쪽 피연산자 표현식이 이미 컴파일되었고 후속 중위 연산자가 소비되었습니다.
 
-The fact that the left operand gets compiled first works out fine. It means at
-runtime, that code gets executed first. When it runs, the value it produces will
-end up on the stack. That's right where the infix operator is going to need it.
+왼쪽 피연산자가 먼저 컴파일된다는 사실은 잘 작동합니다. 런타임에 해당 코드가 먼저 실행됨을 의미합니다. 실행될 때, 생성하는 값은 스택에 남게 됩니다. 그것이 바로 중위 연산자가 필요로 하는 곳입니다.
 
-Then we come here to `binary()` to handle the rest of the arithmetic operators.
-This function compiles the right operand, much like how `unary()` compiles its
-own trailing operand. Finally, it emits the bytecode instruction that performs
-the binary operation.
+그런 다음 `binary()`로 와서 나머지 산술 연산자를 처리합니다. 이 함수는 `unary()`가 자체 후행 피연산자를 컴파일하는 것과 마찬가지로 오른쪽 피연산자를 컴파일합니다. 마지막으로, 이항 연산을 수행하는 바이트코드 명령어를 내보냅니다.
 
-When run, the VM will execute the left and right operand code, in that order,
-leaving their values on the stack. Then it executes the instruction for the
-operator. That pops the two values, computes the operation, and pushes the
-result.
+실행될 때, VM은 왼쪽 및 오른쪽 피연산자 코드를 순서대로 실행하여 값을 스택에 남깁니다. 그런 다음 연산자에 대한 명령어를 실행합니다. 그것은 두 값을 팝하고, 연산을 계산하고, 결과를 푸시합니다.
 
-The code that probably caught your eye here is that `getRule()` line. When we
-parse the right-hand operand, we again need to worry about precedence. Take an
-expression like:
+여기서 아마도 눈에 띄었을 코드는 `getRule()` 줄입니다. 오른쪽 피연산자를 구문 분석할 때, 다시 우선 순위에 대해 걱정해야 합니다. 다음과 같은 표현식을 보십시오:
 
 ```lox
 2 * 3 + 4
 ```
 
-When we parse the right operand of the `*` expression, we need to just capture
-`3`, and not `3 + 4`, because `+` is lower precedence than `*`. We could define
-a separate function for each binary operator. Each would call
-`parsePrecedence()` and pass in the correct precedence level for its operand.
+`*` 표현식의 오른쪽 피연산자를 구문 분석할 때, `3`만 캡처해야 하며, `3 + 4`는 안 됩니다. `+`가 `*`보다 우선 순위가 낮기 때문입니다. 각 이항 연산자에 대해 별도의 함수를 정의할 수 있습니다. 각각은 `parsePrecedence()`를 호출하고 피연산자에 대한 올바른 우선 순위 수준을 전달할 것입니다.
 
-But that's kind of tedious. Each binary operator's right-hand operand precedence
-is one level <span name="higher">higher</span> than its own. We can look that up
-dynamically with this `getRule()` thing we'll get to soon. Using that, we call
-`parsePrecedence()` with one level higher than this operator's level.
+하지만 그것은 다소 지루합니다. 각 이항 연산자의 오른쪽 피연산자 우선 순위는 자체보다 한 수준 <span name="higher">높습니다</span>. 곧 다룰 `getRule()`을 사용하여 동적으로 조회할 수 있습니다. 그것을 사용하여, 이 연산자 수준보다 한 수준 높은 `parsePrecedence()`를 호출합니다.
 
 <aside name="higher">
 
-We use one *higher* level of precedence for the right operand because the binary
-operators are left-associative. Given a series of the *same* operator, like:
+이항 연산자는 왼쪽 결합이므로, 오른쪽 피연산자에 대해 한 *높은* 수준의 우선 순위를 사용합니다. *동일한* 연산자의 연속이 주어지면, 다음과 같이:
 
 ```lox
 1 + 2 + 3 + 4
 ```
 
-We want to parse it like:
+다음과 같이 구문 분석하고 싶습니다:
 
 ```lox
 ((1 + 2) + 3) + 4
 ```
 
-Thus, when parsing the right-hand operand to the first `+`, we want to consume
-the `2`, but not the rest, so we use one level above `+`'s precedence. But if
-our operator was *right*-associative, this would be wrong. Given:
+따라서, 첫 번째 `+`의 오른쪽 피연산자를 구문 분석할 때, `2`를 소비하고 싶지만, 나머지는 아니므로, `+`의 우선 순위보다 한 수준 위를 사용합니다. 하지만 우리 연산자가 *오른쪽* 결합이었다면, 이것은 잘못되었을 것입니다. 다음이 주어지면:
 
 ```lox
 a = b = c = d
 ```
 
-Since assignment is right-associative, we want to parse it as:
+할당은 오른쪽 결합이므로, 다음과 같이 구문 분석하고 싶습니다:
 
 ```lox
 a = (b = (c = d))
 ```
 
-To enable that, we would call `parsePrecedence()` with the *same* precedence as
-the current operator.
+그것을 가능하게 하려면, 현재 연산자와 *동일한* 우선 순위로 `parsePrecedence()`를 호출할 것입니다.
 
 </aside>
 
-This way, we can use a single `binary()` function for all binary operators even
-though they have different precedences.
+이렇게 하면, 다른 우선 순위를 가지고 있더라도 모든 이항 연산자에 대해 단일 `binary()` 함수를 사용할 수 있습니다.
 
-## A Pratt Parser
+## 프랫 파서
 
-We now have all of the pieces and parts of the compiler laid out. We have a
-function for each grammar production: `number()`, `grouping()`, `unary()`, and
-`binary()`. We still need to implement `parsePrecedence()`, and `getRule()`. We
-also know we need a table that, given a token type, lets us find
+이제 컴파일러의 모든 조각과 부품을 배치했습니다. `number()`, `grouping()`, `unary()`, `binary()`와 같은 각 문법 생성 규칙에 대한 함수가 있습니다. 여전히 `parsePrecedence()`와 `getRule()`을 구현해야 합니다. 또한, 토큰 유형이 주어지면 다음을 찾을 수 있는 테이블이 필요하다는 것을 알고 있습니다.
 
-*   the function to compile a prefix expression starting with a token of that
-    type,
+*   해당 유형의 토큰으로 시작하는 접두사 표현식을 컴파일하는 함수,
 
-*   the function to compile an infix expression whose left operand is followed
-    by a token of that type, and
+*   왼쪽 피연산자 뒤에 해당 유형의 토큰이 오는 중위 표현식을 컴파일하는 함수, 그리고
 
-*   the precedence of an <span name="prefix">infix</span> expression that uses
-    that token as an operator.
+*   해당 토큰을 연산자로 사용하는 <span name="prefix">중위</span> 표현식의 우선 순위.
 
 <aside name="prefix">
 
-We don't need to track the precedence of the *prefix* expression starting with a
-given token because all prefix operators in Lox have the same precedence.
+Lox의 모든 접두사 연산자는 동일한 우선 순위를 가지므로, 주어진 토큰으로 시작하는 *접두사* 표현식의 우선 순위를 추적할 필요가 없습니다.
 
 </aside>
 
-We wrap these three properties in a little struct which represents a single row
-in the parser table.
+이 세 가지 속성을 파서 테이블의 단일 행을 나타내는 작은 구조체로 래핑합니다.
 
 ^code parse-rule (1 before, 2 after)
 
-That ParseFn type is a simple <span name="typedef">typedef</span> for a function
-type that takes no arguments and returns nothing.
+해당 ParseFn 유형은 인수를 받지 않고 아무것도 반환하지 않는 함수 유형에 대한 간단한 <span name="typedef">typedef</span>입니다.
 
 <aside name="typedef" class="bottom">
 
-C's syntax for function pointer types is so bad that I always hide it behind a
-typedef. I understand the intent behind the syntax -- the whole "declaration
-reflects use" thing -- but I think it was a failed syntactic experiment.
+C의 함수 포인터 유형 구문은 너무 나빠서 항상 typedef 뒤에 숨깁니다. "선언은 사용을 반영한다"는 구문 뒤에 있는 의도는 이해하지만, 실패한 구문 실험이라고 생각합니다.
 
 </aside>
 
 ^code parse-fn-type (1 before, 2 after)
 
-The table that drives our whole parser is an array of ParseRules. We've been
-talking about it forever, and finally you get to see it.
+전체 파서를 구동하는 테이블은 ParseRules의 배열입니다. 영원히 그것에 대해 이야기해 왔으며, 마침내 그것을 볼 수 있습니다.
 
 ^code rules
 
 <aside name="big">
 
-See what I mean about not wanting to revisit the table each time we needed a new
-column? It's a beast.
+새로운 열이 필요할 때마다 테이블을 다시 방문하고 싶지 않다는 것이 무슨 말인지 알겠습니까? 짐승입니다.
 
-If you haven't seen the `[TOKEN_DOT] = ` syntax in a C array literal, that is
-C99's designated initializer syntax. It's clearer than having to count array
-indexes by hand.
+C 배열 리터럴에서 `[TOKEN_DOT] = ` 구문을 본 적이 없다면, 그것은 C99의 지정된 초기화 구문입니다. 배열 인덱스를 손으로 세는 것보다 더 명확합니다.
 
 </aside>
 
-You can see how `grouping` and `unary` are slotted into the prefix parser column
-for their respective token types. In the next column, `binary` is wired up to
-the four arithmetic infix operators. Those infix operators also have their
-precedences set in the last column.
+`grouping`과 `unary`가 각 토큰 유형에 대한 접두사 파서 열에 어떻게 슬롯되어 있는지 볼 수 있습니다. 다음 열에서, `binary`는 네 개의 산술 중위 연산자에 연결됩니다. 해당 중위 연산자는 마지막 열에 우선 순위도 설정되어 있습니다.
 
-Aside from those, the rest of the table is full of `NULL` and `PREC_NONE`. Most
-of those empty cells are because there is no expression associated with those
-tokens. You can't start an expression with, say, `else`, and `}` would make for
-a pretty confusing infix operator.
+그 외에, 나머지 테이블은 `NULL`과 `PREC_NONE`으로 가득 차 있습니다. 해당 빈 셀의 대부분은 해당 토큰과 관련된 표현식이 없기 때문입니다. 예를 들어, `else`로 표현식을 시작할 수 없으며, `}`는 꽤 혼란스러운 중위 연산자가 될 것입니다.
 
-But, also, we haven't filled in the entire grammar yet. In later chapters, as we
-add new expression types, some of these slots will get functions in them. One of
-the things I like about this approach to parsing is that it makes it very easy
-to see which tokens are in use by the grammar and which are available.
+하지만, 아직 전체 문법을 채우지 않았습니다. 나중 장에서, 새로운 표현식 유형을 추가할 때, 이러한 슬롯 중 일부는 함수를 갖게 될 것입니다. 이 파싱 접근 방식에서 제가 좋아하는 것 중 하나는 어떤 토큰이 문법에서 사용 중이고 어떤 것이 사용 가능한지 매우 쉽게 볼 수 있다는 것입니다.
 
-Now that we have the table, we are finally ready to write the code that uses it.
-This is where our Pratt parser comes to life. The easiest function to define is
-`getRule()`.
+이제 테이블이 있으므로, 마침내 그것을 사용하는 코드를 작성할 준비가 되었습니다. 이것이 우리 프랫 파서가 살아나는 곳입니다. 정의하기 가장 쉬운 함수는 `getRule()`입니다.
 
 ^code get-rule
 
-It simply returns the rule at the given index. It's called by `binary()` to look
-up the precedence of the current operator. This function exists solely to handle
-a declaration cycle in the C code. `binary()` is defined *before* the rules
-table so that the table can store a pointer to it. That means the body of
-`binary()` cannot access the table directly.
+단순히 주어진 인덱스의 규칙을 반환합니다. `binary()`가 현재 연산자의 우선 순위를 조회하기 위해 호출합니다. 이 함수는 C 코드의 선언 주기를 처리하기 위해서만 존재합니다. `binary()`는 규칙 테이블 *전에* 정의되므로, 테이블이 그것에 대한 포인터를 저장할 수 있습니다. 즉, `binary()`의 본문은 테이블에 직접 액세스할 수 없습니다.
 
-Instead, we wrap the lookup in a function. That lets us forward declare
-`getRule()` before the definition of `binary()`, and <span
-name="forward">then</span> *define* `getRule()` after the table. We'll need a
-couple of other forward declarations to handle the fact that our grammar is
-recursive, so let's get them all out of the way.
+대신, 조회를 함수로 래핑합니다. 그것은 `binary()`의 정의 전에 `getRule()`을 순방향 선언하고, <span
+name="forward">그런 다음</span> 테이블 *후에* `getRule()`을 *정의*할 수 있게 해줍니다. 문법이 재귀적이므로, 다른 몇 가지 순방향 선언이 필요할 것이므로, 모두 처리합시다.
 
 <aside name="forward">
 
-This is what happens when you write your VM in a language that was designed to
-be compiled on a PDP-11.
+이것이 PDP-11에서 컴파일되도록 설계된 언어로 VM을 작성할 때 발생하는 일입니다.
 
 </aside>
 
 ^code forward-declarations (2 before, 1 after)
 
-If you're following along and implementing clox yourself, pay close attention to
-the little annotations that tell you where to put these code snippets. Don't
-worry, though, if you get it wrong, the C compiler will be happy to tell you.
+clox를 직접 구현하고 있다면, 이러한 코드 스니펫을 어디에 넣을지 알려주는 작은 주석에 주의를 기울이십시오. 하지만, 잘못하더라도, C 컴파일러가 기꺼이 알려줄 것이므로 걱정하지 마십시오.
 
-### Parsing with precedence
+### 우선 순위로 구문 분석
 
-Now we're getting to the fun stuff. The maestro that orchestrates all of the
-parsing functions we've defined is `parsePrecedence()`. Let's start with parsing
-prefix expressions.
+이제 재미있는 부분에 도달했습니다. 우리가 정의한 모든 파싱 함수를 조율하는 마에스트로는 `parsePrecedence()`입니다. 접두사 표현식 구문 분석부터 시작하겠습니다.
 
 ^code precedence-body (1 before, 1 after)
 
-We read the next token and look up the corresponding ParseRule. If there is no
-prefix parser, then the token must be a syntax error. We report that and return
-to the caller.
+다음 토큰을 읽고 해당 ParseRule을 조회합니다. 접두사 파서가 없으면, 토큰은 구문 오류여야 합니다. 그것을 보고하고 호출자에게 반환합니다.
 
-Otherwise, we call that prefix parse function and let it do its thing. That
-prefix parser compiles the rest of the prefix expression, consuming any other
-tokens it needs, and returns back here. Infix expressions are where it gets
-interesting since precedence comes into play. The implementation is remarkably
-simple.
+그렇지 않으면, 해당 접두사 파서 함수를 호출하고 그것이 할 일을 하도록 합니다. 해당 접두사 파서는 접두사 표현식의 나머지 부분을 컴파일하고, 필요한 다른 토큰을 소비하고, 여기로 돌아옵니다. 중위 표현식은 우선 순위가 작용하기 때문에 흥미로워집니다. 구현은 놀라울 정도로 간단합니다.
 
 ^code infix (1 before, 1 after)
 
-That's the whole thing. Really. Here's how the entire function works: At the
-beginning of `parsePrecedence()`, we look up a prefix parser for the current
-token. The first token is *always* going to belong to some kind of prefix
-expression, by definition. It may turn out to be nested as an operand inside one
-or more infix expressions, but as you read the code from left to right, the
-first token you hit always belongs to a prefix expression.
+그것이 전부입니다. 정말입니다. 전체 함수가 작동하는 방식은 다음과 같습니다: `parsePrecedence()`의 시작 부분에서, 현재 토큰에 대한 접두사 파서를 조회합니다. 첫 번째 토큰은 *항상* 어떤 종류의 접두사 표현식에 속할 것입니다. 정의상 그렇습니다. 하나 이상의 중위 표현식 내에 피연산자로 중첩될 수 있지만, 코드를 왼쪽에서 오른쪽으로 읽을 때, 처음 만나는 토큰은 항상 접두사 표현식에 속합니다.
 
-After parsing that, which may consume more tokens, the prefix expression is
-done. Now we look for an infix parser for the next token. If we find one, it
-means the prefix expression we already compiled might be an operand for it. But
-only if the call to `parsePrecedence()` has a `precedence` that is low enough to
-permit that infix operator.
+그것을 구문 분석한 후, 더 많은 토큰을 소비할 수 있으며, 접두사 표현식이 완료됩니다. 이제 다음 토큰에 대한 중위 파서를 찾습니다. 하나를 찾으면, 이미 컴파일한 접두사 표현식이 그것에 대한 피연산자일 수 있음을 의미합니다. 하지만 `parsePrecedence()` 호출이 해당 중위 연산자를 허용할 만큼 충분히 낮은 `precedence`를 가지고 있는 경우에만 그렇습니다.
 
-If the next token is too low precedence, or isn't an infix operator at all,
-we're done. We've parsed as much expression as we can. Otherwise, we consume the
-operator and hand off control to the infix parser we found. It consumes whatever
-other tokens it needs (usually the right operand) and returns back to
-`parsePrecedence()`. Then we loop back around and see if the *next* token is
-also a valid infix operator that can take the entire preceding expression as its
-operand. We keep looping like that, crunching through infix operators and their
-operands until we hit a token that isn't an infix operator or is too low
-precedence and stop.
+다음 토큰이 너무 낮은 우선 순위이거나 전혀 중위 연산자가 아니면, 끝입니다. 가능한 한 많은 표현식을 구문 분석했습니다. 그렇지 않으면, 연산자를 소비하고 제어를 찾은 중위 파서에 넘깁니다. 필요한 다른 토큰(보통 오른쪽 피연산자)을 소비하고 `parsePrecedence()`로 돌아옵니다. 그런 다음 *다음* 토큰이 전체 이전 표현식을 피연산자로 사용할 수 있는 유효한 중위 연산자인지 확인하기 위해 다시 반복합니다. 중위 연산자가 아니거나 너무 낮은 우선 순위인 토큰을 만날 때까지 중위 연산자와 피연산자를 계속해서 처리합니다.
 
-That's a lot of prose, but if you really want to mind meld with Vaughan Pratt
-and fully understand the algorithm, step through the parser in your debugger as
-it works through some expressions. Maybe a picture will help. There's only a
-handful of functions, but they are marvelously intertwined:
+그것은 많은 산문이지만, Vaughan Pratt와 정말로 마음을 합치고 알고리즘을 완전히 이해하고 싶다면, 디버거에서 파서를 단계별로 실행하면서 몇 가지 표현식을 작업해 보십시오. 아마도 그림이 도움이 될 것입니다. 몇 가지 함수만 있지만, 놀랍도록 얽혀 있습니다:
 
 <span name="connections"></span>
 
-<img src="image/compiling-expressions/connections.png" alt="The various parsing
-functions and how they call each other." />
+<img src="image/compiling-expressions/connections.png" alt="다양한 파싱 함수와 그것들이 서로를 호출하는 방식입니다." />
 
 <aside name="connections">
 
-The <img src="image/compiling-expressions/calls.png" alt="A solid arrow."
-class="arrow" /> arrow connects a function to another function it directly
-calls. The <img src="image/compiling-expressions/points-to.png" alt="An open
-arrow." class="arrow" /> arrow shows the table's pointers to the parsing
-functions.
+<img src="image/compiling-expressions/calls.png" alt="실선 화살표." class="arrow" /> 화살표는 함수를 직접 호출하는 다른 함수에 연결합니다. <img src="image/compiling-expressions/points-to.png" alt="열린 화살표." class="arrow" /> 화살표는 테이블의 포인터를 파싱 함수에 보여줍니다.
 
 </aside>
 
-Later, we'll need to tweak the code in this chapter to handle assignment. But,
-otherwise, what we wrote covers all of our expression compiling needs for the
-rest of the book. We'll plug additional parsing functions into the table when we
-add new kinds of expressions, but `parsePrecedence()` is complete.
+나중에, 할당을 처리하기 위해 이 장의 코드를 조정해야 합니다. 하지만, 그렇지 않으면, 우리가 작성한 것은 책의 나머지 부분에 대한 모든 표현식 컴파일 요구 사항을 다룹니다. 새로운 종류의 표현식을 추가할 때 테이블에 추가 파싱 함수를 연결할 것이지만, `parsePrecedence()`는 완료되었습니다.
 
-## Dumping Chunks
+## 청크 덤핑
 
-While we're here in the core of our compiler, we should put in some
-instrumentation. To help debug the generated bytecode, we'll add support for
-dumping the chunk once the compiler finishes. We had some temporary logging
-earlier when we hand-authored the chunk. Now we'll put in some real code so that
-we can enable it whenever we want.
+컴파일러의 핵심에 있는 동안, 일부 계측을 넣어야 합니다. 생성된 바이트코드를 디버깅하는 데 도움이 되도록, 컴파일러가 끝나면 청크를 덤프하는 지원을 추가할 것입니다. 이전에 청크를 수작업으로 작성했을 때 임시 로깅이 있었습니다. 이제 원할 때마다 활성화할 수 있도록 실제 코드를 넣을 것입니다.
 
-Since this isn't for end users, we hide it behind a flag.
+이것은 최종 사용자를 위한 것이 아니므로, 플래그 뒤에 숨깁니다.
 
 ^code define-debug-print-code (2 before, 1 after)
 
-When that flag is defined, we use our existing "debug" module to print out the
-chunk's bytecode.
+해당 플래그가 정의되면, 기존 "debug" 모듈을 사용하여 청크의 바이트코드를 인쇄합니다.
 
 ^code dump-chunk (1 before, 1 after)
 
-We do this only if the code was free of errors. After a syntax error, the
-compiler keeps on going but it's in kind of a weird state and might produce
-broken code. That's harmless because it won't get executed, but we'll just
-confuse ourselves if we try to read it.
+코드가 오류가 없는 경우에만 이것을 합니다. 구문 오류 후, 컴파일러는 계속 진행하지만, 약간 이상한 상태에 있으며 깨진 코드를 생성할 수 있습니다. 실행되지 않으므로 무해하지만, 읽으려고 하면 혼란스러울 뿐입니다.
 
-Finally, to access `disassembleChunk()`, we need to include its header.
+마지막으로, `disassembleChunk()`에 액세스하려면, 헤더를 포함해야 합니다.
 
 ^code include-debug (1 before, 2 after)
 
-We made it! This was the last major section to install in our VM's compilation
-and execution pipeline. Our interpreter doesn't *look* like much, but inside it
-is scanning, parsing, compiling to bytecode, and executing.
+해냈습니다! 이것이 VM의 컴파일 및 실행 파이프라인에 설치할 마지막 주요 섹션이었습니다. 우리 인터프리터는 별로 보이지 않지만, 내부에서는 스캐닝, 구문 분석, 바이트코드로 컴파일 및 실행을 하고 있습니다.
 
-Fire up the VM and type in an expression. If we did everything right, it should
-calculate and print the result. We now have a very over-engineered arithmetic
-calculator. We have a lot of language features to add in the coming chapters,
-but the foundation is in place.
+VM을 실행하고 표현식을 입력하십시오. 모든 것을 올바르게 했다면, 결과를 계산하고 인쇄해야 합니다. 이제 매우 과도하게 설계된 산술 계산기가 있습니다. 앞으로 몇 장에서 추가할 언어 기능이 많지만, 기초는 마련되었습니다.
 
 <div class="challenges">
 
-## Challenges
+## 도전 과제
 
-1.  To really understand the parser, you need to see how execution threads
-    through the interesting parsing functions -- `parsePrecedence()` and the
-    parser functions stored in the table. Take this (strange) expression:
+1.  파서를 정말로 이해하려면, 흥미로운 파싱 함수(`parsePrecedence()` 및 테이블에 저장된 파서 함수)를 통해 실행이 어떻게 스레드되는지 확인해야 합니다. 이 (이상한) 표현식을 보십시오:
 
     ```lox
     (-1 + 2) * 3 - -4
     ```
 
-    Write a trace of how those functions are called. Show the order they are
-    called, which calls which, and the arguments passed to them.
+    해당 함수가 어떻게 호출되는지에 대한 추적을 작성하십시오. 호출되는 순서, 어떤 것이 어떤 것을 호출하는지, 그리고 전달되는 인수를 보여주십시오.
 
-2.  The ParseRule row for `TOKEN_MINUS` has both prefix and infix function
-    pointers. That's because `-` is both a prefix operator (unary negation) and
-    an infix one (subtraction).
+2.  `TOKEN_MINUS`에 대한 ParseRule 행에는 접두사 및 중위 함수 포인터가 모두 있습니다. `-`가 접두사 연산자(단항 부정)이자 중위 연산자(뺄셈)이기 때문입니다.
 
-    In the full Lox language, what other tokens can be used in both prefix and
-    infix positions? What about in C or in another language of your choice?
+    전체 Lox 언어에서, 접두사 및 중위 위치 모두에서 사용할 수 있는 다른 토큰은 무엇입니까? C 또는 선택한 다른 언어에서는 어떻습니까?
 
-3.  You might be wondering about complex "mixfix" expressions that have more
-    than two operands separated by tokens. C's conditional or "ternary"
-    operator, `?:`, is a widely known one.
+3.  토큰으로 구분된 두 개 이상의 피연산자가 있는 복잡한 "혼합형" 표현식에 대해 궁금해할 수 있습니다. C의 조건부 또는 "삼항" 연산자인 `?:`는 널리 알려진 것입니다.
 
-    Add support for that operator to the compiler. You don't have to generate
-    any bytecode, just show how you would hook it up to the parser and handle
-    the operands.
+    해당 연산자에 대한 지원을 컴파일러에 추가하십시오. 바이트코드를 생성할 필요는 없으며, 파서에 연결하고 피연산자를 처리하는 방법을 보여주기만 하면 됩니다.
 
 </div>
 
 <div class="design-note">
 
-## Design Note: It's Just Parsing
+## 디자인 노트: 그냥 구문 분석일 뿐
 
-I'm going to make a claim here that will be unpopular with some compiler and
-language people. It's OK if you don't agree. Personally, I learn more from
-strongly stated opinions that I disagree with than I do from several pages of
-qualifiers and equivocation. My claim is that *parsing doesn't matter*.
+여기서 일부 컴파일러 및 언어 사람들에게 인기가 없을 주장을 할 것입니다. 동의하지 않아도 괜찮습니다. 개인적으로, 저는 동의하지 않는 강력하게 진술된 의견에서 몇 페이지의 한정어와 애매모호함보다 더 많이 배웁니다. 제 주장은 *구문 분석은 중요하지 않다*는 것입니다.
 
-Over the years, many programming language people, especially in academia, have
-gotten *really* into parsers and taken them very seriously. Initially, it was
-the compiler folks who got into <span name="yacc">compiler-compilers</span>,
-LALR, and other stuff like that. The first half of the dragon book is a long
-love letter to the wonders of parser generators.
+수년에 걸쳐, 많은 프로그래밍 언어 사람들, 특히 학계에서는 파서에 *정말* 빠져들었고 그것들을 매우 진지하게 받아들였습니다. 처음에는 <span name="yacc">컴파일러-컴파일러</span>, LALR 및 기타 것들에 빠져든 컴파일러 사람들이었습니다. 드래곤 북의 전반부는 파서 생성기의 경이로움에 대한 긴 연애 편지입니다.
 
 <aside name="yacc">
 
-All of us suffer from the vice of "when all you have is a hammer, everything
-looks like a nail", but perhaps none so visibly as compiler people. You wouldn't
-believe the breadth of software problems that miraculously seem to require a new
-little language in their solution as soon as you ask a compiler hacker for help.
+우리 모두는 "망치를 가지고 있으면 모든 것이 못처럼 보인다"는 악덕에 시달리지만, 아마도 컴파일러 사람들만큼 눈에 띄게는 아닐 것입니다. 컴파일러 해커에게 도움을 요청하자마자 기적적으로 해결책에 새로운 작은 언어가 필요한 소프트웨어 문제의 폭을 믿지 못할 것입니다.
 
-Yacc and other compiler-compilers are the most delightfully recursive example.
-"Wow, writing compilers is a chore. I know, let's write a compiler to write our
-compiler for us."
+Yacc 및 기타 컴파일러-컴파일러는 가장 즐겁게 재귀적인 예입니다. "와, 컴파일러를 작성하는 것은 힘든 일이야. 알았어, 우리 컴파일러를 작성하기 위해 컴파일러를 작성하자."
 
-For the record, I don't claim immunity to this affliction.
+참고로, 저는 이 질병에 대한 면역을 주장하지 않습니다.
 
 </aside>
 
-Later, the functional programming folks got into parser combinators, packrat
-parsers, and other sorts of things. Because, obviously, if you give a functional
-programmer a problem, the first thing they'll do is whip out a pocketful of
-higher-order functions.
+나중에, 함수형 프로그래밍 사람들은 파서 조합기, 팩랫 파서 및 기타 종류의 것들에 빠져들었습니다. 왜냐하면, 분명히, 함수형 프로그래머에게 문제를 주면, 그들이 가장 먼저 할 일은 고차 함수 주머니를 꺼내는 것이기 때문입니다.
 
-Over in math and algorithm analysis land, there is a long legacy of research
-into proving time and memory usage for various parsing techniques, transforming
-parsing problems into other problems and back, and assigning complexity classes
-to different grammars.
+수학 및 알고리즘 분석 분야에서는, 다양한 구문 분석 기술에 대한 시간 및 메모리 사용량을 증명하고, 구문 분석 문제를 다른 문제로 변환하고 다시 되돌리고, 다른 문법에 복잡성 클래스를 할당하는 연구의 오랜 유산이 있습니다.
 
-At one level, this stuff is important. If you're implementing a language, you
-want some assurance that your parser won't go exponential and take 7,000 years
-to parse a weird edge case in the grammar. Parser theory gives you that bound.
-As an intellectual exercise, learning about parsing techniques is also fun and
-rewarding.
+어떤 수준에서, 이 물건은 중요합니다. 언어를 구현하는 경우, 파서가 지수적으로 증가하여 문법의 이상한 엣지 케이스를 구문 분석하는 데 7,000년이 걸리지 않을 것이라는 보증을 원합니다. 파서 이론은 해당 경계를 제공합니다. 지적인 연습으로서, 구문 분석 기술에 대해 배우는 것도 재미있고 보람 있습니다.
 
-But if your goal is just to implement a language and get it in front of users,
-almost all of that stuff doesn't matter. It's really easy to get worked up by
-the enthusiasm of the people who *are* into it and think that your front end
-*needs* some whiz-bang generated combinator-parser-factory thing. I've seen
-people burn tons of time writing and rewriting their parser using whatever
-today's hot library or technique is.
+하지만 목표가 단지 언어를 구현하고 사용자에게 제공하는 것이라면, 거의 모든 것이 중요하지 않습니다. *그것에* 빠져 있는 사람들의 열정에 흥분하여 프런트 엔드에 *필요한* 어떤 멋진 생성된 조합기-파서-팩토리 것이 필요하다고 생각하기 쉽습니다. 저는 사람들이 오늘날의 인기 있는 라이브러리나 기술을 사용하여 파서를 작성하고 다시 작성하는 데 많은 시간을 낭비하는 것을 보았습니다.
 
-That's time that doesn't add any value to your user's life. If you're just
-trying to get your parser done, pick one of the bog-standard techniques, use it,
-and move on. Recursive descent, Pratt parsing, and the popular parser generators
-like ANTLR or Bison are all fine.
+그것은 사용자 삶에 어떤 가치도 더하지 않는 시간입니다. 단지 파서를 끝내려고 한다면, 표준 기술 중 하나를 선택하고, 사용하고, 계속 진행하십시오. 재귀 하강, 프랫 구문 분석 및 ANTLR 또는 Bison과 같은 인기 있는 파서 생성기는 모두 괜찮습니다.
 
-Take the extra time you saved not rewriting your parsing code and spend it
-improving the compile error messages your compiler shows users. Good error
-handling and reporting is more valuable to users than almost anything else you
-can put time into in the front end.
+파싱 코드를 다시 작성하지 않고 절약한 추가 시간을 가져와 컴파일러가 사용자에게 보여주는 컴파일 오류 메시지를 개선하는 데 사용하십시오. 좋은 오류 처리 및 보고는 프런트 엔드에 시간을 투자할 수 있는 거의 모든 것보다 사용자에게 더 가치가 있습니다.
 
 </div>

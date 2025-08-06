@@ -1,14 +1,5 @@
-This may be the beginning of a grand adventure. Programming languages encompass
-a huge space to explore and play in. Plenty of room for your own creations to
-share with others or just enjoy yourself. Brilliant computer scientists and
-software engineers have spent entire careers traversing this land without ever
-reaching the end. If this book is your first entry into the country, welcome.
+이것은 장대한 모험의 시작일 수 있습니다. 프로그래밍 언어는 탐험하고 즐길 수 있는 거대한 공간을 포함합니다. 다른 사람과 공유하거나 혼자 즐길 수 있는 자신만의 창작물을 위한 충분한 공간이 있습니다. 뛰어난 컴퓨터 과학자들과 소프트웨어 엔지니어들은 결코 끝에 도달하지 못한 채 이 땅을 횡단하는 데 평생을 바쳤습니다. 이 책이 이 나라에 처음 입문하는 것이라면 환영합니다.
 
-The pages of this book give you a guided tour through some of the world of
-languages. But before we strap on our hiking boots and venture out, we should
-familiarize ourselves with the territory. The chapters in this part introduce
-you to the basic concepts used by programming languages and how those concepts
-are organized.
+이 책의 페이지들은 언어의 세계 일부를 안내하는 가이드 투어입니다. 하지만 등산화를 신고 모험을 떠나기 전에 우리는 그 지형에 익숙해져야 합니다. 이 파트의 장들에서는 프로그래밍 언어에서 사용되는 기본 개념과 이러한 개념이 어떻게 구성되는지를 소개합니다.
 
-We will also get acquainted with Lox, the language we'll spend the rest of the
-book implementing (twice).
+또한 우리는 남은 책에서 두 번 구현하게 될 언어인 Lox에 대해서도 알게 될 것입니다.

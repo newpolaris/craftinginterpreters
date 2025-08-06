@@ -1,562 +1,376 @@
-> Caring too much for objects can destroy you. Only -- if you care for a thing
-> enough, it takes on a life of its own, doesn't it? And isn’t the whole point
-> of things -- beautiful things -- that they connect you to some larger beauty?
+> 사물에 너무 많은 관심을 기울이면 자신을 파괴할 수 있다. 단지, 어떤 것에 충분히 관심을 기울이면, 그것은 스스로 생명을 얻지 않는가? 그리고 아름다운 것들, 즉 사물의 요점은 그것들이 당신을 더 큰 아름다움과 연결시켜 준다는 것이 아닌가?
 >
-> <cite>Donna Tartt, <em>The Goldfinch</em></cite>
+> <cite>도나 타트, <em>황금방울새</em></cite>
 
-The last area left to implement in clox is object-oriented programming. <span
-name="oop">OOP</span> is a bundle of intertwined features: classes, instances,
-fields, methods, initializers, and inheritance. Using relatively high-level
-Java, we packed all that into two chapters. Now that we're coding in C, which
-feels like building a model of the Eiffel tower out of toothpicks, we'll devote
-three chapters to covering the same territory. This makes for a leisurely stroll
-through the implementation. After strenuous chapters like [closures][] and the
-[garbage collector][], you have earned a rest. In fact, the book should be easy
-from here on out.
+clox에서 구현해야 할 마지막 영역은 객체 지향 프로그래밍입니다. <span
+name="oop">OOP</span>는 클래스, 인스턴스, 필드, 메소드, 초기화자, 상속 등 서로 얽힌 기능들의 묶음입니다. 비교적 고수준의 자바를 사용하여 이 모든 것을 두 장에 담았습니다. 이제 이쑤시개로 에펠탑 모형을 만드는 것처럼 느껴지는 C로 코딩하고 있으므로, 동일한 영역을 다루는 데 세 장을 할애할 것입니다. 이것은 구현을 여유롭게 산책하는 것을 가능하게 합니다. [클로저][]와 [가비지 수집기][]와 같은 힘든 장을 거쳤으니, 이제 쉴 자격이 있습니다. 사실, 이제부터는 책이 쉬워질 것입니다.
 
 <aside name="oop">
 
-People who have strong opinions about object-oriented programming -- read
-"everyone" -- tend to assume OOP means some very specific list of language
-features, but really there's a whole space to explore, and each language has its
-own ingredients and recipes.
+객체 지향 프로그래밍에 대해 강한 의견을 가진 사람들(즉, "모든 사람")은 OOP가 언어 기능의 매우 구체적인 목록을 의미한다고 가정하는 경향이 있지만, 실제로는 탐색할 수 있는 전체 공간이 있으며, 각 언어는 고유한 구성 요소와 레시피를 가지고 있습니다.
 
-Self has objects but no classes. CLOS has methods but doesn't attach them to
-specific classes. C++ initially had no runtime polymorphism -- no virtual
-methods. Python has multiple inheritance, but Java does not. Ruby attaches
-methods to classes, but you can also define methods on a single object.
+Self는 객체가 있지만 클래스는 없습니다. CLOS는 메소드가 있지만 특정 클래스에 연결하지 않습니다. C++는 처음에 런타임 다형성, 즉 가상 메소드가 없었습니다. 파이썬은 다중 상속을 가지고 있지만 자바는 그렇지 않습니다. 루비는 메소드를 클래스에 연결하지만, 단일 객체에 메소드를 정의할 수도 있습니다.
 
 </aside>
 
-In this chapter, we cover the first three features: classes, instances, and
-fields. This is the stateful side of object orientation. Then in the next two
-chapters, we will hang behavior and code reuse off of those objects.
+이 장에서는 클래스, 인스턴스, 필드라는 세 가지 기능을 다룹니다. 이것은 객체 지향의 상태 저장 측면입니다. 그런 다음 다음 두 장에서는 해당 객체에 동작과 코드 재사용을 연결할 것입니다.
 
 [closures]: closures.html
 [garbage collector]: garbage-collection.html
 
-## Class Objects
+## 클래스 객체
 
-In a class-based object-oriented language, everything begins with classes. They
-define what sorts of objects exist in the program and are the factories used to
-produce new instances. Going bottom-up, we'll start with their runtime
-representation and then hook that into the language.
+클래스 기반 객체 지향 언어에서는 모든 것이 클래스로 시작합니다. 클래스는 프로그램에 어떤 종류의 객체가 존재하는지 정의하고 새로운 인스턴스를 생성하는 데 사용되는 팩토리입니다. 상향식으로, 런타임 표현부터 시작하여 언어에 연결할 것입니다.
 
-By this point, we're well-acquainted with the process of adding a new object
-type to the VM. We start with a struct.
+이 시점에서, 우리는 VM에 새로운 객체 유형을 추가하는 과정에 익숙합니다. 구조체부터 시작합니다.
 
 ^code obj-class (1 before, 2 after)
 
-After the Obj header, we store the class's name. This isn't strictly needed for
-the user's program, but it lets us show the name at runtime for things like
-stack traces.
+Obj 헤더 뒤에 클래스 이름을 저장합니다. 이것은 사용자 프로그램에 엄격하게 필요하지는 않지만, 스택 추적과 같은 것에 대해 런타임에 이름을 표시할 수 있게 해줍니다.
 
-The new type needs a corresponding case in the ObjType enum.
+새로운 유형에는 ObjType 열거형에 해당 케이스가 필요합니다.
 
 ^code obj-type-class (1 before, 1 after)
 
-And that type gets a corresponding pair of macros. First, for testing an
-object's type:
+그리고 해당 유형은 해당 매크로 쌍을 얻습니다. 먼저, 객체의 유형을 테스트하기 위해:
 
 ^code is-class (2 before, 1 after)
 
-And then for casting a Value to an ObjClass pointer:
+그런 다음 Value를 ObjClass 포인터로 캐스팅하기 위해:
 
 ^code as-class (2 before, 1 after)
 
-The VM creates new class objects using this function:
+VM은 이 함수를 사용하여 새로운 클래스 객체를 생성합니다:
 
 ^code new-class-h (2 before, 1 after)
 
-The implementation lives over here:
+구현은 여기에 있습니다:
 
 ^code new-class
 
-Pretty much all boilerplate. It takes in the class's name as a string and stores
-it. Every time the user declares a new class, the VM will create a new one of
-these ObjClass structs to represent it.
+거의 모든 상용구입니다. 클래스 이름을 문자열로 받아 저장합니다. 사용자가 새로운 클래스를 선언할 때마다, VM은 그것을 나타내기 위해 이 ObjClass 구조체 중 하나를 새로 생성할 것입니다.
 
 <aside name="klass">
 
-<img src="image/classes-and-instances/klass.png" alt="'Klass' in a zany kidz font."/>
-
-I named the variable "klass" not just to give the VM a zany preschool "Kidz
-Korner" feel. It makes it easier to get clox compiling as C++ where "class" is
-a reserved word.
+제가 변수 이름을 "klass"라고 지은 것은 VM에 유치원 "Kidz Korner" 느낌을 주기 위해서만은 아닙니다. "class"가 예약어인 C++로 clox를 컴파일하기 더 쉽게 만듭니다.
 
 </aside>
 
-When the VM no longer needs a class, it frees it like so:
+VM이 더 이상 클래스가 필요하지 않을 때, 다음과 같이 해제합니다:
 
 ^code free-class (1 before, 1 after)
 
 <aside name="braces">
 
-The braces here are pointless now, but will be useful in the next chapter when
-we add some more code to the switch case.
+여기 중괄호는 지금은 무의미하지만, 다음 장에서 스위치 케이스에 코드를 더 추가할 때 유용할 것입니다.
 
 </aside>
 
-We have a memory manager now, so we also need to support tracing through class
-objects.
+이제 메모리 관리자가 있으므로, 클래스 객체를 통해 추적하는 것도 지원해야 합니다.
 
 ^code blacken-class (1 before, 1 after)
 
-When the GC reaches a class object, it marks the class's name to keep that
-string alive too.
+GC가 클래스 객체에 도달하면, 해당 문자열도 유지하기 위해 클래스 이름을 마크합니다.
 
-The last operation the VM can perform on a class is printing it.
+VM이 클래스에서 수행할 수 있는 마지막 작업은 인쇄입니다.
 
 ^code print-class (1 before, 1 after)
 
-A class simply says its own name.
+클래스는 단순히 자신의 이름을 말합니다.
 
-## Class Declarations
+## 클래스 선언
 
-Runtime representation in hand, we are ready to add support for classes to the
-language. Next, we move into the parser.
+런타임 표현이 준비되었으므로, 언어에 클래스 지원을 추가할 준비가 되었습니다. 다음으로, 파서로 이동합니다.
 
 ^code match-class (1 before, 1 after)
 
-Class declarations are statements, and the parser recognizes one by the leading
-`class` keyword. The rest of the compilation happens over here:
+클래스 선언은 문이며, 파서는 선행 `class` 키워드로 하나를 인식합니다. 나머지 컴파일은 여기서 발생합니다:
 
 ^code class-declaration
 
-Immediately after the `class` keyword is the class's name. We take that
-identifier and add it to the surrounding function's constant table as a string.
-As you just saw, printing a class shows its name, so the compiler needs to stuff
-the name string somewhere that the runtime can find. The constant table is the
-way to do that.
+`class` 키워드 바로 뒤에는 클래스 이름이 옵니다. 해당 식별자를 가져와 주변 함수의 상수 테이블에 문자열로 추가합니다. 방금 보았듯이, 클래스를 인쇄하면 이름이 표시되므로, 컴파일러는 런타임이 찾을 수 있는 곳에 이름 문자열을 넣어야 합니다. 상수 테이블이 그것을 하는 방법입니다.
 
-The class's <span name="variable">name</span> is also used to bind the class
-object to a variable of the same name. So we declare a variable with that
-identifier right after consuming its token.
+클래스의 <span name="variable">이름</span>은 클래스 객체를 동일한 이름의 변수에 바인딩하는 데도 사용됩니다. 따라서 식별자를 소비한 직후에 해당 식별자로 변수를 선언합니다.
 
 <aside name="variable">
 
-We could have made class declarations be *expressions* instead of statements --
-they are essentially a literal that produces a value after all. Then users would
-have to explicitly bind the class to a variable themselves like:
+클래스 선언을 문 대신 *표현식*으로 만들 수도 있었습니다. 결국 값을 생성하는 리터럴과 본질적으로 같습니다. 그러면 사용자는 클래스를 변수에 직접 바인딩해야 할 것입니다. 다음과 같이:
 
 ```lox
 var Pie = class {}
 ```
 
-Sort of like lambda functions but for classes. But since we generally want
-classes to be named anyway, it makes sense to treat them as declarations.
+람다 함수와 비슷하지만 클래스에 대한 것입니다. 하지만 일반적으로 클래스에 이름을 지정하기를 원하므로, 그것들을 선언으로 취급하는 것이 합리적입니다.
 
 </aside>
 
-Next, we emit a new instruction to actually create the class object at runtime.
-That instruction takes the constant table index of the class's name as an
-operand.
+다음으로, 런타임에 클래스 객체를 실제로 생성하기 위해 새로운 명령어를 내보냅니다. 해당 명령어는 클래스 이름의 상수 테이블 인덱스를 피연산자로 사용합니다.
 
-After that, but before compiling the body of the class, we define the variable
-for the class's name. *Declaring* the variable adds it to the scope, but recall
-from [a previous chapter][scope] that we can't *use* the variable until it's
-*defined*. For classes, we define the variable before the body. That way, users
-can refer to the containing class inside the bodies of its own methods. That's
-useful for things like factory methods that produce new instances of the class.
+그 후, 클래스 본문을 컴파일하기 전에, 클래스 이름에 대한 변수를 정의합니다. 변수를 *선언*하면 범위에 추가되지만, [이전 장][scope]에서 기억하시겠지만, 변수를 *정의*하기 전에는 *사용*할 수 없습니다. 클래스의 경우, 본문 전에 변수를 정의합니다. 그렇게 하면, 사용자는 자체 메소드 본문 내에서 포함하는 클래스를 참조할 수 있습니다. 이것은 클래스의 새로운 인스턴스를 생성하는 팩토리 메소드와 같은 것에 유용합니다.
 
 [scope]: local-variables.html#another-scope-edge-case
 
-Finally, we compile the body. We don't have methods yet, so right now it's
-simply an empty pair of braces. Lox doesn't require fields to be declared in the
-class, so we're done with the body -- and the parser -- for now.
+마지막으로, 본문을 컴파일합니다. 아직 메소드가 없으므로, 지금은 단순히 빈 중괄호 쌍입니다. Lox는 클래스에 필드를 선언하도록 요구하지 않으므로, 지금은 본문(및 파서)을 마쳤습니다.
 
-The compiler is emitting a new instruction, so let's define that.
+컴파일러는 새로운 명령어를 내보내므로, 그것을 정의합시다.
 
 ^code class-op (1 before, 1 after)
 
-And add it to the disassembler:
+그리고 디스어셈블러에 추가합니다:
 
 ^code disassemble-class (2 before, 1 after)
 
-For such a large-seeming feature, the interpreter support is minimal.
+겉보기에는 큰 기능이지만, 인터프리터 지원은 최소한입니다.
 
 ^code interpret-class (2 before, 1 after)
 
-We load the string for the class's name from the constant table and pass that to
-`newClass()`. That creates a new class object with the given name. We push that
-onto the stack and we're good. If the class is bound to a global variable, then
-the compiler's call to `defineVariable()` will emit code to store that object
-from the stack into the global variable table. Otherwise, it's right where it
-needs to be on the stack for a new <span name="local">local</span> variable.
+클래스 이름에 대한 문자열을 상수 테이블에서 로드하고 `newClass()`에 전달합니다. 그것은 주어진 이름으로 새로운 클래스 객체를 생성합니다. 그것을 스택에 푸시하면 끝입니다. 클래스가 전역 변수에 바인딩되면, 컴파일러의 `defineVariable()` 호출은 스택에서 해당 객체를 전역 변수 테이블에 저장하는 코드를 내보낼 것입니다. 그렇지 않으면, 새로운 <span name="local">지역</span> 변수에 대해 스택에 있어야 할 곳에 있습니다.
 
 <aside name="local">
 
-"Local" classes -- classes declared inside the body of a function or block, are
-an unusual concept. Many languages don't allow them at all. But since Lox is a
-dynamically typed scripting language, it treats the top level of a program and
-the bodies of functions and blocks uniformly. Classes are just another kind of
-declaration, and since you can declare variables and functions inside blocks,
-you can declare classes in there too.
+"지역" 클래스, 즉 함수 또는 블록 본문 내에 선언된 클래스는 특이한 개념입니다. 많은 언어는 그것들을 전혀 허용하지 않습니다. 하지만 Lox는 동적으로 타입이 지정된 스크립팅 언어이므로, 프로그램의 최상위 수준과 함수 및 블록의 본문을 균일하게 취급합니다. 클래스는 또 다른 종류의 선언이며, 블록 내에서 변수와 함수를 선언할 수 있으므로, 거기에도 클래스를 선언할 수 있습니다.
 
 </aside>
 
-There you have it, our VM supports classes now. You can run this:
+됐습니다. 이제 VM은 클래스를 지원합니다. 이것을 실행할 수 있습니다:
 
 ```lox
 class Brioche {}
 print Brioche;
 ```
 
-Unfortunately, printing is about *all* you can do with classes, so next is
-making them more useful.
+불행히도, 인쇄하는 것이 클래스로 할 수 있는 거의 전부이므로, 다음은 그것들을 더 유용하게 만드는 것입니다.
 
-## Instances of Classes
+## 클래스 인스턴스
 
-Classes serve two main purposes in a language:
+클래스는 언어에서 두 가지 주요 목적을 수행합니다:
 
-*   **They are how you create new instances.** Sometimes this involves a `new`
-    keyword, other times it's a method call on the class object, but you usually
-    mention the class by name *somehow* to get a new instance.
+*   **새로운 인스턴스를 생성하는 방법입니다.** 때로는 `new` 키워드가 포함되기도 하고, 때로는 클래스 객체에 대한 메소드 호출이기도 하지만, 일반적으로 새로운 인스턴스를 얻기 위해 클래스 이름을 *어떻게든* 언급합니다.
 
-*   **They contain methods.** These define how all instances of the class
-    behave.
+*   **메소드를 포함합니다.** 이것들은 클래스의 모든 인스턴스가 어떻게 동작하는지 정의합니다.
 
-We won't get to methods until the next chapter, so for now we will only worry
-about the first part. Before classes can create instances, we need a
-representation for them.
+메소드는 다음 장까지 다루지 않을 것이므로, 지금은 첫 번째 부분만 걱정할 것입니다. 클래스가 인스턴스를 생성하기 전에, 그것들에 대한 표현이 필요합니다.
 
 ^code obj-instance (1 before, 2 after)
 
-Instances know their class -- each instance has a pointer to the class that it
-is an instance of.  We won't use this much in this chapter, but it will become
-critical when we add methods.
+인스턴스는 자신의 클래스를 압니다. 각 인스턴스는 자신이 인스턴스인 클래스에 대한 포인터를 가지고 있습니다. 이 장에서는 이것을 많이 사용하지 않을 것이지만, 메소드를 추가할 때 중요해질 것입니다.
 
-More important to this chapter is how instances store their state. Lox lets
-users freely add fields to an instance at runtime. This means we need a storage
-mechanism that can grow. We could use a dynamic array, but we also want to look
-up fields by name as quickly as possible. There's a data structure that's just
-perfect for quickly accessing a set of values by name and
--- even more conveniently -- we've already implemented it. Each instance stores
-its fields using a hash table.
+이 장에서 더 중요한 것은 인스턴스가 상태를 저장하는 방식입니다. Lox는 사용자가 런타임에 인스턴스에 필드를 자유롭게 추가할 수 있도록 합니다. 이것은 성장할 수 있는 저장 메커니즘이 필요함을 의미합니다. 동적 배열을 사용할 수도 있지만, 필드를 이름으로 가능한 한 빨리 조회하고 싶습니다. 이름으로 값 집합에 빠르게 액세스하는 데 완벽한 데이터 구조가 있으며, 더 편리하게도, 이미 구현했습니다. 각 인스턴스는 해시 테이블을 사용하여 필드를 저장합니다.
 
 <aside name="fields">
 
-Being able to freely add fields to an object at runtime is a big practical
-difference between most dynamic and static languages. Statically typed languages
-usually require fields to be explicitly declared. This way, the compiler knows
-exactly what fields each instance has. It can use that to determine the precise
-amount of memory needed for each instance and the offsets in that memory where
-each field can be found.
+런타임에 객체에 필드를 자유롭게 추가할 수 있는 것은 대부분의 동적 및 정적 언어 간의 큰 실제적인 차이입니다. 정적으로 타입이 지정된 언어는 일반적으로 필드를 명시적으로 선언하도록 요구합니다. 이렇게 하면, 컴파일러는 각 인스턴스가 어떤 필드를 가지고 있는지 정확히 압니다. 그것을 사용하여 각 인스턴스에 필요한 정확한 메모리 양과 각 필드를 찾을 수 있는 메모리 오프셋을 결정할 수 있습니다.
 
-In Lox and other dynamic languages, accessing a field is usually a hash table
-lookup. Constant time, but still pretty heavyweight. In a language like C++,
-accessing a field is as fast as offsetting a pointer by an integer constant.
+Lox 및 다른 동적 언어에서, 필드에 액세스하는 것은 일반적으로 해시 테이블 조회입니다. 상수 시간이지만, 여전히 꽤 무겁습니다. C++와 같은 언어에서는, 필드에 액세스하는 것은 정수 상수로 포인터를 오프셋하는 것만큼 빠릅니다.
 
 </aside>
 
-We only need to add an include, and we've got it.
+포함만 추가하면 됩니다.
 
 ^code object-include-table (1 before, 1 after)
 
-This new struct gets a new object type.
+이 새로운 구조체는 새로운 객체 유형을 얻습니다.
 
 ^code obj-type-instance (1 before, 1 after)
 
-I want to slow down a bit here because the Lox *language's* notion of "type" and
-the VM *implementation's* notion of "type" brush against each other in ways that
-can be confusing. Inside the C code that makes clox, there are a number of
-different types of Obj -- ObjString, ObjClosure, etc. Each has its own internal
-representation and semantics.
+여기서 잠시 속도를 늦추고 싶습니다. Lox *언어의* "유형" 개념과 VM *구현의* "유형" 개념이 혼란스러울 수 있는 방식으로 서로 부딪히기 때문입니다. clox를 만드는 C 코드 내부에는 ObjString, ObjClosure 등 여러 가지 다른 유형의 Obj가 있습니다. 각각은 고유한 내부 표현과 의미를 가지고 있습니다.
 
-In the Lox *language*, users can define their own classes -- say Cake and Pie --
-and then create instances of those classes. From the user's perspective, an
-instance of Cake is a different type of object than an instance of Pie. But,
-from the VM's perspective, every class the user defines is simply another value
-of type ObjClass. Likewise, each instance in the user's program, no matter what
-class it is an instance of, is an ObjInstance. That one VM object type covers
-instances of all classes. The two worlds map to each other something like this:
+Lox *언어*에서, 사용자는 자신만의 클래스(예: Cake 및 Pie)를 정의한 다음, 해당 클래스의 인스턴스를 생성할 수 있습니다. 사용자의 관점에서, Cake의 인스턴스는 Pie의 인스턴스와 다른 유형의 객체입니다. 하지만, VM의 관점에서, 사용자가 정의하는 모든 클래스는 단순히 ObjClass 유형의 다른 값입니다. 마찬가지로, 사용자 프로그램의 각 인스턴스는, 어떤 클래스의 인스턴스이든, ObjInstance입니다. 해당 VM 객체 유형 하나가 모든 클래스의 인스턴스를 포함합니다. 두 세계는 다음과 같이 서로 매핑됩니다:
 
-<img src="image/classes-and-instances/lox-clox.png" alt="A set of class declarations and instances, and the runtime representations each maps to."/>
+<img src="image/classes-and-instances/lox-clox.png" alt="일련의 클래스 선언 및 인스턴스와 각각이 매핑되는 런타임 표현입니다."/>
 
-Got it? OK, back to the implementation. We also get our usual macros.
+알겠습니까? 좋아요, 구현으로 돌아갑시다. 또한 일반적인 매크로를 얻습니다.
 
 ^code is-instance (1 before, 1 after)
 
-And:
+그리고:
 
 ^code as-instance (1 before, 1 after)
 
-Since fields are added after the instance is created, the "constructor" function
-only needs to know the class.
+인스턴스가 생성된 후 필드가 추가되므로, "생성자" 함수는 클래스만 알면 됩니다.
 
 ^code new-instance-h (1 before, 1 after)
 
-We implement that function here:
+이 함수는 여기서 구현합니다:
 
 ^code new-instance
 
-We store a reference to the instance's class. Then we initialize the field
-table to an empty hash table. A new baby object is born!
+인스턴스의 클래스에 대한 참조를 저장합니다. 그런 다음 필드 테이블을 빈 해시 테이블로 초기화합니다. 새로운 아기 객체가 탄생했습니다!
 
-At the sadder end of the instance's lifespan, it gets freed.
+인스턴스의 수명이 끝날 때, 해제됩니다.
 
 ^code free-instance (3 before, 1 after)
 
-The instance owns its field table so when freeing the instance, we also free the
-table. We don't explicitly free the entries *in* the table, because there may
-be other references to those objects. The garbage collector will take care of
-those for us. Here we free only the entry array of the table itself.
+인스턴스는 필드 테이블을 소유하므로 인스턴스를 해제할 때 테이블도 해제합니다. 테이블 *내부*의 항목을 명시적으로 해제하지는 않습니다. 왜냐하면 해당 객체에 대한 다른 참조가 있을 수 있기 때문입니다. 가비지 수집기가 우리를 위해 그것들을 처리할 것입니다. 여기서 우리는 테이블 자체의 항목 배열만 해제합니다.
 
-Speaking of the garbage collector, it needs support for tracing through
-instances.
+가비지 수집기에 대해 말하자면, 인스턴스를 통해 추적하는 지원이 필요합니다.
 
 ^code blacken-instance (3 before, 1 after)
 
-If the instance is alive, we need to keep its class around. Also, we need to
-keep every object referenced by the instance's fields. Most live objects that
-are not roots are reachable because some instance refers to the object in a
-field. Fortunately, we already have a nice `markTable()` function to make
-tracing them easy.
+인스턴스가 살아있으면, 클래스를 유지해야 합니다. 또한, 인스턴스의 필드에 의해 참조되는 모든 객체를 유지해야 합니다. 루트가 아닌 대부분의 살아있는 객체는 인스턴스가 필드에서 객체를 참조하기 때문에 도달 가능합니다. 다행히도, 우리는 이미 그것들을 쉽게 추적할 수 있는 멋진 `markTable()` 함수를 가지고 있습니다.
 
-Less critical but still important is printing.
+덜 중요하지만 여전히 중요한 것은 인쇄입니다.
 
 ^code print-instance (1 before, 1 after)
 
-<span name="print">An</span> instance prints its name followed by "instance".
-(The "instance" part is mainly so that classes and instances don't print the
-same.)
+<span name="print">인스턴스</span>는 자신의 이름 뒤에 "instance"를 인쇄합니다. ("instance" 부분은 주로 클래스와 인스턴스가 동일하게 인쇄되지 않도록 하기 위함입니다.)
 
 <aside name="print">
 
-Most object-oriented languages let a class define some sort of `toString()`
-method that lets the class specify how its instances are converted to a string
-and printed. If Lox was less of a toy language, I would want to support that
-too.
+대부분의 객체 지향 언어는 클래스가 `toString()` 메소드를 정의하여 인스턴스가 문자열로 변환되고 인쇄되는 방식을 지정할 수 있도록 합니다. Lox가 장난감 언어가 아니었다면, 그것도 지원하고 싶었을 것입니다.
 
 </aside>
 
-The real fun happens over in the interpreter. Lox has no special `new` keyword.
-The way to create an instance of a class is to invoke the class itself as if it
-were a function. The runtime already supports function calls, and it checks the
-type of object being called to make sure the user doesn't try to invoke a number
-or other invalid type.
+진정한 재미는 인터프리터에서 발생합니다. Lox에는 특별한 `new` 키워드가 없습니다. 클래스의 인스턴스를 생성하는 방법은 클래스 자체를 함수처럼 호출하는 것입니다. 런타임은 이미 함수 호출을 지원하며, 호출되는 객체의 유형을 확인하여 사용자에게 숫자 또는 다른 유효하지 않은 유형을 호출하려고 시도하지 않도록 합니다.
 
-We extend that runtime checking with a new case.
+새로운 케이스로 런타임 확인을 확장합니다.
 
 ^code call-class (1 before, 1 after)
 
-If the value being called -- the object that results when evaluating the
-expression to the left of the opening parenthesis -- is a class, then we treat
-it as a constructor call. We <span name="args">create</span> a new instance of
-the called class and store the result on the stack.
+호출되는 값, 즉 여는 괄호 왼쪽의 표현식을 평가할 때 결과로 나오는 객체가 클래스이면, 생성자 호출로 취급합니다. 호출된 클래스의 새로운 인스턴스를 <span name="args">생성</span>하고 결과를 스택에 저장합니다.
 
 <aside name="args">
 
-We ignore any arguments passed to the call for now. We'll revisit this code in
-the [next chapter][next] when we add support for initializers.
+지금은 호출에 전달된 인수를 무시합니다. 초기화자 지원을 추가할 때 [다음 장][next]에서 이 코드를 다시 방문할 것입니다.
 
 [next]: methods-and-initializers.html
 
 </aside>
 
-We're one step farther. Now we can define classes and create instances of them.
+한 단계 더 나아갔습니다. 이제 클래스를 정의하고 그것들의 인스턴스를 생성할 수 있습니다.
 
 ```lox
 class Brioche {}
 print Brioche();
 ```
 
-Note the parentheses after `Brioche` on the second line now. This prints
-"Brioche instance".
+두 번째 줄의 `Brioche` 뒤에 괄호가 있는 것을 주목하십시오. 이것은 "Brioche instance"를 인쇄합니다.
 
-## Get and Set Expressions
+## Get 및 Set 표현식
 
-Our object representation for instances can already store state, so all that
-remains is exposing that functionality to the user. Fields are accessed and
-modified using get and set expressions. Not one to break with tradition, Lox
-uses the classic "dot" syntax:
+인스턴스에 대한 우리 객체 표현은 이미 상태를 저장할 수 있으므로, 남은 것은 해당 기능을 사용자에게 노출하는 것뿐입니다. 필드는 get 및 set 표현식을 사용하여 액세스되고 수정됩니다. 전통을 깨지 않고, Lox는 고전적인 "점" 구문을 사용합니다:
 
 ```lox
 eclair.filling = "pastry creme";
 print eclair.filling;
 ```
 
-The period -- full stop for my English friends -- works <span
-name="sort">sort</span> of like an infix operator. There is an expression to the
-left that is evaluated first and produces an instance. After that is the `.`
-followed by a field name. Since there is a preceding operand, we hook this into
-the parse table as an infix expression.
+마침표, 즉 영어 친구들을 위한 마침표는 <span
+name="sort">일종의</span> 중위 연산자처럼 작동합니다. 왼쪽에 먼저 평가되고 인스턴스를 생성하는 표현식이 있습니다. 그 뒤에는 `.`와 필드 이름이 옵니다. 선행 피연산자가 있으므로, 이것을 중위 표현식으로 구문 분석 테이블에 연결합니다.
 
 <aside name="sort">
 
-I say "sort of" because the right-hand side after the `.` is not an expression,
-but a single identifier whose semantics are handled by the get or set expression
-itself. It's really closer to a postfix expression.
+"일종의"라고 말하는 이유는 `.` 뒤의 오른쪽은 표현식이 아니라, get 또는 set 표현식 자체에 의해 의미가 처리되는 단일 식별자이기 때문입니다. 실제로는 후위 표현식에 더 가깝습니다.
 
 </aside>
 
 ^code table-dot (1 before, 1 after)
 
-As in other languages, the `.` operator binds tightly, with precedence as high
-as the parentheses in a function call. After the parser consumes the dot token,
-it dispatches to a new parse function.
+다른 언어에서와 마찬가지로, `.` 연산자는 함수 호출의 괄호만큼 높은 우선 순위로 단단히 바인딩됩니다. 파서가 점 토큰을 소비한 후, 새로운 구문 분석 함수로 디스패치합니다.
 
 ^code compile-dot
 
-The parser expects to find a <span name="prop">property</span> name immediately
-after the dot. We load that token's lexeme into the constant table as a string
-so that the name is available at runtime.
+파서는 점 바로 뒤에 <span name="prop">속성</span> 이름을 찾을 것으로 예상합니다. 해당 토큰의 어휘소를 문자열로 상수 테이블에 로드하여 런타임에 이름을 사용할 수 있도록 합니다.
 
 <aside name="prop">
 
-The compiler uses "property" instead of "field" here because, remember, Lox also
-lets you use dot syntax to access a method without calling it. "Property" is the
-general term we use to refer to any named entity you can access on an instance.
-Fields are the subset of properties that are backed by the instance's state.
+컴파일러는 여기서 "필드" 대신 "속성"을 사용합니다. 왜냐하면, Lox는 점 구문을 사용하여 호출하지 않고 메소드에 액세스할 수도 있기 때문입니다. "속성"은 인스턴스에서 액세스할 수 있는 모든 명명된 엔티티를 지칭하는 일반적인 용어입니다. 필드는 인스턴스의 상태에 의해 지원되는 속성의 하위 집합입니다.
 
 </aside>
 
-We have two new expression forms -- getters and setters -- that this one
-function handles. If we see an equals sign after the field name, it must be a
-set expression that is assigning to a field. But we don't *always* allow an
-equals sign after the field to be compiled. Consider:
+이 함수 하나가 처리하는 두 가지 새로운 표현식 형식, 즉 getter와 setter가 있습니다. 필드 이름 뒤에 등호를 보면, 필드에 할당하는 set 표현식이어야 합니다. 하지만 필드 뒤에 등호가 컴파일되는 것을 *항상* 허용하지는 않습니다. 다음을 고려하십시오:
 
 ```lox
 a + b.c = 3
 ```
 
-This is syntactically invalid according to Lox's grammar, which means our Lox
-implementation is obligated to detect and report the error. If `dot()` silently
-parsed the `= 3` part, we would incorrectly interpret the code as if the user
-had written:
+이것은 Lox의 문법에 따르면 구문적으로 유효하지 않으며, 이는 Lox 구현이 오류를 감지하고 보고해야 함을 의미합니다. `dot()`가 `= 3` 부분을 조용히 구문 분석하면, 사용자가 다음과 같이 작성한 것처럼 코드를 잘못 해석할 것입니다:
 
 ```lox
 a + (b.c = 3)
 ```
 
-The problem is that the `=` side of a set expression has much lower precedence
-than the `.` part. The parser may call `dot()` in a context that is too high
-precedence to permit a setter to appear. To avoid incorrectly allowing that, we
-parse and compile the equals part only when `canAssign` is true. If an equals
-token appears when `canAssign` is false, `dot()` leaves it alone and returns. In
-that case, the compiler will eventually unwind up to `parsePrecedence()`, which
-stops at the unexpected `=` still sitting as the next token and reports an
-error.
+문제는 set 표현식의 `=` 측이 `.` 부분보다 훨씬 낮은 우선 순위를 가진다는 것입니다. 파서는 세터가 나타나는 것을 허용하기에는 너무 높은 우선 순위인 컨텍스트에서 `dot()`를 호출할 수 있습니다. 그것을 잘못 허용하는 것을 피하기 위해, `canAssign`이 true일 때만 등호 부분을 구문 분석하고 컴파일합니다. `canAssign`이 false일 때 등호 토큰이 나타나면, `dot()`는 그것을 그대로 두고 반환합니다. 그 경우, 컴파일러는 결국 `parsePrecedence()`로 돌아갈 것이며, 이는 다음 토큰으로 여전히 있는 예상치 못한 `=`에서 멈추고 오류를 보고합니다.
 
-If we find an `=` in a context where it *is* allowed, then we compile the
-expression that follows. After that, we emit a new <span
-name="set">`OP_SET_PROPERTY`</span> instruction. That takes a single operand for
-the index of the property name in the constant table. If we didn't compile a set
-expression, we assume it's a getter and emit an `OP_GET_PROPERTY` instruction,
-which also takes an operand for the property name.
+`=`를 허용되는 컨텍스트에서 찾으면, 그 뒤에 오는 표현식을 컴파일합니다. 그 후, 새로운 <span
+name="set">`OP_SET_PROPERTY`</span> 명령어를 내보냅니다. 그것은 상수 테이블의 속성 이름 인덱스에 대한 단일 피연산자를 사용합니다. set 표현식을 컴파일하지 않으면, getter라고 가정하고 `OP_GET_PROPERTY` 명령어를 내보내며, 이것도 속성 이름에 대한 피연산자를 사용합니다.
 
 <aside name="set">
 
-You can't *set* a non-field property, so I suppose that instruction could have
-been `OP_SET_FIELD`, but I thought it looked nicer to be consistent with the get
-instruction.
+필드가 아닌 속성을 *설정*할 수는 없으므로, 해당 명령어는 `OP_SET_FIELD`일 수도 있었겠지만, get 명령어와 일관성을 유지하는 것이 더 좋다고 생각했습니다.
 
 </aside>
 
-Now is a good time to define these two new instructions.
+이제 이 두 가지 새로운 명령어를 정의하기에 좋은 시기입니다.
 
 ^code property-ops (1 before, 1 after)
 
-And add support for disassembling them:
+그리고 그것들을 디스어셈블하는 지원을 추가합니다:
 
 ^code disassemble-property-ops (1 before, 1 after)
 
-### Interpreting getter and setter expressions
+### getter 및 setter 표현식 해석
 
-Sliding over to the runtime, we'll start with get expressions since those are a
-little simpler.
+런타임으로 넘어가서, 조금 더 간단한 getter 표현식부터 시작하겠습니다.
 
 ^code interpret-get-property (1 before, 1 after)
 
-When the interpreter reaches this instruction, the expression to the left of the
-dot has already been executed and the resulting instance is on top of the stack.
-We read the field name from the constant pool and look it up in the instance's
-field table. If the hash table contains an entry with that name, we pop the
-instance and push the entry's value as the result.
+인터프리터가 이 명령어에 도달하면, 점 왼쪽의 표현식이 이미 실행되었고 결과 인스턴스는 스택 맨 위에 있습니다. 필드 이름을 상수 풀에서 읽고 인스턴스의 필드 테이블에서 조회합니다. 해시 테이블에 해당 이름의 항목이 포함되어 있으면, 인스턴스를 팝하고 항목의 값을 결과로 푸시합니다.
 
-Of course, the field might not exist. In Lox, we've defined that to be a runtime
-error. So we add a check for that and abort if it happens.
+물론, 필드가 존재하지 않을 수도 있습니다. Lox에서는 그것을 런타임 오류로 정의했습니다. 그래서 그것에 대한 확인을 추가하고 발생하면 중단합니다.
 
 ^code get-undefined (3 before, 2 after)
 
-<span name="field">There</span> is another failure mode to handle which you've
-probably noticed. The above code assumes the expression to the left of the dot
-did evaluate to an ObjInstance. But there's nothing preventing a user from
-writing this:
+<span name="field">처리해야 할</span> 또 다른 실패 모드가 있습니다. 아마도 눈치챘을 것입니다. 위 코드는 점 왼쪽의 표현식이 ObjInstance로 평가된다고 가정합니다. 하지만 사용자가 다음과 같이 작성하는 것을 막을 방법이 없습니다:
 
 ```lox
 var obj = "not an instance";
 print obj.field;
 ```
 
-The user's program is wrong, but the VM still has to handle it with some grace.
-Right now, it will misinterpret the bits of the ObjString as an ObjInstance and,
-I don't know, catch on fire or something definitely not graceful.
+사용자 프로그램은 잘못되었지만, VM은 여전히 어느 정도 정상적으로 처리해야 합니다. 지금은 ObjString의 비트를 ObjInstance로 잘못 해석하고, 음, 불이 붙거나 뭔가 정상적이지 않은 일이 발생할 것입니다.
 
-In Lox, only instances are allowed to have fields. You can't stuff a field onto
-a string or number. So we need to check that the value is an instance before
-accessing any fields on it.
+Lox에서는 인스턴스만 필드를 가질 수 있습니다. 문자열이나 숫자에 필드를 넣을 수 없습니다. 따라서 값에 필드에 액세스하기 전에 인스턴스인지 확인해야 합니다.
 
 <aside name="field">
 
-Lox *could* support adding fields to values of other types. It's our language
-and we can do what we want. But it's likely a bad idea. It significantly
-complicates the implementation in ways that hurt performance -- for example,
-string interning gets a lot harder.
+Lox는 다른 유형의 값에 필드를 추가하는 것을 *지원할 수 있습니다*. 우리 언어이고 원하는 대로 할 수 있습니다. 하지만 나쁜 생각일 가능성이 높습니다. 성능에 해를 끼치는 방식으로 구현을 상당히 복잡하게 만듭니다. 예를 들어, 문자열 인턴은 훨씬 더 어려워집니다.
 
-Also, it raises gnarly semantic questions around the equality and identity of
-values. If I attach a field to the number `3`, does the result of `1 + 2` have
-that field as well? If so, how does the implementation track that? If not, are
-those two resulting "threes" still considered equal?
+또한, 값의 동등성 및 정체성에 대한 까다로운 의미론적 질문을 제기합니다. 숫자 `3`에 필드를 첨부하면, `1 + 2`의 결과도 해당 필드를 가집니까? 그렇다면, 구현은 그것을 어떻게 추적합니까? 그렇지 않다면, 해당 두 결과 "3"은 여전히 동일하다고 간주됩니까?
 
 </aside>
 
 ^code get-not-instance (1 before, 1 after)
 
-If the value on the stack isn't an instance, we report a runtime error and
-safely exit.
+스택의 값이 인스턴스가 아니면, 런타임 오류를 보고하고 안전하게 종료합니다.
 
-Of course, get expressions are not very useful when no instances have any
-fields. For that we need setters.
+물론, 어떤 인스턴스도 필드를 가지고 있지 않을 때 get 표현식은 별로 유용하지 않습니다. 그것을 위해 세터가 필요합니다.
 
 ^code interpret-set-property (2 before, 1 after)
 
-This is a little more complex than `OP_GET_PROPERTY`. When this executes, the
-top of the stack has the instance whose field is being set and above that, the
-value to be stored. Like before, we read the instruction's operand and find the
-field name string. Using that, we store the value on top of the stack into the
-instance's field table.
+이것은 `OP_GET_PROPERTY`보다 약간 더 복잡합니다. 이것이 실행될 때, 스택 맨 위에는 필드가 설정되는 인스턴스가 있고, 그 위에는 저장될 값이 있습니다. 이전과 마찬가지로, 명령어의 피연산자를 읽고 필드 이름 문자열을 찾습니다. 그것을 사용하여, 스택 맨 위의 값을 인스턴스의 필드 테이블에 저장합니다.
 
-After that is a little <span name="stack">stack</span> juggling. We pop the
-stored value off, then pop the instance, and finally push the value back on. In
-other words, we remove the *second* element from the stack while leaving the top
-alone. A setter is itself an expression whose result is the assigned value, so
-we need to leave that value on the stack. Here's what I mean:
+그 후에는 약간의 <span name="stack">스택</span> 저글링이 있습니다. 저장된 값을 팝하고, 인스턴스를 팝한 다음, 값을 다시 푸시합니다. 즉, 스택의 *두 번째* 요소를 제거하면서 맨 위는 그대로 둡니다. 세터는 할당된 값이 결과인 표현식 자체이므로, 해당 값을 스택에 남겨두어야 합니다. 제가 의미하는 바는 다음과 같습니다:
 
 <aside name="stack">
 
-The stack operations go like this:
+스택 작업은 다음과 같습니다:
 
-<img src="image/classes-and-instances/stack.png" alt="Popping two values and then pushing the first value back on the stack."/>
+<img src="image/classes-and-instances/stack.png" alt="두 값을 팝한 다음 첫 번째 값을 스택에 다시 푸시합니다."/>
 
 </aside>
 
 ```lox
 class Toast {}
 var toast = Toast();
-print toast.jam = "grape"; // Prints "grape".
+print toast.jam = "grape"; // "grape"를 인쇄합니다.
 ```
 
-Unlike when reading a field, we don't need to worry about the hash table not
-containing the field. A setter implicitly creates the field if needed. We do
-need to handle the user incorrectly trying to store a field on a value that
-isn't an instance.
+필드를 읽을 때와 달리, 해시 테이블에 필드가 포함되어 있지 않은 것에 대해 걱정할 필요가 없습니다. 세터는 필요한 경우 필드를 암시적으로 생성합니다. 사용자가 인스턴스가 아닌 값에 필드를 잘못 저장하려고 시도하는 것을 처리해야 합니다.
 
 ^code set-not-instance (1 before, 1 after)
 
-Exactly like with get expressions, we check the value's type and report a
-runtime error if it's invalid. And, with that, the stateful side of Lox's
-support for object-oriented programming is in place. Give it a try:
+getter 표현식과 마찬가지로, 값의 유형을 확인하고 유효하지 않으면 런타임 오류를 보고합니다. 그리고 그것으로, Lox의 객체 지향 프로그래밍 지원의 상태 저장 측면이 제자리에 있습니다. 시도해 보십시오:
 
 ```lox
 class Pair {}
@@ -567,41 +381,22 @@ pair.second = 2;
 print pair.first + pair.second; // 3.
 ```
 
-This doesn't really feel very *object*-oriented. It's more like a strange,
-dynamically typed variant of C where objects are loose struct-like bags of data.
-Sort of a dynamic procedural language. But this is a big step in expressiveness.
-Our Lox implementation now lets users freely aggregate data into bigger units.
-In the next chapter, we will breathe life into those inert blobs.
+이것은 정말로 *객체* 지향적이라고 느껴지지 않습니다. 오히려 객체가 느슨한 구조체 같은 데이터 덩어리인 이상하고 동적으로 타입이 지정된 C 변형과 같습니다. 일종의 동적 절차적 언어입니다. 하지만 이것은 표현력에서 큰 진전입니다. Lox 구현은 이제 사용자가 데이터를 더 큰 단위로 자유롭게 집계할 수 있게 해줍니다. 다음 장에서는 해당 비활성 덩어리에 생명을 불어넣을 것입니다.
 
 <div class="challenges">
 
-## Challenges
+## 도전 과제
 
-1.  Trying to access a non-existent field on an object immediately aborts the
-    entire VM. The user has no way to recover from this runtime error, nor is
-    there any way to see if a field exists *before* trying to access it. It's up
-    to the user to ensure on their own that only valid fields are read.
+1.  객체에 존재하지 않는 필드에 액세스하려고 하면 즉시 전체 VM이 중단됩니다. 사용자는 이 런타임 오류에서 복구할 방법이 없으며, 액세스하기 *전에* 필드가 존재하는지 확인할 방법도 없습니다. 유효한 필드만 읽도록 보장하는 것은 사용자에게 달려 있습니다.
 
-    How do other dynamically typed languages handle missing fields? What do you
-    think Lox should do? Implement your solution.
+    다른 동적으로 타입이 지정된 언어는 누락된 필드를 어떻게 처리합니까? Lox는 어떻게 해야 한다고 생각하십니까? 해결책을 구현하십시오.
 
-2.  Fields are accessed at runtime by their *string* name. But that name must
-    always appear directly in the source code as an *identifier token*. A user
-    program cannot imperatively build a string value and then use that as the
-    name of a field. Do you think they should be able to? Devise a language
-    feature that enables that and implement it.
+2.  필드는 런타임에 *문자열* 이름으로 액세스됩니다. 하지만 해당 이름은 항상 소스 코드에 *식별자 토큰*으로 직접 나타나야 합니다. 사용자 프로그램은 명령적으로 문자열 값을 만들고 그것을 필드 이름으로 사용할 수 없습니다. 그렇게 할 수 있어야 한다고 생각하십니까? 그것을 가능하게 하는 언어 기능을 고안하고 구현하십시오.
 
-3.  Conversely, Lox offers no way to *remove* a field from an instance. You can
-    set a field's value to `nil`, but the entry in the hash table is still
-    there. How do other languages handle this? Choose and implement a strategy
-    for Lox.
+3.  반대로, Lox는 인스턴스에서 필드를 *제거*할 방법이 없습니다. 필드의 값을 `nil`로 설정할 수 있지만, 해시 테이블의 항목은 여전히 있습니다. 다른 언어는 이것을 어떻게 처리합니까? Lox에 대한 전략을 선택하고 구현하십시오.
 
-4.  Because fields are accessed by name at runtime, working with instance state
-    is slow. It's technically a constant-time operation -- thanks, hash tables
-    -- but the constant factors are relatively large. This is a major component
-    of why dynamic languages are slower than statically typed ones.
+4.  필드는 런타임에 이름으로 액세스되므로, 인스턴스 상태로 작업하는 것은 느립니다. 기술적으로는 상수 시간 작업이지만(해시 테이블 덕분입니다), 상수 계수는 비교적 큽니다. 이것은 동적 언어가 정적으로 타입이 지정된 언어보다 느린 주요 구성 요소입니다.
 
-    How do sophisticated implementations of dynamically typed languages cope
-    with and optimize this?
+    동적으로 타입이 지정된 언어의 정교한 구현은 이것을 어떻게 처리하고 최적화합니까?
 
 </div>

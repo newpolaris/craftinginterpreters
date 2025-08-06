@@ -1,201 +1,116 @@
-> The order that our mind imagines is like a net, or like a ladder, built to
-> attain something. But afterward you must throw the ladder away, because you
-> discover that, even if it was useful, it was meaningless.
+> 우리 마음이 상상하는 순서는 무언가를 얻기 위해 만들어진 그물이나 사다리와 같다. 하지만 나중에는 사다리를 버려야 한다. 비록 유용했지만, 무의미했다는 것을 발견하기 때문이다.
 >
-> <cite>Umberto Eco, <em>The Name of the Rose</em></cite>
+> <cite>움베르토 에코, <em>장미의 이름</em></cite>
 
-It's taken a while to get here, but we're finally ready to add control flow to
-our virtual machine. In the tree-walk interpreter we built for jlox, we
-implemented Lox's control flow in terms of Java's. To execute a Lox `if`
-statement, we used a Java `if` statement to run the chosen branch. That works,
-but isn't entirely satisfying. By what magic does the *JVM itself* or a native
-CPU implement `if` statements? Now that we have our own bytecode VM to hack on,
-we can answer that.
+여기까지 오는 데 시간이 좀 걸렸지만, 드디어 가상 머신에 제어 흐름을 추가할 준비가 되었습니다. jlox를 위해 만든 트리 워크 인터프리터에서는 자바의 제어 흐름을 사용하여 Lox의 제어 흐름을 구현했습니다. Lox `if` 문을 실행하기 위해, 선택한 분기를 실행하기 위해 자바 `if` 문을 사용했습니다. 그것은 작동하지만, 완전히 만족스럽지는 않습니다. *JVM 자체*나 네이티브 CPU는 어떤 마법으로 `if` 문을 구현할까요? 이제 우리 자신의 바이트코드 VM을 해킹할 수 있으므로, 그에 답할 수 있습니다.
 
-When we talk about "control flow", what are we referring to? By "flow" we mean
-the way execution moves through the text of the program. Almost like there is a
-little robot inside the computer wandering through our code, executing bits and
-pieces here and there. Flow is the path that robot takes, and by *controlling*
-the robot, we drive which pieces of code it executes.
+"제어 흐름"에 대해 이야기할 때, 우리는 무엇을 참조하고 있습니까? "흐름"이란 실행이 프로그램의 텍스트를 통해 이동하는 방식을 의미합니다. 마치 컴퓨터 안에 작은 로봇이 있어 우리 코드를 돌아다니며 여기저기서 비트와 조각을 실행하는 것과 같습니다. 흐름은 그 로봇이 취하는 경로이며, 로봇을 *제어*함으로써, 그것이 실행하는 코드 조각을 구동합니다.
 
-In jlox, the robot's locus of attention -- the *current* bit of code -- was
-implicit based on which AST nodes were stored in various Java variables and what
-Java code we were in the middle of running. In clox, it is much more explicit.
-The VM's `ip` field stores the address of the current bytecode instruction. The
-value of that field is exactly "where we are" in the program.
+jlox에서는 로봇의 주의의 초점, 즉 *현재* 코드 조각은 어떤 AST 노드가 다양한 자바 변수에 저장되어 있는지와 우리가 실행 중인 자바 코드의 중간에 있는지에 따라 암시적이었습니다. clox에서는 훨씬 더 명시적입니다. VM의 `ip` 필드는 현재 바이트코드 명령어의 주소를 저장합니다. 해당 필드의 값은 정확히 프로그램에서 "우리가 있는 곳"입니다.
 
-Execution proceeds normally by incrementing the `ip`. But we can mutate that
-variable however we want to. In order to implement control flow, all that's
-necessary is to change the `ip` in more interesting ways. The simplest control
-flow construct is an `if` statement with no `else` clause:
+실행은 `ip`를 증가시켜 정상적으로 진행됩니다. 하지만 우리는 원하는 대로 해당 변수를 변경할 수 있습니다. 제어 흐름을 구현하기 위해, `ip`를 더 흥미로운 방식으로 변경하기만 하면 됩니다. 가장 간단한 제어 흐름 구성은 `else` 절이 없는 `if` 문입니다:
 
 ```lox
 if (condition) print("condition was truthy");
 ```
 
-The VM evaluates the bytecode for the condition expression. If the result is
-truthy, then it continues along and executes the `print` statement in the body.
-The interesting case is when the condition is falsey. When that happens,
-execution skips over the then branch and proceeds to the next statement.
+VM은 조건 표현식에 대한 바이트코드를 평가합니다. 결과가 참이면, 계속해서 본문의 `print` 문을 실행합니다. 흥미로운 경우는 조건이 거짓일 때입니다. 그럴 때, 실행은 then 분기를 건너뛰고 다음 문으로 진행합니다.
 
-To skip over a chunk of code, we simply set the `ip` field to the address of the
-bytecode instruction following that code. To *conditionally* skip over some
-code, we need an instruction that looks at the value on top of the stack. If
-it's falsey, it adds a given offset to the `ip` to jump over a range of
-instructions. Otherwise, it does nothing and lets execution proceed to the next
-instruction as usual.
+코드 덩어리를 건너뛰려면, `ip` 필드를 해당 코드 다음의 바이트코드 명령어 주소로 설정하기만 하면 됩니다. *조건부로* 일부 코드를 건너뛰려면, 스택 맨 위의 값을 보는 명령어가 필요합니다. 거짓이면, `ip`에 주어진 오프셋을 추가하여 명령어 범위를 건너뜁니다. 그렇지 않으면, 아무것도 하지 않고 실행이 평소와 같이 다음 명령어로 진행되도록 합니다.
 
-When we compile to bytecode, the explicit nested block structure of the code
-evaporates, leaving only a flat series of instructions behind. Lox is a
-[structured programming][] language, but clox bytecode isn't. The right -- or
-wrong, depending on how you look at it -- set of bytecode instructions could
-jump into the middle of a block, or from one scope into another.
+바이트코드로 컴파일할 때, 코드의 명시적인 중첩된 블록 구조는 사라지고, 평평한 명령어 시리즈만 남습니다. Lox는 [구조적 프로그래밍][] 언어이지만, clox 바이트코드는 그렇지 않습니다. 올바른(또는 잘못된, 어떻게 보느냐에 따라) 바이트코드 명령어 집합은 블록 중간으로 점프하거나, 한 범위에서 다른 범위로 점프할 수 있습니다.
 
-The VM will happily execute that, even if the result leaves the stack in an
-unknown, inconsistent state. So even though the bytecode is unstructured, we'll
-take care to ensure that our compiler only generates clean code that maintains
-the same structure and nesting that Lox itself does.
+VM은 결과가 스택을 알 수 없는, 일관성 없는 상태로 남겨두더라도 기꺼이 그것을 실행할 것입니다. 따라서 바이트코드가 구조화되지 않았더라도, 컴파일러가 Lox 자체와 동일한 구조와 중첩을 유지하는 깨끗한 코드만 생성하도록 주의할 것입니다.
 
-This is exactly how real CPUs behave. Even though we might program them using
-higher-level languages that mandate structured control flow, the compiler lowers
-that down to raw jumps. At the bottom, it turns out goto is the only real
-control flow.
+이것은 실제 CPU가 동작하는 방식과 정확히 동일합니다. 구조적 제어 흐름을 요구하는 더 높은 수준의 언어를 사용하여 프로그래밍하더라도, 컴파일러는 그것을 원시 점프로 낮춥니다. 맨 아래에서는, goto가 유일한 실제 제어 흐름임이 밝혀졌습니다.
 
 [structured programming]: https://en.wikipedia.org/wiki/Structured_programming
 
-Anyway, I didn't mean to get all philosophical. The important bit is that if we
-have that one conditional jump instruction, that's enough to implement Lox's
-`if` statement, as long as it doesn't have an `else` clause. So let's go ahead
-and get started with that.
+어쨌든, 너무 철학적으로 가려고 한 것은 아닙니다. 중요한 부분은 해당 조건부 점프 명령어가 하나 있으면, `else` 절이 없는 한 Lox의 `if` 문을 구현하기에 충분하다는 것입니다. 그러니 그것부터 시작하겠습니다.
 
-## If Statements
+## If 문
 
-This many chapters in, you know the drill. Any new feature starts in the front
-end and works its way through the pipeline. An `if` statement is, well, a
-statement, so that's where we hook it into the parser.
+이 많은 장을 거치면서, 이제는 익숙해졌을 것입니다. 모든 새로운 기능은 프런트 엔드에서 시작하여 파이프라인을 통과합니다. `if` 문은, 음, 문장이므로, 파서에 연결하는 곳입니다.
 
 ^code parse-if (2 before, 1 after)
 
-When we see an `if` keyword, we hand off compilation to this function:
+`if` 키워드를 보면, 컴파일을 이 함수에 넘깁니다:
 
 ^code if-statement
 
 <aside name="paren">
 
-Have you ever noticed that the `(` after the `if` keyword doesn't actually do
-anything useful? The language would be just as unambiguous and easy to parse
-without it, like:
+`if` 키워드 뒤의 `(`가 실제로 유용한 일을 하지 않는다는 것을 알아차린 적이 있습니까? 언어는 그것 없이도 모호하지 않고 구문 분석하기 쉬울 것입니다. 예를 들면 다음과 같습니다:
 
 ```lox
 if condition) print("looks weird");
 ```
 
-The closing `)` is useful because it separates the condition expression from the
-body. Some languages use a `then` keyword instead. But the opening `(` doesn't
-do anything. It's just there because unmatched parentheses look bad to us
-humans.
+닫는 `)`는 조건 표현식을 본문과 분리하기 때문에 유용합니다. 일부 언어는 대신 `then` 키워드를 사용합니다. 하지만 여는 `(`는 아무것도 하지 않습니다. 단지 짝이 맞지 않는 괄호가 우리 인간에게 나쁘게 보이기 때문에 거기에 있을 뿐입니다.
 
 </aside>
 
-First we compile the condition expression, bracketed by parentheses. At runtime,
-that will leave the condition value on top of the stack. We'll use that to
-determine whether to execute the then branch or skip it.
+먼저 괄호로 묶인 조건 표현식을 컴파일합니다. 런타임에, 그것은 스택 맨 위에 조건 값을 남길 것입니다. 우리는 그것을 사용하여 then 분기를 실행할지 건너뛸지 결정할 것입니다.
 
-Then we emit a new `OP_JUMP_IF_FALSE` instruction. It has an operand for how
-much to offset the `ip` -- how many bytes of code to skip. If the condition is
-falsey, it adjusts the `ip` by that amount. Something like this:
+그런 다음 새로운 `OP_JUMP_IF_FALSE` 명령어를 내보냅니다. `ip`를 얼마나 오프셋할지, 즉 얼마나 많은 바이트의 코드를 건너뛸지에 대한 피연산자가 있습니다. 조건이 거짓이면, 해당 양만큼 `ip`를 조정합니다. 다음과 같은 것:
 
 <aside name="legend">
 
-The boxes with the torn edges here represent the blob of bytecode generated by
-compiling some sub-clause of a control flow construct. So the "condition
-expression" box is all of the instructions emitted when we compiled that
-expression.
+여기 찢어진 가장자리가 있는 상자는 제어 흐름 구성의 일부 하위 절을 컴파일하여 생성된 바이트코드 덩어리를 나타냅니다. 따라서 "조건 표현식" 상자는 해당 표현식을 컴파일할 때 내보내진 모든 명령어입니다.
 
 </aside>
 
 <span name="legend"></span>
 
-<img src="image/jumping-back-and-forth/if-without-else.png" alt="Flowchart of the compiled bytecode of an if statement." />
+<img src="image/jumping-back-and-forth/if-without-else.png" alt="if 문의 컴파일된 바이트코드의 순서도입니다." />
 
-But we have a problem. When we're writing the `OP_JUMP_IF_FALSE` instruction's
-operand, how do we know how far to jump? We haven't compiled the then branch
-yet, so we don't know how much bytecode it contains.
+하지만 문제가 있습니다. `OP_JUMP_IF_FALSE` 명령어의 피연산자를 작성할 때, 얼마나 멀리 점프해야 하는지 어떻게 알 수 있을까요? 아직 then 분기를 컴파일하지 않았으므로, 얼마나 많은 바이트코드를 포함하는지 모릅니다.
 
-To fix that, we use a classic trick called **backpatching**. We emit the jump
-instruction first with a placeholder offset operand. We keep track of where that
-half-finished instruction is. Next, we compile the then body. Once that's done,
-we know how far to jump. So we go back and replace that placeholder offset with
-the real one now that we can calculate it. Sort of like sewing a patch onto the
-existing fabric of the compiled code.
+이것을 수정하기 위해, **백패칭**이라는 고전적인 트릭을 사용합니다. 먼저 점프 명령어를 자리 표시자 오프셋 피연산자와 함께 내보냅니다. 해당 반쯤 완성된 명령어가 어디에 있는지 추적합니다. 다음으로, then 본문을 컴파일합니다. 그것이 끝나면, 얼마나 멀리 점프해야 하는지 알게 됩니다. 그래서 이제 계산할 수 있으므로, 돌아가서 해당 자리 표시자 오프셋을 실제 것으로 바꿉니다. 마치 컴파일된 코드의 기존 패브릭에 패치를 꿰매는 것과 같습니다.
 
-<img src="image/jumping-back-and-forth/patch.png" alt="A patch containing a number being sewn onto a sheet of bytecode." />
+<img src="image/jumping-back-and-forth/patch.png" alt="숫자가 포함된 패치가 바이트코드 시트에 꿰매어지고 있습니다." />
 
-We encode this trick into two helper functions.
+이 트릭을 두 개의 도우미 함수로 인코딩합니다.
 
 ^code emit-jump
 
-The first emits a bytecode instruction and writes a placeholder operand for the
-jump offset. We pass in the opcode as an argument because later we'll have two
-different instructions that use this helper. We use two bytes for the jump
-offset operand. A 16-bit <span name="offset">offset</span> lets us jump over up
-to 65,535 bytes of code, which should be plenty for our needs.
+첫 번째는 바이트코드 명령어를 내보내고 점프 오프셋에 대한 자리 표시자 피연산자를 씁니다. 나중에 이 도우미를 사용할 두 개의 다른 명령어가 있으므로, 옵코드를 인수로 전달합니다. 점프 오프셋 피연산자에 두 바이트를 사용합니다. 16비트 <span name="offset">오프셋</span>은 최대 65,535바이트의 코드를 건너뛸 수 있게 해주며, 이는 우리 요구에 충분해야 합니다.
 
 <aside name="offset">
 
-Some instruction sets have separate "long" jump instructions that take larger
-operands for when you need to jump a greater distance.
+일부 명령어 집합에는 더 먼 거리를 점프해야 할 때 더 큰 피연산자를 사용하는 별도의 "긴" 점프 명령어가 있습니다.
 
 </aside>
 
-The function returns the offset of the emitted instruction in the chunk. After
-compiling the then branch, we take that offset and pass it to this:
+함수는 청크에서 내보내진 명령어의 오프셋을 반환합니다. then 분기를 컴파일한 후, 해당 오프셋을 가져와 여기에 전달합니다:
 
 ^code patch-jump
 
-This goes back into the bytecode and replaces the operand at the given location
-with the calculated jump offset. We call `patchJump()` right before we emit the
-next instruction that we want the jump to land on, so it uses the current
-bytecode count to determine how far to jump. In the case of an `if` statement,
-that means right after we compile the then branch and before we compile the next
-statement.
+이것은 바이트코드로 돌아가 주어진 위치의 피연산자를 계산된 점프 오프셋으로 바꿉니다. 점프가 착륙하기를 원하는 다음 명령어를 내보내기 직전에 `patchJump()`를 호출하므로, 현재 바이트코드 카운트를 사용하여 얼마나 멀리 점프할지 결정합니다. `if` 문의 경우, 그것은 then 분기를 컴파일한 후와 다음 문을 컴파일하기 전을 의미합니다.
 
-That's all we need at compile time. Let's define the new instruction.
+컴파일 타임에 필요한 것은 그것이 전부입니다. 새로운 명령어를 정의합시다.
 
 ^code jump-if-false-op (1 before, 1 after)
 
-Over in the VM, we get it working like so:
+VM에서는 다음과 같이 작동시킵니다:
 
 ^code op-jump-if-false (2 before, 1 after)
 
-This is the first instruction we've added that takes a 16-bit operand. To read
-that from the chunk, we use a new macro.
+이것은 16비트 피연산자를 사용하는 첫 번째 명령어입니다. 청크에서 그것을 읽기 위해, 새로운 매크로를 사용합니다.
 
 ^code read-short (1 before, 1 after)
 
-It yanks the next two bytes from the chunk and builds a 16-bit unsigned integer
-out of them. As usual, we clean up our macro when we're done with it.
+청크에서 다음 두 바이트를 가져와 16비트 부호 없는 정수를 만듭니다. 평소와 같이, 매크로를 다 사용하면 정리합니다.
 
 ^code undef-read-short (1 before, 1 after)
 
-After reading the offset, we check the condition value on top of the stack.
-<span name="if">If</span> it's falsey, we apply this jump offset to the `ip`.
-Otherwise, we leave the `ip` alone and execution will automatically proceed to
-the next instruction following the jump instruction.
+오프셋을 읽은 후, 스택 맨 위의 조건 값을 확인합니다. <span name="if">거짓</span>이면, 이 점프 오프셋을 `ip`에 적용합니다. 그렇지 않으면, `ip`를 그대로 두고 실행은 자동으로 점프 명령어 다음의 다음 명령어로 진행됩니다.
 
-In the case where the condition is falsey, we don't need to do any other work.
-We've offset the `ip`, so when the outer instruction dispatch loop turns again,
-it will pick up execution at that new instruction, past all of the code in the
-then branch.
+조건이 거짓인 경우, 다른 작업을 할 필요가 없습니다. `ip`를 오프셋했으므로, 외부 명령어 디스패치 루프가 다시 돌 때, then 분기의 모든 코드를 지나 해당 새로운 명령어에서 실행을 시작할 것입니다.
 
 <aside name="if">
 
-I said we wouldn't use C's `if` statement to implement Lox's control flow, but
-we do use one here to determine whether or not to offset the instruction
-pointer. But we aren't really using C for *control flow*. If we wanted to, we
-could do the same thing purely arithmetically. Let's assume we have a function
-`falsey()` that takes a Lox Value and returns 1 if it's falsey or 0 otherwise.
-Then we could implement the jump instruction like:
+Lox의 제어 흐름을 구현하기 위해 C의 `if` 문을 사용하지 않을 것이라고 말했지만, 명령어 포인터를 오프셋할지 여부를 결정하기 위해 여기서 하나를 사용합니다. 하지만 우리는 실제로 *제어 흐름*을 위해 C를 사용하는 것이 아닙니다. 원한다면, 순전히 산술적으로 동일한 작업을 수행할 수 있습니다. Lox Value를 받아 거짓이면 1을, 그렇지 않으면 0을 반환하는 `falsey()` 함수가 있다고 가정해 봅시다. 그러면 점프 명령어를 다음과 같이 구현할 수 있습니다:
 
 ```c
 case OP_JUMP_IF_FALSE: {
@@ -205,429 +120,282 @@ case OP_JUMP_IF_FALSE: {
 }
 ```
 
-The `falsey()` function would probably use some control flow to handle the
-different value types, but that's an implementation detail of that function and
-doesn't affect how our VM does its own control flow.
+`falsey()` 함수는 다른 값 유형을 처리하기 위해 일부 제어 흐름을 사용할 수 있지만, 그것은 해당 함수의 구현 세부 사항이며 VM이 자체 제어 흐름을 수행하는 방식에 영향을 미치지 않습니다.
 
 </aside>
 
-Note that the jump instruction doesn't pop the condition value off the stack. So
-we aren't totally done here, since this leaves an extra value floating around on
-the stack. We'll clean that up soon. Ignoring that for the moment, we do have a
-working `if` statement in Lox now, with only one little instruction required to
-support it at runtime in the VM.
+점프 명령어는 스택에서 조건 값을 팝하지 않는다는 점에 유의하십시오. 따라서 스택에 추가 값이 떠다니기 때문에 여기서 완전히 끝나지는 않았습니다. 곧 정리할 것입니다. 잠시 그것을 무시하고, 이제 Lox에서 작동하는 `if` 문이 있으며, VM에서 런타임에 그것을 지원하는 데 필요한 작은 명령어 하나만 있습니다.
 
-### Else clauses
+### Else 절
 
-An `if` statement without support for `else` clauses is like Morticia Addams
-without Gomez. So, after we compile the then branch, we look for an `else`
-keyword. If we find one, we compile the else branch.
+`else` 절을 지원하지 않는 `if` 문은 고메즈 없는 모티시아 아담스와 같습니다. 그래서, then 분기를 컴파일한 후, `else` 키워드를 찾습니다. 찾으면, else 분기를 컴파일합니다.
 
 ^code compile-else (1 before, 1 after)
 
-When the condition is falsey, we'll jump over the then branch. If there's an
-else branch, the `ip` will land right at the beginning of its code. But that's
-not enough, though. Here's the flow that leads to:
+조건이 거짓이면, then 분기를 건너뛸 것입니다. else 분기가 있으면, `ip`는 코드의 시작 부분에 바로 착륙할 것입니다. 하지만 그것만으로는 충분하지 않습니다. 다음은 그것이 이끄는 흐름입니다:
 
-<img src="image/jumping-back-and-forth/bad-else.png" alt="Flowchart of the compiled bytecode with the then branch incorrectly falling through to the else branch." />
+<img src="image/jumping-back-and-forth/bad-else.png" alt="then 분기가 else 분기로 잘못 떨어지는 컴파일된 바이트코드의 순서도입니다." />
 
-If the condition is truthy, we execute the then branch like we want. But after
-that, execution rolls right on through into the else branch. Oops! When the
-condition is true, after we run the then branch, we need to jump over the else
-branch. That way, in either case, we only execute a single branch, like this:
+조건이 참이면, 원하는 대로 then 분기를 실행합니다. 하지만 그 후, 실행은 바로 else 분기로 이어집니다. 이런! 조건이 참일 때, then 분기를 실행한 후, else 분기를 건너뛰어야 합니다. 그렇게 하면, 어느 경우든, 단일 분기만 실행합니다. 다음과 같이:
 
-<img src="image/jumping-back-and-forth/if-else.png" alt="Flowchart of the compiled bytecode for an if with an else clause." />
+<img src="image/jumping-back-and-forth/if-else.png" alt="else 절이 있는 if에 대한 컴파일된 바이트코드의 순서도입니다." />
 
-To implement that, we need another jump from the end of the then branch.
+그것을 구현하려면, then 분기 끝에서 또 다른 점프가 필요합니다.
 
 ^code jump-over-else (2 before, 1 after)
 
-We patch that offset after the end of the else body.
+else 본문 끝에 해당 오프셋을 패치합니다.
 
 ^code patch-else (1 before, 1 after)
 
-After executing the then branch, this jumps to the next statement after the else
-branch. Unlike the other jump, this jump is unconditional. We always take it, so
-we need another instruction that expresses that.
+then 분기를 실행한 후, 이것은 else 분기 다음의 다음 문으로 점프합니다. 다른 점프와 달리, 이 점프는 무조건적입니다. 항상 그것을 취하므로, 그것을 표현하는 다른 명령어가 필요합니다.
 
 ^code jump-op (1 before, 1 after)
 
-We interpret it like so:
+다음과 같이 해석합니다:
 
 ^code op-jump (2 before, 1 after)
 
-Nothing too surprising here -- the only difference is that it doesn't check a
-condition and always applies the offset.
+여기서 놀라운 것은 없습니다. 유일한 차이점은 조건을 확인하지 않고 항상 오프셋을 적용한다는 것입니다.
 
-We have then and else branches working now, so we're close. The last bit is to
-clean up that condition value we left on the stack. Remember, each statement is
-required to have zero stack effect -- after the statement is finished executing,
-the stack should be as tall as it was before.
+이제 then 및 else 분기가 작동하므로, 거의 다 왔습니다. 마지막 비트는 스택에 남겨둔 조건 값을 정리하는 것입니다. 각 문은 0 스택 효과를 가져야 한다는 것을 기억하십시오. 문이 실행을 마친 후, 스택은 이전과 같은 높이여야 합니다.
 
-We could have the `OP_JUMP_IF_FALSE` instruction pop the condition itself, but
-soon we'll use that same instruction for the logical operators where we don't
-want the condition popped. Instead, we'll have the compiler emit a couple of
-explicit `OP_POP` instructions when compiling an `if` statement. We need to take
-care that every execution path through the generated code pops the condition.
+`OP_JUMP_IF_FALSE` 명령어가 조건 자체를 팝하도록 할 수도 있지만, 곧 논리 연산자에 대해 동일한 명령어를 사용할 것이며, 거기서는 조건이 팝되는 것을 원하지 않습니다. 대신, `if` 문을 컴파일할 때 컴파일러가 몇 개의 명시적인 `OP_POP` 명령어를 내보내도록 할 것입니다. 생성된 코드를 통한 모든 실행 경로가 조건을 팝하도록 주의해야 합니다.
 
-When the condition is truthy, we pop it right before the code inside the then
-branch.
+조건이 참이면, then 분기 내부의 코드 바로 전에 팝합니다.
 
 ^code pop-then (1 before, 1 after)
 
-Otherwise, we pop it at the beginning of the else branch.
+그렇지 않으면, else 분기 시작 부분에서 팝합니다.
 
 ^code pop-end (1 before, 2 after)
 
-This little instruction here also means that every `if` statement has an
-implicit else branch even if the user didn't write an `else` clause. In the case
-where they left it off, all the branch does is discard the condition value.
+여기 이 작은 명령어는 또한 모든 `if` 문이 사용자가 `else` 절을 작성하지 않았더라도 암시적인 else 분기를 가지고 있음을 의미합니다. 생략한 경우, 분기가 하는 일은 조건 값을 버리는 것뿐입니다.
 
-The full correct flow looks like this:
+전체 올바른 흐름은 다음과 같습니다:
 
-<img src="image/jumping-back-and-forth/full-if-else.png" alt="Flowchart of the compiled bytecode including necessary pop instructions." />
+<img src="image/jumping-back-and-forth/full-if-else.png" alt="필요한 팝 명령어를 포함한 컴파일된 바이트코드의 순서도입니다." />
 
-If you trace through, you can see that it always executes a single branch and
-ensures the condition is popped first. All that remains is a little disassembler
-support.
+추적해 보면, 항상 단일 분기를 실행하고 조건이 먼저 팝되도록 보장하는 것을 볼 수 있습니다. 남은 것은 약간의 디스어셈블러 지원뿐입니다.
 
 ^code disassemble-jump (1 before, 1 after)
 
-These two instructions have a new format with a 16-bit operand, so we add a new
-utility function to disassemble them.
+이 두 명령어는 16비트 피연산자가 있는 새로운 형식이므로, 그것들을 디스어셈블하기 위해 새로운 유틸리티 함수를 추가합니다.
 
 ^code jump-instruction
 
-There we go, that's one complete control flow construct. If this were an '80s
-movie, the montage music would kick in and the rest of the control flow syntax
-would take care of itself. Alas, the <span name="80s">'80s</span> are long over,
-so we'll have to grind it out ourselves.
+됐습니다, 그것이 하나의 완전한 제어 흐름 구성입니다. 이것이 80년대 영화였다면, 몽타주 음악이 시작되고 나머지 제어 흐름 구문은 저절로 처리될 것입니다. 아아, <span name="80s">80년대</span>는 오래 전에 끝났으므로, 우리가 직접 갈아엎어야 할 것입니다.
 
 <aside name="80s">
 
-My enduring love of Depeche Mode notwithstanding.
+디페쉬 모드에 대한 제 변함없는 사랑에도 불구하고.
 
 </aside>
 
-## Logical Operators
+## 논리 연산자
 
-You probably remember this from jlox, but the logical operators `and` and `or`
-aren't just another pair of binary operators like `+` and `-`. Because they
-short-circuit and may not evaluate their right operand depending on the value of
-the left one, they work more like control flow expressions.
+jlox에서 이것을 기억할 것입니다. 하지만 논리 연산자 `and`와 `or`는 `+`와 `-`와 같은 또 다른 이항 연산자 쌍이 아닙니다. 왼쪽 피연산자의 값에 따라 오른쪽 피연산자를 평가하지 않을 수 있고 단락하기 때문에, 제어 흐름 표현식처럼 더 많이 작동합니다.
 
-They're basically a little variation on an `if` statement with an `else` clause.
-The easiest way to explain them is to just show you the compiler code and the
-control flow it produces in the resulting bytecode. Starting with `and`, we hook
-it into the expression parsing table here:
+그것들은 기본적으로 `else` 절이 있는 `if` 문의 작은 변형입니다. 그것들을 설명하는 가장 쉬운 방법은 컴파일러 코드와 결과 바이트코드에서 생성하는 제어 흐름을 보여주는 것입니다. `and`부터 시작하여, 표현식 구문 분석 테이블에 여기에 연결합니다:
 
 ^code table-and (1 before, 1 after)
 
-That hands off to a new parser function.
+새로운 파서 함수에 전달합니다.
 
 ^code and
 
-At the point this is called, the left-hand side expression has already been
-compiled. That means at runtime, its value will be on top of the stack. If that
-value is falsey, then we know the entire `and` must be false, so we skip the
-right operand and leave the left-hand side value as the result of the entire
-expression. Otherwise, we discard the left-hand value and evaluate the right
-operand which becomes the result of the whole `and` expression.
+이것이 호출될 때, 왼쪽 표현식은 이미 컴파일되었습니다. 즉, 런타임에, 그 값은 스택 맨 위에 있을 것입니다. 해당 값이 거짓이면, 전체 `and`가 거짓이어야 한다는 것을 알므로, 오른쪽 피연산자를 건너뛰고 왼쪽 값을 전체 표현식의 결과로 남겨둡니다. 그렇지 않으면, 왼쪽 값을 버리고 전체 `and` 표현식의 결과가 되는 오른쪽 피연산자를 평가합니다.
 
-Those four lines of code right there produce exactly that. The flow looks like
-this:
+바로 거기 네 줄의 코드가 정확히 그것을 생성합니다. 흐름은 다음과 같습니다:
 
-<img src="image/jumping-back-and-forth/and.png" alt="Flowchart of the compiled bytecode of an 'and' expression." />
+<img src="image/jumping-back-and-forth/and.png" alt="'and' 표현식의 컴파일된 바이트코드의 순서도입니다." />
 
-Now you can see why `OP_JUMP_IF_FALSE` <span name="instr">leaves</span> the
-value on top of the stack. When the left-hand side of the `and` is falsey, that
-value sticks around to become the result of the entire expression.
+이제 `OP_JUMP_IF_FALSE`가 값을 스택 맨 위에 <span name="instr">남겨두는</span> 이유를 알 수 있습니다. `and`의 왼쪽이 거짓일 때, 해당 값은 전체 표현식의 결과가 되기 위해 남아 있습니다.
 
 <aside name="instr">
 
-We've got plenty of space left in our opcode range, so we could have separate
-instructions for conditional jumps that implicitly pop and those that don't, I
-suppose. But I'm trying to keep things minimal for the book. In your bytecode
-VM, it's worth exploring adding more specialized instructions and seeing how
-they affect performance.
+옵코드 범위에 아직 많은 공간이 남아 있으므로, 암시적으로 팝하는 조건부 점프와 그렇지 않은 것에 대해 별도의 명령어를 가질 수 있습니다. 하지만 책을 위해 최소한으로 유지하려고 노력하고 있습니다. 바이트코드 VM에서는 더 전문화된 명령어를 추가하고 그것들이 성능에 어떤 영향을 미치는지 탐색해 볼 가치가 있습니다.
 
 </aside>
 
-### Logical or operator
+### 논리적 or 연산자
 
-The `or` operator is a little more complex. First we add it to the parse table.
+`or` 연산자는 약간 더 복잡합니다. 먼저 구문 분석 테이블에 추가합니다.
 
 ^code table-or (1 before, 1 after)
 
-When that parser consumes an infix `or` token, it calls this:
+해당 파서가 중위 `or` 토큰을 소비하면, 다음을 호출합니다:
 
 ^code or
 
-In an `or` expression, if the left-hand side is *truthy*, then we skip over the
-right operand. Thus we need to jump when a value is truthy. We could add a
-separate instruction, but just to show how our compiler is free to map the
-language's semantics to whatever instruction sequence it wants, I implemented it
-in terms of the jump instructions we already have.
+`or` 표현식에서, 왼쪽이 *참*이면, 오른쪽 피연산자를 건너뜁니다. 따라서 값이 참일 때 점프해야 합니다. 별도의 명령어를 추가할 수도 있지만, 컴파일러가 언어의 의미를 원하는 어떤 명령어 시퀀스에든 자유롭게 매핑할 수 있다는 것을 보여주기 위해, 이미 가지고 있는 점프 명령어를 사용하여 구현했습니다.
 
-When the left-hand side is falsey, it does a tiny jump over the next statement.
-That statement is an unconditional jump over the code for the right operand.
-This little dance effectively does a jump when the value is truthy. The flow
-looks like this:
+왼쪽이 거짓일 때, 다음 문을 건너뛰는 작은 점프를 합니다. 해당 문은 오른쪽 피연산자에 대한 코드를 건너뛰는 무조건적인 점프입니다. 이 작은 춤은 값이 참일 때 효과적으로 점프를 합니다. 흐름은 다음과 같습니다:
 
-<img src="image/jumping-back-and-forth/or.png" alt="Flowchart of the compiled bytecode of a logical or expression." />
+<img src="image/jumping-back-and-forth/or.png" alt="논리적 or 표현식의 컴파일된 바이트코드의 순서도입니다." />
 
-If I'm honest with you, this isn't the best way to do this. There are more
-instructions to dispatch and more overhead. There's no good reason why `or`
-should be slower than `and`. But it is kind of fun to see that it's possible to
-implement both operators without adding any new instructions. Forgive me my
-indulgences.
+솔직히 말해서, 이것이 이것을 하는 가장 좋은 방법은 아닙니다. 디스패치할 명령어가 더 많고 오버헤드가 더 많습니다. `or`가 `and`보다 느려야 할 좋은 이유는 없습니다. 하지만 두 연산자를 새로운 명령어를 추가하지 않고 구현하는 것이 가능하다는 것을 보는 것은 재미있습니다. 제 방종을 용서해 주십시오.
 
-OK, those are the three *branching* constructs in Lox. By that, I mean, these
-are the control flow features that only jump *forward* over code. Other
-languages often have some kind of multi-way branching statement like `switch`
-and maybe a conditional expression like `?:`, but Lox keeps it simple.
+좋아요, 그것들은 Lox의 세 가지 *분기* 구성입니다. 즉, 이것들은 코드 위로 *앞으로*만 점프하는 제어 흐름 기능입니다. 다른 언어는 종종 `switch`와 같은 다중 분기 문과 `?:`와 같은 조건부 표현식을 가지고 있지만, Lox는 단순하게 유지합니다.
 
-## While Statements
+## While 문
 
-That takes us to the *looping* statements, which jump *backward* so that code
-can be executed more than once. Lox only has two loop constructs, `while` and
-`for`. A `while` loop is (much) simpler, so we start the party there.
+그것은 우리를 *반복* 문으로 이끕니다. 코드가 두 번 이상 실행될 수 있도록 *뒤로* 점프합니다. Lox에는 `while`과 `for`라는 두 개의 반복 구성만 있습니다. `while` 루프는 (훨씬) 더 간단하므로, 거기서 파티를 시작하겠습니다.
 
 ^code parse-while (1 before, 1 after)
 
-When we reach a `while` token, we call:
+`while` 토큰에 도달하면, 다음을 호출합니다:
 
 ^code while-statement
 
-Most of this mirrors `if` statements -- we compile the condition expression,
-surrounded by mandatory parentheses. That's followed by a jump instruction that
-skips over the subsequent body statement if the condition is falsey.
+이것의 대부분은 `if` 문을 반영합니다. 필수 괄호로 둘러싸인 조건 표현식을 컴파일합니다. 그 뒤에는 조건이 거짓이면 후속 본문 문을 건너뛰는 점프 명령어가 옵니다.
 
-We patch the jump after compiling the body and take care to <span
-name="pop">pop</span> the condition value from the stack on either path. The
-only difference from an `if` statement is the loop. That looks like this:
+본문을 컴파일한 후 점프를 패치하고, 어느 경로에서든 스택에서 조건 값을 <span
+name="pop">팝</span>하도록 주의합니다. `if` 문과의 유일한 차이점은 루프입니다. 다음과 같습니다:
 
 <aside name="pop">
 
-Really starting to second-guess my decision to use the same jump instructions
-for the logical operators.
+논리 연산자에 대해 동일한 점프 명령어를 사용하기로 한 제 결정을 정말로 다시 생각하기 시작했습니다.
 
 </aside>
 
 ^code loop (1 before, 2 after)
 
-After the body, we call this function to emit a "loop" instruction. That
-instruction needs to know how far back to jump. When jumping forward, we had to
-emit the instruction in two stages since we didn't know how far we were going to
-jump until after we emitted the jump instruction. We don't have that problem
-now. We've already compiled the point in code that we want to jump back to --
-it's right before the condition expression.
+본문 뒤에, 이 함수를 호출하여 "루프" 명령어를 내보냅니다. 해당 명령어는 얼마나 뒤로 점프해야 하는지 알아야 합니다. 앞으로 점프할 때, 점프 명령어를 내보낸 후까지 얼마나 멀리 점프할지 몰랐기 때문에 두 단계로 명령어를 내보내야 했습니다. 지금은 그 문제가 없습니다. 이미 점프하고 싶은 코드 지점을 컴파일했습니다. 조건 표현식 바로 전입니다.
 
-All we need to do is capture that location as we compile it.
+우리가 해야 할 일은 컴파일하면서 해당 위치를 캡처하는 것뿐입니다.
 
 ^code loop-start (1 before, 1 after)
 
-After executing the body of a `while` loop, we jump all the way back to before
-the condition. That way, we re-evaluate the condition expression on each
-iteration. We store the chunk's current instruction count in `loopStart` to
-record the offset in the bytecode right before the condition expression we're
-about to compile. Then we pass that into this helper function:
+`while` 루프의 본문을 실행한 후, 조건 바로 전으로 다시 점프합니다. 그렇게 하면 각 반복에서 조건 표현식을 다시 평가합니다. 청크의 현재 명령어 카운트를 `loopStart`에 저장하여 컴파일하려는 조건 표현식 바로 전의 바이트코드 오프셋을 기록합니다. 그런 다음 이 도우미 함수에 전달합니다:
 
 ^code emit-loop
 
-It's a bit like `emitJump()` and `patchJump()` combined. It emits a new loop
-instruction, which unconditionally jumps *backwards* by a given offset. Like the
-jump instructions, after that we have a 16-bit operand. We calculate the offset
-from the instruction we're currently at to the `loopStart` point that we want to
-jump back to. The `+ 2` is to take into account the size of the `OP_LOOP`
-instruction's own operands which we also need to jump over.
+`emitJump()`와 `patchJump()`를 합친 것과 같습니다. 새로운 루프 명령어를 내보내며, 이는 주어진 오프셋만큼 무조건 *뒤로* 점프합니다. 점프 명령어와 마찬가지로, 그 뒤에는 16비트 피연산자가 있습니다. 현재 있는 명령어에서 점프하고 싶은 `loopStart` 지점까지의 오프셋을 계산합니다. `+ 2`는 또한 건너뛰어야 하는 `OP_LOOP` 명령어 자체의 피연산자 크기를 고려하기 위함입니다.
 
-From the VM's perspective, there really is no semantic difference between
-`OP_LOOP` and `OP_JUMP`. Both just add an offset to the `ip`. We could have used
-a single instruction for both and given it a signed offset operand. But I
-figured it was a little easier to sidestep the annoying bit twiddling required
-to manually pack a signed 16-bit integer into two bytes, and we've got the
-opcode space available, so why not use it?
+VM의 관점에서, `OP_LOOP`와 `OP_JUMP` 사이에는 실제로 의미론적 차이가 없습니다. 둘 다 `ip`에 오프셋을 추가합니다. 둘 다에 대해 단일 명령어를 사용하고 부호 있는 오프셋 피연산자를 부여할 수도 있습니다. 하지만 부호 있는 16비트 정수를 두 바이트로 수동으로 압축하는 데 필요한 성가신 비트 조작을 피하는 것이 조금 더 쉽다고 생각했고, 옵코드 공간이 있으므로, 왜 사용하지 않을까요?
 
-The new instruction is here:
+새로운 명령어는 다음과 같습니다:
 
 ^code loop-op (1 before, 1 after)
 
-And in the VM, we implement it thusly:
+그리고 VM에서는 다음과 같이 구현합니다:
 
 ^code op-loop (1 before, 1 after)
 
-The only difference from `OP_JUMP` is a subtraction instead of an addition.
-Disassembly is similar too.
+`OP_JUMP`와의 유일한 차이점은 덧셈 대신 뺄셈입니다. 디스어셈블리도 비슷합니다.
 
 ^code disassemble-loop (1 before, 1 after)
 
-That's our `while` statement. It contains two jumps -- a conditional forward one
-to escape the loop when the condition is not met, and an unconditional loop
-backward after we have executed the body. The flow looks like this:
+그것이 우리의 `while` 문입니다. 두 개의 점프를 포함합니다. 조건이 충족되지 않을 때 루프를 빠져나가는 조건부 전방 점프와, 본문을 실행한 후 무조건적인 후방 루프입니다. 흐름은 다음과 같습니다:
 
-<img src="image/jumping-back-and-forth/while.png" alt="Flowchart of the compiled bytecode of a while statement." />
+<img src="image/jumping-back-and-forth/while.png" alt="while 문의 컴파일된 바이트코드의 순서도입니다." />
 
-## For Statements
+## For 문
 
-The other looping statement in Lox is the venerable `for` loop, inherited from
-C. It's got a lot more going on with it compared to a `while` loop. It has three
-clauses, all of which are optional:
+Lox의 다른 반복 문은 C에서 상속받은 유서 깊은 `for` 루프입니다. `while` 루프에 비해 훨씬 더 많은 일이 진행됩니다. 세 개의 절이 있으며, 모두 선택 사항입니다:
 
 <span name="detail"></span>
 
-*   The initializer can be a variable declaration or an expression. It runs once
-    at the beginning of the statement.
+*   초기화자는 변수 선언 또는 표현식이 될 수 있습니다. 문 시작 부분에서 한 번 실행됩니다.
 
-*   The condition clause is an expression. Like in a `while` loop, we exit the
-    loop when it evaluates to something falsey.
+*   조건 절은 표현식입니다. `while` 루프에서와 마찬가지로, 거짓으로 평가될 때 루프를 종료합니다.
 
-*   The increment expression runs once at the end of each loop iteration.
+*   증가 표현식은 각 루프 반복의 끝에서 한 번 실행됩니다.
 
 <aside name="detail">
 
-If you want a refresher, the corresponding chapter in part II goes through the
-semantics [in more detail][jlox].
+복습이 필요하다면, 2부의 해당 장에서 의미를 [더 자세히][jlox] 다룹니다.
 
 [jlox]: control-flow.html#for-loops
 
 </aside>
 
-In jlox, the parser desugared a `for` loop to a synthesized AST for a `while`
-loop with some extra stuff before it and at the end of the body. We'll do
-something similar, though we won't go through anything like an AST. Instead,
-our bytecode compiler will use the jump and loop instructions we already have.
+jlox에서는 파서가 `for` 루프를 그 전과 본문 끝에 몇 가지 추가 사항이 있는 `while` 루프에 대한 합성 AST로 디슈가링했습니다. AST와 같은 것을 통과하지는 않겠지만, 비슷한 작업을 할 것입니다. 대신, 우리 바이트코드 컴파일러는 이미 가지고 있는 점프 및 루프 명령어를 사용할 것입니다.
 
-We'll work our way through the implementation a piece at a time, starting with
-the `for` keyword.
+`for` 키워드부터 시작하여 한 번에 한 조각씩 구현을 진행할 것입니다.
 
 ^code parse-for (1 before, 1 after)
 
-It calls a helper function. If we only supported `for` loops with empty clauses
-like `for (;;)`, then we could implement it like this:
+도우미 함수를 호출합니다. `for (;;)`와 같이 빈 절이 있는 `for` 루프만 지원했다면, 다음과 같이 구현할 수 있습니다:
 
 ^code for-statement
 
-There's a bunch of mandatory punctuation at the top. Then we compile the body.
-Like we did for `while` loops, we record the bytecode offset at the top of the
-body and emit a loop to jump back to that point after it. We've got a working
-implementation of <span name="infinite">infinite</span> loops now.
+맨 위에는 몇 가지 필수 구두점이 있습니다. 그런 다음 본문을 컴파일합니다. `while` 루프에서 했던 것처럼, 본문 맨 위의 바이트코드 오프셋을 기록하고 해당 지점으로 다시 점프하기 위해 루프를 내보냅니다. 이제 <span name="infinite">무한</span> 루프의 작동하는 구현이 있습니다.
 
 <aside name="infinite">
 
-Alas, without `return` statements, there isn't any way to terminate it short of
-a runtime error.
+아아, `return` 문 없이는 런타임 오류 외에는 종료할 방법이 없습니다.
 
 </aside>
 
-### Initializer clause
+### 초기화자 절
 
-Now we'll add the first clause, the initializer. It executes only once, before
-the body, so compiling is straightforward.
+이제 첫 번째 절인 초기화자를 추가할 것입니다. 본문 전에 한 번만 실행되므로, 컴파일은 간단합니다.
 
 ^code for-initializer (1 before, 2 after)
 
-The syntax is a little complex since we allow either a variable declaration or
-an expression. We use the presence of the `var` keyword to tell which we have.
-For the expression case, we call `expressionStatement()` instead of
-`expression()`. That looks for a semicolon, which we need here too, and also
-emits an `OP_POP` instruction to discard the value. We don't want the
-initializer to leave anything on the stack.
+구문은 변수 선언 또는 표현식을 허용하기 때문에 약간 복잡합니다. `var` 키워드의 존재를 사용하여 어느 것을 가지고 있는지 확인합니다. 표현식의 경우, `expression()` 대신 `expressionStatement()`를 호출합니다. 그것은 세미콜론을 찾으며, 여기서도 필요하며, 값을 버리기 위해 `OP_POP` 명령어도 내보냅니다. 초기화자가 스택에 아무것도 남기지 않기를 원합니다.
 
-If a `for` statement declares a variable, that variable should be scoped to the
-loop body. We ensure that by wrapping the whole statement in a scope.
+`for` 문이 변수를 선언하면, 해당 변수는 루프 본문에 범위가 지정되어야 합니다. 전체 문을 범위로 감싸서 그것을 보장합니다.
 
 ^code for-begin-scope (1 before, 1 after)
 
-Then we close it at the end.
+그런 다음 끝에서 닫습니다.
 
 ^code for-end-scope (1 before, 1 after)
 
-### Condition clause
+### 조건 절
 
-Next, is the condition expression that can be used to exit the loop.
+다음은 루프를 종료하는 데 사용할 수 있는 조건 표현식입니다.
 
 ^code for-exit (1 before, 1 after)
 
-Since the clause is optional, we need to see if it's actually present. If the
-clause is omitted, the next token must be a semicolon, so we look for that to
-tell. If there isn't a semicolon, there must be a condition expression.
+절은 선택 사항이므로, 실제로 있는지 확인해야 합니다. 절이 생략되면, 다음 토큰은 세미콜론이어야 하므로, 그것을 찾아 확인합니다. 세미콜론이 없으면, 조건 표현식이 있어야 합니다.
 
-In that case, we compile it. Then, just like with while, we emit a conditional
-jump that exits the loop if the condition is falsey. Since the jump leaves the
-value on the stack, we pop it before executing the body. That ensures we discard
-the value when the condition is true.
+그 경우, 컴파일합니다. 그런 다음, while과 마찬가지로, 조건이 거짓이면 루프를 종료하는 조건부 점프를 내보냅니다. 점프는 값을 스택에 남기므로, 본문을 실행하기 전에 팝합니다. 이것은 조건이 참일 때 값을 버리도록 보장합니다.
 
-After the loop body, we need to patch that jump.
+루프 본문 뒤에, 해당 점프를 패치해야 합니다.
 
 ^code exit-jump (1 before, 2 after)
 
-We do this only when there is a condition clause. If there isn't, there's no
-jump to patch and no condition value on the stack to pop.
+조건 절이 있을 때만 이것을 합니다. 없으면, 패치할 점프가 없고 스택에 조건 값이 없습니다.
 
-### Increment clause
+### 증가 절
 
-I've saved the best for last, the increment clause. It's pretty convoluted. It
-appears textually before the body, but executes *after* it. If we parsed to an
-AST and generated code in a separate pass, we could simply traverse into and
-compile the `for` statement AST's body field before its increment clause.
+가장 좋은 것을 마지막으로 남겨두었습니다. 증가 절입니다. 꽤 복잡합니다. 텍스트적으로는 본문 전에 나타나지만, *후에* 실행됩니다. AST로 구문 분석하고 별도의 패스에서 코드를 생성했다면, `for` 문 AST의 본문 필드를 증가 절 전에 순회하고 컴파일할 수 있습니다.
 
-Unfortunately, we can't compile the increment clause later, since our compiler
-only makes a single pass over the code. Instead, we'll *jump over* the
-increment, run the body, jump *back* up to the increment, run it, and then go to
-the next iteration.
+불행히도, 컴파일러는 코드 위로 단일 패스만 만들기 때문에 나중에 증가 절을 컴파일할 수 없습니다. 대신, 증가를 *건너뛰고*, 본문을 실행하고, 증가로 *다시* 점프하고, 실행한 다음, 다음 반복으로 이동할 것입니다.
 
-I know, a little weird, but hey, it beats manually managing ASTs in memory in C,
-right? Here's the code:
+알아요, 조금 이상하지만, C에서 수동으로 AST를 관리하는 것보다는 낫습니다, 그렇죠? 코드는 다음과 같습니다:
 
 ^code for-increment (2 before, 2 after)
 
-Again, it's optional. Since this is the last clause, when omitted, the next
-token will be the closing parenthesis. When an increment is present, we need to
-compile it now, but it shouldn't execute yet. So, first, we emit an
-unconditional jump that hops over the increment clause's code to the body of the
-loop.
+다시 말하지만, 선택 사항입니다. 이것이 마지막 절이므로, 생략하면 다음 토큰은 닫는 괄호가 될 것입니다. 증가가 있으면, 지금 컴파일해야 하지만, 아직 실행해서는 안 됩니다. 그래서, 먼저, 증가 절의 코드를 건너뛰어 루프의 본문으로 이동하는 무조건적인 점프를 내보냅니다.
 
-Next, we compile the increment expression itself. This is usually an assignment.
-Whatever it is, we only execute it for its side effect, so we also emit a pop to
-discard its value.
+다음으로, 증가 표현식 자체를 컴파일합니다. 이것은 보통 할당입니다. 무엇이든, 부작용을 위해 실행하므로, 값을 버리기 위해 팝도 내보냅니다.
 
-The last part is a little tricky. First, we emit a loop instruction. This is the
-main loop that takes us back to the top of the `for` loop -- right before the
-condition expression if there is one. That loop happens right after the
-increment, since the increment executes at the end of each loop iteration.
+마지막 부분은 약간 까다롭습니다. 먼저, 루프 명령어를 내보냅니다. 이것은 `for` 루프의 맨 위, 즉 조건 표현식이 있는 경우 바로 전으로 우리를 데려가는 주 루프입니다. 해당 루프는 증가가 각 루프 반복의 끝에서 실행되기 때문에 증가 바로 뒤에 발생합니다.
 
-Then we change `loopStart` to point to the offset where the increment expression
-begins. Later, when we emit the loop instruction after the body statement, this
-will cause it to jump up to the *increment* expression instead of the top of the
-loop like it does when there is no increment. This is how we weave the
-increment in to run after the body.
+그런 다음 `loopStart`를 증가 표현식이 시작되는 오프셋을 가리키도록 변경합니다. 나중에, 본문 문 뒤에 루프 명령어를 내보낼 때, 이것은 증가가 없을 때처럼 루프의 맨 위로 점프하는 대신 *증가* 표현식으로 점프하게 합니다. 이것이 우리가 증가를 본문 뒤에 실행되도록 짜 넣는 방법입니다.
 
-It's convoluted, but it all works out. A complete loop with all the clauses
-compiles to a flow like this:
+복잡하지만, 모든 것이 잘 작동합니다. 모든 절이 있는 완전한 루프는 다음과 같은 흐름으로 컴파일됩니다:
 
-<img src="image/jumping-back-and-forth/for.png" alt="Flowchart of the compiled bytecode of a for statement." />
+<img src="image/jumping-back-and-forth/for.png" alt="for 문의 컴파일된 바이트코드의 순서도입니다." />
 
-As with implementing `for` loops in jlox, we didn't need to touch the runtime.
-It all gets compiled down to primitive control flow operations the VM already
-supports. In this chapter, we've taken a big <span name="leap">leap</span>
-forward -- clox is now Turing complete. We've also covered quite a bit of new
-syntax: three statements and two expression forms. Even so, it only took three
-new simple instructions. That's a pretty good effort-to-reward ratio for the
-architecture of our VM.
+jlox에서 `for` 루프를 구현하는 것과 마찬가지로, 런타임을 건드릴 필요가 없었습니다. 모든 것이 VM이 이미 지원하는 기본 제어 흐름 작업으로 컴파일됩니다. 이 장에서, 우리는 큰 <span name="leap">도약</span>을 했습니다. clox는 이제 튜링 완전합니다. 또한 세 개의 문과 두 개의 표현식 형식이라는 상당한 양의 새로운 구문을 다루었습니다. 그럼에도 불구하고, 세 개의 새로운 간단한 명령어만 필요했습니다. 그것은 우리 VM의 아키텍처에 대한 상당한 노력 대비 보상 비율입니다.
 
 <aside name="leap">
 
-I couldn't resist the pun. I regret nothing.
+말장난을 참을 수 없었습니다. 후회하지 않습니다.
 
 </aside>
 
 <div class="challenges">
 
-## Challenges
+## 도전 과제
 
-1.  In addition to `if` statements, most C-family languages have a multi-way
-    `switch` statement. Add one to clox. The grammar is:
+1.  `if` 문 외에도, 대부분의 C 계열 언어에는 다중 분기 `switch` 문이 있습니다. clox에 하나를 추가하십시오. 문법은 다음과 같습니다:
 
     ```ebnf
     switchStmt     → "switch" "(" expression ")"
@@ -636,200 +404,99 @@ I couldn't resist the pun. I regret nothing.
     defaultCase    → "default" ":" statement* ;
     ```
 
-    To execute a `switch` statement, first evaluate the parenthesized switch
-    value expression. Then walk the cases. For each case, evaluate its value
-    expression. If the case value is equal to the switch value, execute the
-    statements under the case and then exit the `switch` statement. Otherwise,
-    try the next case. If no case matches and there is a `default` clause,
-    execute its statements.
+    `switch` 문을 실행하려면, 먼저 괄호로 묶인 스위치 값 표현식을 평가합니다. 그런 다음 케이스를 걷습니다. 각 케이스에 대해, 값 표현식을 평가합니다. 케이스 값이 스위치 값과 같으면, 케이스 아래의 문을 실행한 다음 `switch` 문을 종료합니다. 그렇지 않으면, 다음 케이스를 시도합니다. 일치하는 케이스가 없고 `default` 절이 있으면, 해당 문을 실행합니다.
 
-    To keep things simpler, we're omitting fallthrough and `break` statements.
-    Each case automatically jumps to the end of the switch statement after its
-    statements are done.
+    더 간단하게 하기 위해, fallthrough 및 `break` 문을 생략합니다. 각 케이스는 해당 문이 완료된 후 자동으로 스위치 문의 끝으로 점프합니다.
 
-1.  In jlox, we had a challenge to add support for `break` statements. This
-    time, let's do `continue`:
+1.  jlox에서는 `break` 문에 대한 지원을 추가하는 과제가 있었습니다. 이번에는 `continue`를 해봅시다:
 
     ```ebnf
     continueStmt   → "continue" ";" ;
     ```
 
-    A `continue` statement jumps directly to the top of the nearest enclosing
-    loop, skipping the rest of the loop body. Inside a `for` loop, a `continue`
-    jumps to the increment clause, if there is one. It's a compile-time error to
-    have a `continue` statement not enclosed in a loop.
+    `continue` 문은 루프 본문의 나머지 부분을 건너뛰고 가장 가까운 둘러싸는 루프의 맨 위로 직접 점프합니다. `for` 루프 내에서, `continue`는 증가 절이 있는 경우 해당 절로 점프합니다. 루프에 둘러싸이지 않은 `continue` 문이 있는 것은 컴파일 타임 오류입니다.
 
-    Make sure to think about scope. What should happen to local variables
-    declared inside the body of the loop or in blocks nested inside the loop
-    when a `continue` is executed?
+    범위에 대해 생각해야 합니다. `continue`가 실행될 때 루프의 본문이나 루프 내에 중첩된 블록에 선언된 지역 변수는 어떻게 되어야 합니까?
 
-1.  Control flow constructs have been mostly unchanged since Algol 68. Language
-    evolution since then has focused on making code more declarative and high
-    level, so imperative control flow hasn't gotten much attention.
+1.  제어 흐름 구성은 Algol 68 이후로 대부분 변경되지 않았습니다. 그 이후의 언어 진화는 코드를 더 선언적이고 높은 수준으로 만드는 데 중점을 두었으므로, 명령형 제어 흐름은 많은 주목을 받지 못했습니다.
 
-    For fun, try to invent a useful novel control flow feature for Lox. It can
-    be a refinement of an existing form or something entirely new. In practice,
-    it's hard to come up with something useful enough at this low expressiveness
-    level to outweigh the cost of forcing a user to learn an unfamiliar notation
-    and behavior, but it's a good chance to practice your design skills.
+    재미 삼아, Lox에 대한 유용한 새로운 제어 흐름 기능을 발명해 보십시오. 기존 형식의 개선이거나 완전히 새로운 것일 수 있습니다. 실제로는, 이 낮은 표현력 수준에서 사용자가 익숙하지 않은 표기법과 동작을 배우도록 강요하는 비용을 상쇄할 만큼 충분히 유용한 것을 생각해 내기는 어렵지만, 디자인 기술을 연습할 좋은 기회입니다.
 
 </div>
 
 <div class="design-note">
 
-## Design Note: Considering Goto Harmful
+## 디자인 노트: Goto를 해로운 것으로 간주
 
-Discovering that all of our beautiful structured control flow in Lox is actually
-compiled to raw unstructured jumps is like the moment in Scooby Doo when the
-monster rips the mask off their face. It was goto all along! Except in this
-case, the monster is *under* the mask. We all know goto is evil. But... why?
+Lox의 모든 아름다운 구조적 제어 흐름이 실제로 원시 비구조적 점프로 컴파일된다는 것을 발견하는 것은 스쿠비 두에서 괴물이 얼굴에서 마스크를 찢는 순간과 같습니다. 처음부터 goto였습니다! 이 경우, 괴물은 마스크 *아래*에 있습니다. 우리 모두는 goto가 사악하다는 것을 알고 있습니다. 하지만... 왜 그럴까요?
 
-It is true that you can write outrageously unmaintainable code using goto. But I
-don't think most programmers around today have seen that first hand. It's been a
-long time since that style was common. These days, it's a boogie man we invoke
-in scary stories around the campfire.
+ goto를 사용하여 터무니없이 유지 관리하기 어려운 코드를 작성할 수 있다는 것은 사실입니다. 하지만 오늘날 대부분의 프로그래머는 그것을 직접 본 적이 없다고 생각합니다. 그 스타일이 일반적이었던 지 오래되었습니다. 요즘에는, 캠프파이어 주변의 무서운 이야기에서 우리가 부르는 부기맨입니다.
 
-The reason we rarely confront that monster in person is because Edsger Dijkstra
-slayed it with his famous letter "Go To Statement Considered Harmful", published
-in *Communications of the ACM* (March, 1968). Debate around structured
-programming had been fierce for some time with adherents on both sides, but I
-think Dijkstra deserves the most credit for effectively ending it. Most new
-languages today have no unstructured jump statements.
+우리가 개인적으로 그 괴물과 거의 마주치지 않는 이유는 Edsger Dijkstra가 *Communications of the ACM*(1968년 3월)에 발표된 그의 유명한 편지 "Go To 문을 해로운 것으로 간주"로 그것을 죽였기 때문입니다. 구조적 프로그래밍에 대한 논쟁은 양측에 지지자가 있는 채로 한동안 치열했지만, Dijkstra가 효과적으로 그것을 끝낸 것에 대해 가장 많은 공로를 인정받아야 한다고 생각합니다. 오늘날 대부분의 새로운 언어에는 비구조적 점프 문이 없습니다.
 
-A one-and-a-half page letter that almost single-handedly destroyed a language
-feature must be pretty impressive stuff. If you haven't read it, I encourage you
-to do so. It's a seminal piece of computer science lore, one of our tribe's
-ancestral songs. Also, it's a nice, short bit of practice for reading academic
-CS <span name="style">writing</span>, which is a useful skill to develop.
+언어 기능을 거의 단독으로 파괴한 한 페이지 반짜리 편지는 꽤 인상적인 것이어야 합니다. 읽어보지 않았다면, 읽어보시기를 권합니다. 그것은 컴퓨터 과학 지식의 중요한 부분이며, 우리 부족의 조상 노래 중 하나입니다. 또한, 학술적인 CS <span name="style">글쓰기</span>를 읽는 좋은, 짧은 연습이며, 개발할 가치가 있는 기술입니다.
 
 <aside name="style">
 
-That is, if you can get past Dijkstra's insufferable faux-modest
-self-aggrandizing writing style:
+즉, Dijkstra의 참을 수 없는 가짜 겸손한 자기 과시적인 글쓰기 스타일을 극복할 수 있다면 말입니다:
 
-> More recently I discovered why the use of the go to statement has such
-> disastrous effects. ...At that time I did not attach too much importance to
-> this discovery; I now submit my considerations for publication because in very
-> recent discussions in which the subject turned up, I have been urged to do so.
+> 최근에 나는 go to 문의 사용이 왜 그렇게 재앙적인 효과를 가져오는지 발견했다. ...그 당시 나는 이 발견에 너무 많은 중요성을 두지 않았다. 이제 나는 그 주제가 떠오른 매우 최근의 논의에서 그렇게 하도록 촉구받았기 때문에 내 고려 사항을 출판을 위해 제출한다.
 
-Ah, yet another one of my many discoveries. I couldn't even be bothered to write
-it up until the clamoring masses begged me to.
+아, 내 많은 발견 중 또 하나. 아우성치는 대중이 나에게 간청할 때까지 그것을 쓸 생각조차 하지 않았다.
 
 </aside>
 
-I've read it through a number of times, along with a few critiques, responses,
-and commentaries. I ended up with mixed feelings, at best. At a very high level,
-I'm with him. His general argument is something like this:
+저는 몇 가지 비평, 응답 및 논평과 함께 여러 번 읽었습니다. 결국, 기껏해야 복잡한 감정을 갖게 되었습니다. 매우 높은 수준에서, 저는 그와 함께합니다. 그의 일반적인 주장은 다음과 같습니다:
 
-1.  As programmers, we write programs -- static text -- but what we care about
-    is the actual running program -- its dynamic behavior.
+1.  프로그래머로서, 우리는 프로그램, 즉 정적 텍스트를 작성하지만, 우리가 신경 쓰는 것은 실제 실행 중인 프로그램, 즉 동적 동작입니다.
 
-2.  We're better at reasoning about static things than dynamic things. (He
-    doesn't provide any evidence to support this claim, but I accept it.)
+2.  우리는 동적인 것보다 정적인 것을 추론하는 데 더 능숙합니다. (그는 이 주장을 뒷받침할 증거를 제공하지 않지만, 저는 그것을 받아들입니다.)
 
-3.  Thus, the more we can make the dynamic execution of the program reflect its
-    textual structure, the better.
+3.  따라서, 프로그램의 동적 실행이 텍스트 구조를 더 많이 반영할수록 더 좋습니다.
 
-This is a good start. Drawing our attention to the separation between the code
-we write and the code as it runs inside the machine is an interesting insight.
-Then he tries to define a "correspondence" between program text and execution.
-For someone who spent literally his entire career advocating greater rigor in
-programming, his definition is pretty hand-wavey. He says:
+이것은 좋은 시작입니다. 우리가 작성하는 코드와 기계 내부에서 실행되는 코드 사이의 분리에 우리의 주의를 끄는 것은 흥미로운 통찰력입니다. 그런 다음 그는 프로그램 텍스트와 실행 사이의 "대응"을 정의하려고 시도합니다. 문자 그대로 그의 전체 경력을 프로그래밍에서 더 큰 엄격함을 옹호하는 데 보낸 사람에게, 그의 정의는 꽤 손짓하는 것입니다. 그는 말합니다:
 
-> Let us now consider how we can characterize the progress of a process. (You
-> may think about this question in a very concrete manner: suppose that a
-> process, considered as a time succession of actions, is stopped after an
-> arbitrary action, what data do we have to fix in order that we can redo the
-> process until the very same point?)
+> 이제 프로세스의 진행 상황을 어떻게 특징지을 수 있는지 생각해 봅시다. (이 질문에 대해 매우 구체적인 방식으로 생각할 수 있습니다: 프로세스가 시간 연속적인 행동으로 간주될 때, 임의의 행동 후에 중지되었다고 가정해 봅시다. 바로 그 지점까지 프로세스를 다시 수행하기 위해 어떤 데이터를 고정해야 합니까?)
 
-Imagine it like this. You have two computers with the same program running on
-the exact same inputs -- so totally deterministic. You pause one of them at an
-arbitrary point in its execution. What data would you need to send to the other
-computer to be able to stop it exactly as far along as the first one was?
+이렇게 상상해 보십시오. 동일한 프로그램이 정확히 동일한 입력에서 실행되는 두 대의 컴퓨터가 있습니다. 따라서 완전히 결정적입니다. 임의의 지점에서 그 중 하나를 일시 중지합니다. 첫 번째 컴퓨터만큼 멀리 두 번째 컴퓨터를 정확하게 중지시키려면 어떤 데이터를 보내야 합니까?
 
-If your program allows only simple statements like assignment, it's easy. You
-just need to know the point after the last statement you executed. Basically a
-breakpoint, the `ip` in our VM, or the line number in an error message. Adding
-branching control flow like `if` and `switch` doesn't add any more to this. Even
-if the marker points inside a branch, we can still tell where we are.
+프로그램이 할당과 같은 간단한 문만 허용하면 쉽습니다. 마지막으로 실행한 문 다음 지점만 알면 됩니다. 기본적으로 중단점, VM의 `ip` 또는 오류 메시지의 줄 번호입니다. `if` 및 `switch`와 같은 분기 제어 흐름을 추가해도 이것에 더 이상 추가되지 않습니다. 마커가 분기 내를 가리키더라도, 우리는 여전히 어디에 있는지 알 수 있습니다.
 
-Once you add function calls, you need something more. You could have paused the
-first computer in the middle of a function, but that function may be called from
-multiple places. To pause the second machine at exactly the same point in *the
-entire program's* execution, you need to pause it on the *right* call to that
-function.
+함수 호출을 추가하면, 더 많은 것이 필요합니다. 첫 번째 컴퓨터를 함수 중간에 일시 중지했을 수 있지만, 해당 함수는 여러 곳에서 호출될 수 있습니다. 두 번째 기계를 *전체 프로그램의* 실행에서 정확히 동일한 지점에서 일시 중지하려면, 해당 함수에 대한 *올바른* 호출에서 일시 중지해야 합니다.
 
-So you need to know not just the current statement, but, for function calls that
-haven't returned yet, you need to know the locations of the callsites. In other
-words, a call stack, though I don't think that term existed when Dijkstra wrote
-this. Groovy.
+따라서 현재 문뿐만 아니라, 아직 반환되지 않은 함수 호출의 경우, 호출 사이트의 위치도 알아야 합니다. 즉, 호출 스택이지만, Dijkstra가 이것을 썼을 때 해당 용어가 존재했는지 확실하지 않습니다. 멋지네요.
 
-He notes that loops make things harder. If you pause in the middle of a loop
-body, you don't know how many iterations have run. So he says you also need to
-keep an iteration count. And, since loops can nest, you need a stack of those
-(presumably interleaved with the call stack pointers since you can be in loops
-in outer calls too).
+그는 루프가 일을 더 어렵게 만든다고 지적합니다. 루프 본문 중간에 일시 중지하면, 몇 번의 반복이 실행되었는지 모릅니다. 그래서 그는 반복 횟수도 유지해야 한다고 말합니다. 그리고 루프가 중첩될 수 있으므로, 그것들의 스택이 필요합니다(아마도 외부 호출의 루프에 있을 수 있으므로 호출 스택 포인터와 인터리브됨).
 
-This is where it gets weird. So we're really building to something now, and you
-expect him to explain how goto breaks all of this. Instead, he just says:
+이것이 이상해지는 곳입니다. 그래서 우리는 지금 무언가를 구축하고 있으며, goto가 이 모든 것을 어떻게 깨뜨리는지 설명할 것으로 기대합니다. 대신, 그는 그냥 말합니다:
 
-> The unbridled use of the go to statement has an immediate consequence that it
-> becomes terribly hard to find a meaningful set of coordinates in which to
-> describe the process progress.
+> go to 문의 무분별한 사용은 프로세스 진행 상황을 설명하기 위해 의미 있는 좌표 집합을 찾기가 매우 어려워진다는 즉각적인 결과를 가져온다.
 
-He doesn't prove that this is hard, or say why. He just says it. He does say
-that one approach is unsatisfactory:
+그는 이것이 어렵다는 것을 증명하거나, 왜 그런지 말하지 않습니다. 그는 그냥 그렇게 말합니다. 그는 한 가지 접근 방식이 만족스럽지 않다고 말합니다:
 
-> With the go to statement one can, of course, still describe the progress
-> uniquely by a counter counting the number of actions performed since program
-> start (viz. a kind of normalized clock). The difficulty is that such a
-> coordinate, although unique, is utterly unhelpful.
+> go to 문을 사용하면, 물론, 프로그램 시작 이후 수행된 작업 수를 세는 카운터(즉, 일종의 정규화된 시계)로 진행 상황을 고유하게 설명할 수 있다. 어려움은 그러한 좌표가 고유하더라도 전혀 도움이 되지 않는다는 것이다.
 
-But... that's effectively what loop counters do, and he was fine with those.
-It's not like every loop is a simple "for every integer from 0 to 10"
-incrementing count. Many are `while` loops with complex conditionals.
+하지만... 그것은 루프 카운터가 하는 것과 효과적으로 동일하며, 그는 그것들에 대해 괜찮았습니다. 모든 루프가 간단한 "0에서 10까지의 모든 정수에 대해" 증가하는 카운트는 아닙니다. 많은 것이 복잡한 조건이 있는 `while` 루프입니다.
 
-Taking an example close to home, consider the core bytecode execution loop at
-the heart of clox. Dijkstra argues that that loop is tractable because we can
-simply count how many times the loop has run to reason about its progress. But
-that loop runs once for each executed instruction in some user's compiled Lox
-program. Does knowing that it executed 6,201 bytecode instructions really tell
-us VM maintainers *anything* edifying about the state of the interpreter?
+가까운 예를 들자면, clox의 핵심에 있는 핵심 바이트코드 실행 루프를 고려하십시오. Dijkstra는 해당 루프가 진행 상황을 추론하기 위해 루프가 몇 번 실행되었는지 단순히 셀 수 있기 때문에 다루기 쉽다고 주장합니다. 하지만 해당 루프는 일부 사용자의 컴파일된 Lox 프로그램에서 실행된 각 명령어에 대해 한 번 실행됩니다. 6,201개의 바이트코드 명령어를 실행했다는 것을 아는 것이 VM 유지 관리자에게 인터프리터의 상태에 대해 *어떤* 교훈적인 것을 정말로 알려줍니까?
 
-In fact, this particular example points to a deeper truth. Böhm and Jacopini
-[proved][] that *any* control flow using goto can be transformed into one using
-just sequencing, loops, and branches. Our bytecode interpreter loop is a living
-example of that proof: it implements the unstructured control flow of the clox
-bytecode instruction set without using any gotos itself.
+사실, 이 특정 예는 더 깊은 진실을 가리킵니다. Böhm과 Jacopini는 goto를 사용하는 *모든* 제어 흐름이 시퀀싱, 루프 및 분기만 사용하는 것으로 변환될 수 있음을 [증명][]했습니다. 우리 바이트코드 인터프리터 루프는 그 증명의 살아있는 예입니다: 그것은 clox 바이트코드 명령어 집합의 비구조적 제어 흐름을 goto 자체를 사용하지 않고 구현합니다.
 
 [proved]: https://en.wikipedia.org/wiki/Structured_program_theorem
 
-That seems to offer a counter-argument to Dijkstra's claim: you *can* define a
-correspondence for a program using gotos by transforming it to one that doesn't
-and then use the correspondence from that program, which -- according to him --
-is acceptable because it uses only branches and loops.
+그것은 Dijkstra의 주장에 대한 반론을 제공하는 것 같습니다: goto를 사용하는 프로그램을 변환하여 goto를 사용하지 않는 프로그램으로 변환한 다음, 해당 프로그램의 대응을 사용할 수 있습니다. 그에 따르면, 분기와 루프만 사용하기 때문에 허용됩니다.
 
-But, honestly, my argument here is also weak. I think both of us are basically
-doing pretend math and using fake logic to make what should be an empirical,
-human-centered argument. Dijkstra is right that some code using goto is really
-bad. Much of that could and should be turned into clearer code by using
-structured control flow.
+하지만, 솔직히 말해서, 제 주장도 약합니다. 우리 둘 다 기본적으로 가짜 수학을 하고 가짜 논리를 사용하여 경험적이고 인간 중심적인 주장을 해야 할 것을 하고 있다고 생각합니다. Dijkstra는 goto를 사용하는 일부 코드가 정말로 나쁘다는 점에서 옳습니다. 그 중 많은 부분이 구조적 제어 흐름을 사용하여 더 명확한 코드로 바뀔 수 있고 바뀌어야 합니다.
 
-By eliminating goto completely from languages, you're definitely prevented from
-writing bad code using gotos. It may be that forcing users to use structured
-control flow and making it an uphill battle to write goto-like code using those
-constructs is a net win for all of our productivity.
+언어에서 goto를 완전히 제거함으로써, goto를 사용하여 나쁜 코드를 작성하는 것을 확실히 방지할 수 있습니다. 사용자가 구조적 제어 흐름을 사용하도록 강요하고 해당 구성을 사용하여 goto와 같은 코드를 작성하기 어렵게 만드는 것이 우리 모두의 생산성에 대한 순이익일 수 있습니다.
 
-But I do wonder sometimes if we threw out the baby with the bathwater. In the
-absence of goto, we often resort to more complex structured patterns. The
-"switch inside a loop" is a classic one. Another is using a guard variable to
-exit out of a series of nested loops:
+하지만 저는 때때로 우리가 목욕물과 함께 아기를 버렸는지 궁금합니다. goto가 없는 경우, 우리는 종종 더 복잡한 구조적 패턴에 의존합니다. "루프 내의 스위치"는 고전적인 것입니다. 또 다른 것은 중첩된 루프 시리즈에서 빠져나오기 위해 가드 변수를 사용하는 것입니다:
 
 <span name="break">
 </span>
 
 ```c
-// See if the matrix contains a zero.
+// 행렬에 0이 포함되어 있는지 확인합니다.
 bool found = false;
 for (int x = 0; x < xSize; x++) {
   for (int y = 0; y < ySize; y++) {
@@ -846,7 +513,7 @@ for (int x = 0; x < xSize; x++) {
 }
 ```
 
-Is that really better than:
+그것이 정말로 이것보다 낫습니까:
 
 ```c
 for (int x = 0; x < xSize; x++) {
@@ -864,16 +531,10 @@ done:
 
 <aside name="break">
 
-You could do this without `break` statements -- themselves a limited goto-ish
-construct -- by inserting `!found &&` at the beginning of the condition clause
-of each loop.
+`break` 문(그 자체로 제한된 goto와 같은 구성) 없이 이것을 할 수 있습니다. 각 루프의 조건 절 시작 부분에 `!found &&`를 삽입하여.
 
 </aside>
 
-I guess what I really don't like is that we're making language design and
-engineering decisions today based on fear. Few people today have any subtle
-understanding of the problems and benefits of goto. Instead, we just think it's
-"considered harmful". Personally, I've never found dogma a good starting place
-for quality creative work.
+제가 정말로 싫어하는 것은 우리가 두려움에 기반하여 오늘날 언어 디자인 및 엔지니어링 결정을 내리고 있다는 것입니다. 오늘날 goto의 문제점과 이점에 대해 미묘한 이해를 가진 사람은 거의 없습니다. 대신, 우리는 단지 그것이 "해로운 것으로 간주된다"고 생각합니다. 개인적으로, 저는 독단이 양질의 창의적인 작업을 위한 좋은 출발점이라고 생각한 적이 없습니다.
 
 </div>

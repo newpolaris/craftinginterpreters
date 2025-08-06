@@ -1,180 +1,108 @@
-> When you are on the dancefloor, there is nothing to do but dance.
+> 댄스 플로어에 있을 때는 춤을 추는 것 외에는 할 일이 없다.
 >
-> <cite>Umberto Eco, <em>The Mysterious Flame of Queen Loana</em></cite>
+> <cite>움베르토 에코, <em>로아나 여왕의 신비한 불꽃</em></cite>
 
-It is time for our virtual machine to bring its nascent objects to life with
-behavior. That means methods and method calls. And, since they are a special
-kind of method, initializers too.
+이제 우리 가상 머신이 초기 객체에 생명을 불어넣을 시간입니다. 즉, 메소드와 메소드 호출입니다. 그리고 초기화자는 특별한 종류의 메소드이므로 초기화자도 마찬가지입니다.
 
-All of this is familiar territory from our previous jlox interpreter. What's new
-in this second trip is an important optimization we'll implement to make method
-calls over seven times faster than our baseline performance. But before we get
-to that fun, we gotta get the basic stuff working.
+이 모든 것은 이전 jlox 인터프리터에서 익숙한 영역입니다. 이번 두 번째 여정에서 새로운 점은 기준 성능보다 7배 이상 빠른 메소드 호출을 만들기 위해 구현할 중요한 최적화입니다. 하지만 그 재미있는 부분에 도달하기 전에, 기본적인 것부터 작동시켜야 합니다.
 
-## Method Declarations
+## 메소드 선언
 
-We can't optimize method calls before we have method calls, and we can't call
-methods without having methods to call, so we'll start with declarations.
+메소드 호출을 최적화하기 전에 메소드 호출이 있어야 하고, 호출할 메소드 없이는 메소드를 호출할 수 없으므로, 선언부터 시작하겠습니다.
 
-### Representing methods
+### 메소드 표현
 
-We usually start in the compiler, but let's knock the object model out first
-this time. The runtime representation for methods in clox is similar to that of
-jlox. Each class stores a hash table of methods. Keys are method names, and each
-value is an ObjClosure for the body of the method.
+보통 컴파일러에서 시작하지만, 이번에는 객체 모델부터 처리하겠습니다. clox에서 메소드의 런타임 표현은 jlox와 유사합니다. 각 클래스는 메소드의 해시 테이블을 저장합니다. 키는 메소드 이름이고, 각 값은 메소드 본문에 대한 ObjClosure입니다.
 
 ^code class-methods (3 before, 1 after)
 
-A brand new class begins with an empty method table.
+새로운 클래스는 빈 메소드 테이블로 시작합니다.
 
 ^code init-methods (1 before, 1 after)
 
-The ObjClass struct owns the memory for this table, so when the memory manager
-deallocates a class, the table should be freed too.
+ObjClass 구조체는 이 테이블에 대한 메모리를 소유하므로, 메모리 관리자가 클래스를 할당 해제할 때 테이블도 해제되어야 합니다.
 
 ^code free-methods (1 before, 1 after)
 
-Speaking of memory managers, the GC needs to trace through classes into the
-method table. If a class is still reachable (likely through some instance),
-then all of its methods certainly need to stick around too.
+메모리 관리자에 대해 말하자면, GC는 클래스를 통해 메소드 테이블로 추적해야 합니다. 클래스가 여전히 도달 가능하면(아마도 일부 인스턴스를 통해), 모든 메소드도 확실히 남아 있어야 합니다.
 
 ^code mark-methods (1 before, 1 after)
 
-We use the existing `markTable()` function, which traces through the key string
-and value in each table entry.
+기존 `markTable()` 함수를 사용하며, 이 함수는 각 테이블 항목의 키 문자열과 값을 추적합니다.
 
-Storing a class's methods is pretty familiar coming from jlox. The different
-part is how that table gets populated. Our previous interpreter had access to
-the entire AST node for the class declaration and all of the methods it
-contained. At runtime, the interpreter simply walked that list of declarations.
+클래스의 메소드를 저장하는 것은 jlox에서 온 것이므로 꽤 익숙합니다. 다른 부분은 해당 테이블이 채워지는 방식입니다. 이전 인터프리터는 클래스 선언과 포함된 모든 메소드에 대한 전체 AST 노드에 액세스할 수 있었습니다. 런타임에 인터프리터는 단순히 해당 선언 목록을 탐색했습니다.
 
-Now every piece of information the compiler wants to shunt over to the runtime
-has to squeeze through the interface of a flat series of bytecode instructions.
-How do we take a class declaration, which can contain an arbitrarily large set
-of methods, and represent it as bytecode? Let's hop over to the compiler and
-find out.
+이제 컴파일러가 런타임으로 전달하려는 모든 정보 조각은 평평한 바이트코드 명령어 시리즈의 인터페이스를 통해 압축되어야 합니다. 임의로 큰 메소드 집합을 포함할 수 있는 클래스 선언을 가져와 바이트코드로 어떻게 표현할까요? 컴파일러로 가서 알아봅시다.
 
-### Compiling method declarations
+### 메소드 선언 컴파일
 
-The last chapter left us with a compiler that parses classes but allows only an
-empty body. Now we insert a little code to compile a series of method
-declarations between the braces.
+지난 장에서는 클래스를 구문 분석하지만 빈 본문만 허용하는 컴파일러를 남겼습니다. 이제 중괄호 사이에 일련의 메소드 선언을 컴파일하기 위해 작은 코드를 삽입합니다.
 
 ^code class-body (1 before, 1 after)
 
-Lox doesn't have field declarations, so anything before the closing brace at the
-end of the class body must be a method. We stop compiling methods when we hit
-that final curly or if we reach the end of the file. The latter check ensures
-our compiler doesn't get stuck in an infinite loop if the user accidentally
-forgets the closing brace.
+Lox에는 필드 선언이 없으므로, 클래스 본문 끝의 닫는 중괄호 이전의 모든 것은 메소드여야 합니다. 해당 마지막 중괄호를 만나거나 파일 끝에 도달하면 메소드 컴파일을 중지합니다. 후자의 확인은 사용자가 실수로 닫는 중괄호를 잊어버린 경우 컴파일러가 무한 루프에 빠지지 않도록 보장합니다.
 
-The tricky part with compiling a class declaration is that a class may declare
-any number of methods. Somehow the runtime needs to look up and bind all of
-them. That would be a lot to pack into a single `OP_CLASS` instruction. Instead,
-the bytecode we generate for a class declaration will split the process into a
-<span name="series">*series*</span> of instructions. The compiler already emits
-an `OP_CLASS` instruction that creates a new empty ObjClass object. Then it
-emits instructions to store the class in a variable with its name.
+클래스 선언을 컴파일하는 까다로운 부분은 클래스가 임의의 수의 메소드를 선언할 수 있다는 것입니다. 어떻게든 런타임은 그것들을 모두 조회하고 바인딩해야 합니다. 그것은 단일 `OP_CLASS` 명령어에 담기에는 너무 많을 것입니다. 대신, 클래스 선언에 대해 생성하는 바이트코드는 프로세스를 <span name="series">*일련의*</span> 명령어로 분할합니다. 컴파일러는 이미 새로운 빈 ObjClass 객체를 생성하는 `OP_CLASS` 명령어를 내보냅니다. 그런 다음 클래스를 이름으로 변수에 저장하는 명령어를 내보냅니다.
 
 <aside name="series">
 
-We did something similar for closures. The `OP_CLOSURE` instruction needs to
-know the type and index for each captured upvalue. We encoded that using a
-series of pseudo-instructions following the main `OP_CLOSURE` instruction --
-basically a variable number of operands. The VM processes all of those extra
-bytes immediately when interpreting the `OP_CLOSURE` instruction.
+클로저에 대해서도 비슷한 작업을 했습니다. `OP_CLOSURE` 명령어는 캡처된 각 업밸류에 대한 유형과 인덱스를 알아야 합니다. 우리는 주 `OP_CLOSURE` 명령어 뒤에 오는 일련의 의사 명령어를 사용하여 그것을 인코딩했습니다. 기본적으로 가변 개수의 피연산자입니다. VM은 `OP_CLOSURE` 명령어를 해석할 때 모든 추가 바이트를 즉시 처리합니다.
 
-Here our approach is a little different because from the VM's perspective, each
-instruction to define a method is a separate stand-alone operation. Either
-approach would work. A variable-sized pseudo-instruction is possibly marginally
-faster, but class declarations are rarely in hot loops, so it doesn't matter
-much.
+여기서 우리의 접근 방식은 VM의 관점에서 메소드를 정의하는 각 명령어가 별도의 독립적인 작업이기 때문에 약간 다릅니다. 어느 접근 방식이든 작동할 것입니다. 가변 크기 의사 명령어는 아마도 약간 더 빠르겠지만, 클래스 선언은 거의 핫 루프에 있지 않으므로 그다지 중요하지 않습니다.
 
 </aside>
 
-Now, for each method declaration, we emit a new `OP_METHOD` instruction that
-adds a single method to that class. When all of the `OP_METHOD` instructions
-have executed, we're left with a fully formed class. While the user sees a class
-declaration as a single atomic operation, the VM implements it as a series of
-mutations.
+이제, 각 메소드 선언에 대해, 해당 클래스에 단일 메소드를 추가하는 새로운 `OP_METHOD` 명령어를 내보냅니다. 모든 `OP_METHOD` 명령어가 실행되면, 완전히 형성된 클래스가 남습니다. 사용자는 클래스 선언을 단일 원자적 작업으로 보지만, VM은 일련의 돌연변이로 구현합니다.
 
-To define a new method, the VM needs three things:
+새로운 메소드를 정의하려면, VM에 세 가지가 필요합니다:
 
-1.  The name of the method.
+1.  메소드의 이름.
 
-1.  The closure for the method body.
+1.  메소드 본문에 대한 클로저.
 
-1.  The class to bind the method to.
+1.  메소드를 바인딩할 클래스.
 
-We'll incrementally write the compiler code to see how those all get through to
-the runtime, starting here:
+컴파일러 코드를 점진적으로 작성하여 그것들이 모두 런타임에 어떻게 전달되는지 볼 것입니다. 여기서부터 시작하겠습니다:
 
 ^code method
 
-Like `OP_GET_PROPERTY` and other instructions that need names at runtime, the
-compiler adds the method name token's lexeme to the constant table, getting back
-a table index. Then we emit an `OP_METHOD` instruction with that index as the
-operand. That's the name. Next is the method body:
+`OP_GET_PROPERTY` 및 런타임에 이름이 필요한 다른 명령어와 마찬가지로, 컴파일러는 메소드 이름 토큰의 어휘소를 상수 테이블에 추가하고 테이블 인덱스를 다시 받습니다. 그런 다음 해당 인덱스를 피연산자로 하는 `OP_METHOD` 명령어를 내보냅니다. 그것이 이름입니다. 다음은 메소드 본문입니다:
 
 ^code method-body (1 before, 1 after)
 
-We use the same `function()` helper that we wrote for compiling function
-declarations. That utility function compiles the subsequent parameter list and
-function body. Then it emits the code to create an ObjClosure and leave it on
-top of the stack. At runtime, the VM will find the closure there.
+함수 선언을 컴파일하기 위해 작성한 것과 동일한 `function()` 도우미를 사용합니다. 해당 유틸리티 함수는 후속 매개변수 목록과 함수 본문을 컴파일합니다. 그런 다음 ObjClosure를 생성하고 스택 맨 위에 남겨두는 코드를 내보냅니다. 런타임에 VM은 거기서 클로저를 찾을 것입니다.
 
-Last is the class to bind the method to. Where can the VM find that?
-Unfortunately, by the time we reach the `OP_METHOD` instruction, we don't know
-where it is. It <span name="global">could</span> be on the stack, if the user
-declared the class in a local scope. But a top-level class declaration ends up
-with the ObjClass in the global variable table.
+마지막은 메소드를 바인딩할 클래스입니다. VM은 어디서 그것을 찾을 수 있을까요? 불행히도, `OP_METHOD` 명령어에 도달할 때까지는 어디에 있는지 모릅니다. 사용자가 지역 범위에 클래스를 선언했다면 <span name="global">스택</span>에 있을 수 있습니다. 하지만 최상위 클래스 선언은 전역 변수 테이블에 ObjClass로 끝납니다.
 
 <aside name="global">
 
-If Lox supported declaring classes only at the top level, the VM could assume
-that any class could be found by looking it up directly from the global
-variable table. Alas, because we support local classes, we need to handle that
-case too.
+Lox가 최상위 수준에서만 클래스를 선언하는 것을 지원했다면, VM은 전역 변수 테이블에서 직접 조회하여 모든 클래스를 찾을 수 있다고 가정할 수 있습니다. 아아, 지역 클래스를 지원하기 때문에 해당 경우도 처리해야 합니다.
 
 </aside>
 
-Fear not. The compiler does know the *name* of the class. We can capture it
-right after we consume its token.
+두려워하지 마십시오. 컴파일러는 클래스의 *이름*을 알고 있습니다. 토큰을 소비한 직후에 캡처할 수 있습니다.
 
 ^code class-name (1 before, 1 after)
 
-And we know that no other declaration with that name could possibly shadow the
-class. So we do the easy fix. Before we start binding methods, we emit whatever
-code is necessary to load the class back on top of the stack.
+그리고 우리는 해당 이름의 다른 선언이 클래스를 가릴 수 없다는 것을 알고 있습니다. 그래서 쉬운 수정을 합니다. 메소드 바인딩을 시작하기 전에, 클래스를 스택 맨 위로 다시 로드하는 데 필요한 모든 코드를 내보냅니다.
 
 ^code load-class (2 before, 1 after)
 
-Right before compiling the class body, we <span name="load">call</span>
-`namedVariable()`. That helper function generates code to load a variable with
-the given name onto the stack. Then we compile the methods.
+클래스 본문을 컴파일하기 직전에, `namedVariable()`을 <span name="load">호출</span>합니다. 해당 도우미 함수는 주어진 이름의 변수를 스택에 로드하는 코드를 생성합니다. 그런 다음 메소드를 컴파일합니다.
 
 <aside name="load">
 
-The preceding call to `defineVariable()` pops the class, so it seems silly to
-call `namedVariable()` to load it right back onto the stack. Why not simply
-leave it on the stack in the first place? We could, but in the [next
-chapter][super] we will insert code between these two calls to support
-inheritance. At that point, it will be simpler if the class isn't sitting around
-on the stack.
+이전 `defineVariable()` 호출은 클래스를 팝하므로, `namedVariable()`을 호출하여 스택에 다시 로드하는 것은 어리석어 보입니다. 왜 처음부터 스택에 남겨두지 않을까요? 그럴 수도 있지만, [다음 장][super]에서는 상속을 지원하기 위해 이 두 호출 사이에 코드를 삽입할 것입니다. 그 시점에는 클래스가 스택에 남아 있지 않으면 더 간단할 것입니다.
 
 [super]: superclasses.html
 
 </aside>
 
-This means that when we execute each `OP_METHOD` instruction, the stack has the
-method's closure on top with the class right under it. Once we've reached the
-end of the methods, we no longer need the class and tell the VM to pop it off
-the stack.
+이것은 각 `OP_METHOD` 명령어를 실행할 때, 스택에 메소드의 클로저가 맨 위에 있고 그 바로 아래에 클래스가 있음을 의미합니다. 메소드 끝에 도달하면 더 이상 클래스가 필요하지 않으므로 VM에 스택에서 팝하도록 지시합니다.
 
 ^code pop-class (1 before, 1 after)
 
-Putting all of that together, here is an example class declaration to throw at
-the compiler:
+이 모든 것을 종합하면, 컴파일러에 던질 예제 클래스 선언은 다음과 같습니다:
 
 ```lox
 class Brunch {
@@ -183,86 +111,63 @@ class Brunch {
 }
 ```
 
-Given that, here is what the compiler generates and how those instructions
-affect the stack at runtime:
+그것이 주어지면, 컴파일러가 생성하는 것과 해당 명령어가 런타임에 스택에 미치는 영향은 다음과 같습니다:
 
-<img src="image/methods-and-initializers/method-instructions.png" alt="The series of bytecode instructions for a class declaration with two methods." />
+<img src="image/methods-and-initializers/method-instructions.png" alt="두 개의 메소드가 있는 클래스 선언에 대한 바이트코드 명령어 시리즈입니다." />
 
-All that remains for us is to implement the runtime for that new `OP_METHOD`
-instruction.
+남은 것은 새로운 `OP_METHOD` 명령어에 대한 런타임을 구현하는 것뿐입니다.
 
-### Executing method declarations
+### 메소드 선언 실행
 
-First we define the opcode.
+먼저 옵코드를 정의합니다.
 
 ^code method-op (1 before, 1 after)
 
-We disassemble it like other instructions that have string constant operands.
+문자열 상수 피연산자가 있는 다른 명령어처럼 디스어셈블합니다.
 
 ^code disassemble-method (2 before, 1 after)
 
-And over in the interpreter, we add a new case too.
+그리고 인터프리터에서는 새로운 케이스도 추가합니다.
 
 ^code interpret-method (1 before, 1 after)
 
-There, we read the method name from the constant table and pass it here:
+거기서, 상수 테이블에서 메소드 이름을 읽고 여기에 전달합니다:
 
 ^code define-method
 
-The method closure is on top of the stack, above the class it will be bound to.
-We read those two stack slots and store the closure in the class's method table.
-Then we pop the closure since we're done with it.
+메소드 클로저는 스택 맨 위에 있으며, 바인딩될 클래스 위에 있습니다. 해당 두 스택 슬롯을 읽고 클래스의 메소드 테이블에 클로저를 저장합니다. 그런 다음 클로저를 팝합니다. 더 이상 필요하지 않기 때문입니다.
 
-Note that we don't do any runtime type checking on the closure or class object.
-That `AS_CLASS()` call is safe because the compiler itself generated the code
-that causes the class to be in that stack slot. The VM <span
-name="verify">trusts</span> its own compiler.
+클로저나 클래스 객체에 대한 런타임 타입 검사를 하지 않는다는 점에 유의하십시오. 해당 `AS_CLASS()` 호출은 컴파일러 자체가 클래스가 해당 스택 슬롯에 있도록 하는 코드를 생성했기 때문에 안전합니다. VM은 자신의 컴파일러를 <span
+name="verify">신뢰</span>합니다.
 
 <aside name="verify">
 
-The VM trusts that the instructions it executes are valid because the *only* way
-to get code to the bytecode interpreter is by going through clox's own compiler.
-Many bytecode VMs, like the JVM and CPython, support executing bytecode that has
-been compiled separately. That leads to a different security story. Maliciously
-crafted bytecode could crash the VM or worse.
+VM은 실행하는 명령어가 유효하다고 신뢰합니다. 왜냐하면 바이트코드 인터프리터에 코드를 전달하는 *유일한* 방법은 clox 자체의 컴파일러를 통과하는 것이기 때문입니다. JVM 및 CPython과 같은 많은 바이트코드 VM은 별도로 컴파일된 바이트코드를 실행하는 것을 지원합니다. 이는 다른 보안 이야기로 이어집니다. 악의적으로 만들어진 바이트코드는 VM을 충돌시키거나 더 나쁜 결과를 초래할 수 있습니다.
 
-To prevent that, the JVM does a bytecode verification pass before it executes
-any loaded code. CPython says it's up to the user to ensure any bytecode they
-run is safe.
+이를 방지하기 위해, JVM은 로드된 코드를 실행하기 전에 바이트코드 검증 패스를 수행합니다. CPython은 실행하는 모든 바이트코드가 안전한지 확인하는 것은 사용자에게 달려 있다고 말합니다.
 
 </aside>
 
-After the series of `OP_METHOD` instructions is done and the `OP_POP` has popped
-the class, we will have a class with a nicely populated method table, ready to
-start doing things. The next step is pulling those methods back out and using
-them.
+`OP_METHOD` 명령어 시리즈가 끝나고 `OP_POP`이 클래스를 팝한 후, 멋지게 채워진 메소드 테이블이 있는 클래스가 남게 되며, 작업을 시작할 준비가 됩니다. 다음 단계는 해당 메소드를 다시 꺼내 사용하는 것입니다.
 
-## Method References
+## 메소드 참조
 
-Most of the time, methods are accessed and immediately called, leading to this
-familiar syntax:
+대부분의 경우, 메소드는 액세스되고 즉시 호출되어 다음과 같은 익숙한 구문으로 이어집니다:
 
 ```lox
 instance.method(argument);
 ```
 
-But remember, in Lox and some other languages, those two steps are distinct and
-can be separated.
+하지만 Lox 및 일부 다른 언어에서는 해당 두 단계가 구별되고 분리될 수 있다는 것을 기억하십시오.
 
 ```lox
 var closure = instance.method;
 closure(argument);
 ```
 
-Since users *can* separate the operations, we have to implement them separately.
-The first step is using our existing dotted property syntax to access a method
-defined on the instance's class. That should return some kind of object that the
-user can then call like a function.
+사용자가 작업을 분리할 *수 있기* 때문에, 우리는 그것들을 별도로 구현해야 합니다. 첫 번째 단계는 기존의 점 속성 구문을 사용하여 인스턴스의 클래스에 정의된 메소드에 액세스하는 것입니다. 그것은 사용자가 함수처럼 호출할 수 있는 일종의 객체를 반환해야 합니다.
 
-The obvious approach is to look up the method in the class's method table and
-return the ObjClosure associated with that name. But we also need to remember
-that when you access a method, `this` gets bound to the instance the method was
-accessed from. Here's the example from [when we added methods to jlox][jlox]:
+명백한 접근 방식은 클래스의 메소드 테이블에서 메소드를 조회하고 해당 이름과 관련된 ObjClosure를 반환하는 것입니다. 하지만 메소드에 액세스할 때 `this`가 메소드가 액세스된 인스턴스에 바인딩된다는 것도 기억해야 합니다. [jlox에 메소드를 추가했을 때][jlox]의 예는 다음과 같습니다:
 
 [jlox]: classes.html#methods-on-classes
 
@@ -280,148 +185,101 @@ var method = jane.sayName;
 method(); // ?
 ```
 
-This should print "Jane", so the object returned by `.sayName` somehow needs to
-remember the instance it was accessed from when it later gets called. In jlox,
-we implemented that "memory" using the interpreter's existing heap-allocated
-Environment class, which handled all variable storage.
+이것은 "Jane"을 인쇄해야 하므로, `.sayName`이 반환하는 객체는 나중에 호출될 때 액세스된 인스턴스를 어떻게든 기억해야 합니다. jlox에서는 인터프리터의 기존 힙 할당 Environment 클래스를 사용하여 해당 "메모리"를 구현했으며, 이는 모든 변수 저장을 처리했습니다.
 
-Our bytecode VM has a more complex architecture for storing state. [Local
-variables and temporaries][locals] are on the stack, [globals][] are in a hash
-table, and variables in closures use [upvalues][]. That necessitates a somewhat
-more complex solution for tracking a method's receiver in clox, and a new
-runtime type.
+우리 바이트코드 VM은 상태 저장을 위한 더 복잡한 아키텍처를 가지고 있습니다. [지역 변수 및 임시 변수][locals]는 스택에 있고, [전역 변수][]는 해시 테이블에 있으며, 클로저의 변수는 [업밸류][]를 사용합니다. 이는 clox에서 메소드의 수신자를 추적하기 위한 다소 더 복잡한 해결책과 새로운 런타임 유형을 필요로 합니다.
 
 [locals]: local-variables.html#representing-local-variables
 [globals]: global-variables.html#variable-declarations
 [upvalues]: closures.html#upvalues
 
-### Bound methods
+### 바인딩된 메소드
 
-When the user executes a method access, we'll find the closure for that method
-and wrap it in a new <span name="bound">"bound method"</span> object that tracks
-the instance that the method was accessed from. This bound object can be called
-later like a function. When invoked, the VM will do some shenanigans to wire up
-`this` to point to the receiver inside the method's body.
+사용자가 메소드 액세스를 실행할 때, 해당 메소드에 대한 클로저를 찾아 메소드가 액세스된 인스턴스를 추적하는 새로운 <span name="bound">"바인딩된 메소드"</span> 객체로 래핑할 것입니다. 이 바인딩된 객체는 나중에 함수처럼 호출할 수 있습니다. 호출될 때, VM은 `this`가 메소드 본문 내의 수신자를 가리키도록 몇 가지 속임수를 쓸 것입니다.
 
 <aside name="bound">
 
-I took the name "bound method" from CPython. Python behaves similar to Lox here,
-and I used its implementation for inspiration.
+"바인딩된 메소드"라는 이름은 CPython에서 가져왔습니다. 파이썬은 여기서 Lox와 유사하게 동작하며, 영감을 얻기 위해 그 구현을 사용했습니다.
 
 </aside>
 
-Here's the new object type:
+새로운 객체 유형은 다음과 같습니다:
 
 ^code obj-bound-method (2 before, 1 after)
 
-It wraps the receiver and the method closure together. The receiver's type is
-Value even though methods can be called only on ObjInstances. Since the VM
-doesn't care what kind of receiver it has anyway, using Value means we don't
-have to keep converting the pointer back to a Value when it gets passed to more
-general functions.
+수신자와 메소드 클로저를 함께 래핑합니다. 메소드는 ObjInstances에서만 호출할 수 있지만, 수신자의 유형은 Value입니다. VM은 어떤 종류의 수신자를 가지고 있는지 신경 쓰지 않으므로, Value를 사용하면 더 일반적인 함수에 전달될 때 포인터를 다시 Value로 변환할 필요가 없습니다.
 
-The new struct implies the usual boilerplate you're used to by now. A new case
-in the object type enum:
+새로운 구조체는 이제 익숙한 상용구를 의미합니다. 객체 유형 열거형의 새로운 케이스:
 
 ^code obj-type-bound-method (1 before, 1 after)
 
-A macro to check a value's type:
+값의 유형을 확인하는 매크로:
 
 ^code is-bound-method (2 before, 1 after)
 
-Another macro to cast the value to an ObjBoundMethod pointer:
+값을 ObjBoundMethod 포인터로 캐스팅하는 또 다른 매크로:
 
 ^code as-bound-method (2 before, 1 after)
 
-A function to create a new ObjBoundMethod:
+새로운 ObjBoundMethod를 생성하는 함수:
 
 ^code new-bound-method-h (2 before, 1 after)
 
-And an implementation of that function here:
+그리고 해당 함수의 구현은 다음과 같습니다:
 
 ^code new-bound-method
 
-The constructor-like function simply stores the given closure and receiver. When
-the bound method is no longer needed, we free it.
+생성자 같은 함수는 단순히 주어진 클로저와 수신자를 저장합니다. 바인딩된 메소드가 더 이상 필요하지 않으면 해제합니다.
 
 ^code free-bound-method (1 before, 1 after)
 
-The bound method has a couple of references, but it doesn't *own* them, so it
-frees nothing but itself. However, those references do get traced by the garbage
-collector.
+바인딩된 메소드는 몇 가지 참조를 가지고 있지만, 그것들을 *소유*하지는 않으므로 자신 외에는 아무것도 해제하지 않습니다. 그러나 해당 참조는 가비지 수집기에 의해 추적됩니다.
 
 ^code blacken-bound-method (1 before, 1 after)
 
-This <span name="trace">ensures</span> that a handle to a method keeps the
-receiver around in memory so that `this` can still find the object when you
-invoke the handle later. We also trace the method closure.
+이것은 메소드에 대한 핸들이 수신자를 메모리에 유지하여 나중에 핸들을 호출할 때 `this`가 여전히 객체를 찾을 수 있도록 <span name="trace">보장</span>합니다. 또한 메소드 클로저도 추적합니다.
 
 <aside name="trace">
 
-Tracing the method closure isn't really necessary. The receiver is an
-ObjInstance, which has a pointer to its ObjClass, which has a table for all of
-the methods. But it feels dubious to me in some vague way to have ObjBoundMethod
-rely on that.
+메소드 클로저를 추적하는 것은 실제로 필요하지 않습니다. 수신자는 ObjInstance이며, 이는 ObjClass에 대한 포인터를 가지고 있고, 이는 모든 메소드에 대한 테이블을 가지고 있습니다. 하지만 ObjBoundMethod가 그것에 의존하는 것은 어떤 모호한 방식으로 의심스럽게 느껴집니다.
 
 </aside>
 
-The last operation all objects support is printing.
+모든 객체가 지원하는 마지막 작업은 인쇄입니다.
 
 ^code print-bound-method (1 before, 1 after)
 
-A bound method prints exactly the same way as a function. From the user's
-perspective, a bound method *is* a function. It's an object they can call. We
-don't expose that the VM implements bound methods using a different object type.
+바인딩된 메소드는 함수와 정확히 동일한 방식으로 인쇄됩니다. 사용자의 관점에서, 바인딩된 메소드는 *함수*입니다. 호출할 수 있는 객체입니다. VM이 다른 객체 유형을 사용하여 바인딩된 메소드를 구현한다는 것을 노출하지 않습니다.
 
 <aside name="party">
 
-<img src="image/methods-and-initializers/party-hat.png" alt="A party hat." />
+<img src="image/methods-and-initializers/party-hat.png" alt="파티 모자." />
 
 </aside>
 
-Put on your <span name="party">party</span> hat because we just reached a little
-milestone. ObjBoundMethod is the very last runtime type to add to clox. You've
-written your last `IS_` and `AS_` macros. We're only a few chapters from the end
-of the book, and we're getting close to a complete VM.
+<span name="party">파티</span> 모자를 쓰십시오. 왜냐하면 우리는 작은 이정표에 도달했기 때문입니다. ObjBoundMethod는 clox에 추가할 마지막 런타임 유형입니다. 마지막 `IS_` 및 `AS_` 매크로를 작성했습니다. 책의 끝에서 몇 장밖에 남지 않았으며, 완전한 VM에 가까워지고 있습니다.
 
-### Accessing methods
+### 메소드 액세스
 
-Let's get our new object type doing something. Methods are accessed using the
-same "dot" property syntax we implemented in the last chapter. The compiler
-already parses the right expressions and emits `OP_GET_PROPERTY` instructions
-for them. The only changes we need to make are in the runtime.
+새로운 객체 유형이 무언가를 하도록 합시다. 메소드는 지난 장에서 구현한 것과 동일한 "점" 속성 구문을 사용하여 액세스됩니다. 컴파일러는 이미 올바른 표현식을 구문 분석하고 그것들에 대해 `OP_GET_PROPERTY` 명령어를 내보냅니다. 우리가 해야 할 유일한 변경 사항은 런타임에 있습니다.
 
-When a property access instruction executes, the instance is on top of the
-stack. The instruction's job is to find a field or method with the given name
-and replace the top of the stack with the accessed property.
+속성 액세스 명령어가 실행될 때, 인스턴스는 스택 맨 위에 있습니다. 명령어의 임무는 주어진 이름의 필드나 메소드를 찾아 스택 맨 위를 액세스된 속성으로 바꾸는 것입니다.
 
-The interpreter already handles fields, so we simply extend the
-`OP_GET_PROPERTY` case with another section.
+인터프리터는 이미 필드를 처리하므로, 단순히 `OP_GET_PROPERTY` 케이스를 다른 섹션으로 확장합니다.
 
 ^code get-method (5 before, 1 after)
 
-We insert this after the code to look up a field on the receiver instance.
-Fields take priority over and shadow methods, so we look for a field first. If
-the instance does not have a field with the given property name, then the name
-may refer to a method.
+수신자 인스턴스에서 필드를 조회하는 코드 뒤에 이것을 삽입합니다. 필드는 메소드보다 우선 순위가 높고 가리므로, 먼저 필드를 찾습니다. 인스턴스에 주어진 속성 이름의 필드가 없으면, 이름이 메소드를 참조할 수 있습니다.
 
-We take the instance's class and pass it to a new `bindMethod()` helper. If that
-function finds a method, it places the method on the stack and returns `true`.
-Otherwise it returns `false` to indicate a method with that name couldn't be
-found. Since the name also wasn't a field, that means we have a runtime error,
-which aborts the interpreter.
+인스턴스의 클래스를 가져와 새로운 `bindMethod()` 도우미에 전달합니다. 해당 함수가 메소드를 찾으면, 메소드를 스택에 놓고 `true`를 반환합니다. 그렇지 않으면 해당 이름의 메소드를 찾을 수 없음을 나타내기 위해 `false`를 반환합니다. 이름이 필드도 아니었으므로, 런타임 오류가 발생하여 인터프리터를 중단합니다.
 
-Here is the good stuff:
+좋은 내용은 다음과 같습니다:
 
 ^code bind-method
 
-First we look for a method with the given name in the class's method table. If
-we don't find one, we report a runtime error and bail out. Otherwise, we take
-the method and wrap it in a new ObjBoundMethod. We grab the receiver from its
-home on top of the stack. Finally, we pop the instance and replace the top of
-the stack with the bound method.
+먼저 클래스의 메소드 테이블에서 주어진 이름의 메소드를 찾습니다. 찾지 못하면 런타임 오류를 보고하고 빠져나옵니다. 그렇지 않으면, 메소드를 가져와 새로운 ObjBoundMethod로 래핑합니다. 스택 맨 위에 있는 집에서 수신자를 가져옵니다. 마지막으로, 인스턴스를 팝하고 스택 맨 위를 바인딩된 메소드로 바꿉니다.
 
-For example:
+예를 들어:
 
 ```lox
 class Brunch {
@@ -432,35 +290,25 @@ var brunch = Brunch();
 var eggs = brunch.eggs;
 ```
 
-Here is what happens when the VM executes the `bindMethod()` call for the
-`brunch.eggs` expression:
+VM이 `brunch.eggs` 표현식에 대한 `bindMethod()` 호출을 실행할 때 발생하는 일은 다음과 같습니다:
 
-<img src="image/methods-and-initializers/bind-method.png" alt="The stack changes caused by bindMethod()." />
+<img src="image/methods-and-initializers/bind-method.png" alt="bindMethod()에 의해 발생하는 스택 변경입니다." />
 
-That's a lot of machinery under the hood, but from the user's perspective, they
-simply get a function that they can call.
+내부적으로는 많은 기계 장치가 있지만, 사용자의 관점에서, 그들은 단순히 호출할 수 있는 함수를 얻습니다.
 
-### Calling methods
+### 메소드 호출
 
-Users can declare methods on classes, access them on instances, and get bound
-methods onto the stack. They just can't <span name="do">*do*</span> anything
-useful with those bound method objects. The operation we're missing is calling
-them. Calls are implemented in `callValue()`, so we add a case there for the new
-object type.
+사용자는 클래스에 메소드를 선언하고, 인스턴스에서 액세스하고, 바인딩된 메소드를 스택에 올릴 수 있습니다. 그들은 단지 해당 바인딩된 메소드 객체로 유용한 <span name="do">*일*</span>을 할 수 없을 뿐입니다. 우리가 빠뜨린 작업은 그것들을 호출하는 것입니다. 호출은 `callValue()`에서 구현되므로, 새로운 객체 유형에 대한 케이스를 거기에 추가합니다.
 
 <aside name="do">
 
-A bound method *is* a first-class value, so they can store it in variables, pass
-it to functions, and otherwise do "value"-y stuff with it.
+바인딩된 메소드는 *일급* 값이므로, 변수에 저장하고, 함수에 전달하고, 그렇지 않으면 "값"과 같은 작업을 할 수 있습니다.
 
 </aside>
 
 ^code call-bound-method (1 before, 1 after)
 
-We pull the raw closure back out of the ObjBoundMethod and use the existing
-`call()` helper to begin an invocation of that closure by pushing a CallFrame
-for it onto the call stack. That's all it takes to be able to run this Lox
-program:
+ObjBoundMethod에서 원시 클로저를 다시 꺼내고 기존 `call()` 도우미를 사용하여 해당 클로저에 대한 호출을 시작하여 호출 스택에 CallFrame을 푸시합니다. 이 Lox 프로그램을 실행할 수 있으려면 그것만으로 충분합니다:
 
 ```lox
 class Scone {
@@ -473,71 +321,37 @@ var scone = Scone();
 scone.topping("berries", "cream");
 ```
 
-That's three big steps. We can declare, access, and invoke methods. But
-something is missing. We went to all that trouble to wrap the method closure in
-an object that binds the receiver, but when we invoke the method, we don't use
-that receiver at all.
+세 가지 큰 단계입니다. 메소드를 선언, 액세스 및 호출할 수 있습니다. 하지만 무언가 빠졌습니다. 메소드 클로저를 수신자를 바인딩하는 객체로 래핑하기 위해 그 모든 수고를 했지만, 메소드를 호출할 때 해당 수신자를 전혀 사용하지 않습니다.
 
 ## This
 
-The reason bound methods need to keep hold of the receiver is so that it can be
-accessed inside the body of the method. Lox exposes a method's receiver through
-`this` expressions. It's time for some new syntax. The lexer already treats
-`this` as a special token type, so the first step is wiring that token up in the
-parse table.
+바인딩된 메소드가 수신자를 유지해야 하는 이유는 메소드 본문 내에서 액세스할 수 있도록 하기 위함입니다. Lox는 `this` 표현식을 통해 메소드의 수신자를 노출합니다. 새로운 구문을 위한 시간입니다. 렉서는 이미 `this`를 특수 토큰 유형으로 처리하므로, 첫 번째 단계는 해당 토큰을 구문 분석 테이블에 연결하는 것입니다.
 
 ^code table-this (1 before, 1 after)
 
 <aside name="this">
 
-The underscore at the end of the name of the parser function is because `this`
-is a reserved word in C++ and we support compiling clox as C++.
+파서 함수 이름 끝의 밑줄은 `this`가 C++에서 예약어이고 clox를 C++로 컴파일하는 것을 지원하기 때문입니다.
 
 </aside>
 
-When the parser encounters a `this` in prefix position, it dispatches to a new
-parser function.
+파서가 접두사 위치에서 `this`를 만나면, 제어는 새로운 파싱 함수로 점프합니다.
 
 ^code this
 
-We'll apply the same implementation technique for `this` in clox that we used in
-jlox. We treat `this` as a lexically scoped local variable whose value gets
-magically initialized. Compiling it like a local variable means we get a lot of
-behavior for free. In particular, closures inside a method that reference `this`
-will do the right thing and capture the receiver in an upvalue.
+`this`를 위해 jlox에서 사용했던 것과 동일한 구현 기술을 clox에 적용할 것입니다. `this`를 값이 마법처럼 초기화되는 어휘적으로 범위가 지정된 지역 변수로 취급합니다. 지역 변수처럼 컴파일하면 많은 동작을 무료로 얻을 수 있습니다. 특히, `this`를 참조하는 메소드 내의 클로저는 올바른 작업을 수행하고 수신자를 업밸류에 캡처할 것입니다.
 
-When the parser function is called, the `this` token has just been consumed and
-is stored as the previous token. We call our existing `variable()` function
-which compiles identifier expressions as variable accesses. It takes a single
-Boolean parameter for whether the compiler should look for a following `=`
-operator and parse a setter. You can't assign to `this`, so we pass `false` to
-disallow that.
+파서 함수가 호출될 때, `this` 토큰은 방금 소비되었고 이전 토큰으로 저장됩니다. 기존 `variable()` 함수를 호출하며, 이 함수는 식별자 표현식을 변수 액세스로 컴파일합니다. 컴파일러가 후속 `=` 연산자를 찾고 세터를 구문 분석해야 하는지 여부에 대한 단일 불리언 매개변수를 사용합니다. `this`에 할당할 수 없으므로, 그것을 허용하지 않기 위해 `false`를 전달합니다.
 
-The `variable()` function doesn't care that `this` has its own token type and
-isn't an identifier. It is happy to treat the lexeme "this" as if it were a
-variable name and then look it up using the existing scope resolution machinery.
-Right now, that lookup will fail because we never declared a variable whose name
-is "this". It's time to think about where the receiver should live in memory.
+`variable()` 함수는 `this`가 자체 토큰 유형을 가지고 있고 식별자가 아니라는 사실에 신경 쓰지 않습니다. "this"라는 어휘소를 변수 이름처럼 취급하고 기존 범위 확인 메커니즘을 사용하여 조회하는 것을 기꺼이 합니다. 지금은 "this"라는 이름의 변수를 선언한 적이 없기 때문에 해당 조회가 실패할 것입니다. 수신자가 메모리의 어디에 있어야 하는지 생각할 시간입니다.
 
-At least until they get captured by closures, clox stores every local variable
-on the VM's stack. The compiler keeps track of which slots in the function's
-stack window are owned by which local variables. If you recall, the compiler
-sets aside stack slot zero by declaring a local variable whose name is an empty
-string.
+적어도 클로저에 의해 캡처될 때까지, clox는 모든 지역 변수를 VM의 스택에 저장합니다. 컴파일러는 함수의 스택 창에서 어떤 슬롯이 어떤 지역 변수에 의해 소유되는지 추적합니다. 기억하신다면, 컴파일러는 이름이 빈 문자열인 지역 변수를 선언하여 스택 슬롯 0을 따로 떼어 놓습니다.
 
-For function calls, that slot ends up holding the function being called. Since
-the slot has no name, the function body never accesses it. You can guess where
-this is going. For *method* calls, we can repurpose that slot to store the
-receiver. Slot zero will store the instance that `this` is bound to. In order to
-compile `this` expressions, the compiler simply needs to give the correct name
-to that local variable.
+함수 호출의 경우, 해당 슬롯은 호출되는 함수를 보유하게 됩니다. 슬롯에 이름이 없으므로, 함수 본문은 절대 액세스하지 않습니다. 이것이 어디로 가는지 추측할 수 있습니다. *메소드* 호출의 경우, 해당 슬롯을 수신자를 저장하는 데 재사용할 수 있습니다. 슬롯 0은 `this`가 바인딩된 인스턴스를 저장할 것입니다. `this` 표현식을 컴파일하기 위해, 컴파일러는 단순히 해당 지역 변수에 올바른 이름을 부여하기만 하면 됩니다.
 
 ^code slot-zero (1 before, 1 after)
 
-We want to do this only for methods. Function declarations don't have a `this`.
-And, in fact, they *must not* declare a variable named "this", so that if you
-write a `this` expression inside a function declaration which is itself inside a
-method, the `this` correctly resolves to the outer method's receiver.
+메소드에 대해서만 이것을 하고 싶습니다. 함수 선언에는 `this`가 없습니다. 그리고 사실, 그들은 "this"라는 이름의 변수를 선언해서는 *안 됩니다*. 그래서 메소드 내에 있는 함수 선언 내에서 `this` 표현식을 작성하면, `this`가 외부 메소드의 수신자로 올바르게 확인됩니다.
 
 ```lox
 class Nested {
@@ -553,147 +367,95 @@ class Nested {
 Nested().method();
 ```
 
-This program should print "Nested instance". To decide what name to give to
-local slot zero, the compiler needs to know whether it's compiling a function or
-method declaration, so we add a new case to our FunctionType enum to distinguish
-methods.
+이 프로그램은 "Nested instance"를 인쇄해야 합니다. 지역 슬롯 0에 어떤 이름을 부여할지 결정하기 위해, 컴파일러는 함수 또는 메소드 선언을 컴파일하는지 여부를 알아야 하므로, 메소드를 구별하기 위해 FunctionType 열거형에 새로운 케이스를 추가합니다.
 
 ^code method-type-enum (1 before, 1 after)
 
-When we compile a method, we use that type.
+메소드를 컴파일할 때, 해당 유형을 사용합니다.
 
 ^code method-type (2 before, 1 after)
 
-Now we can correctly compile references to the special "this" variable, and the
-compiler will emit the right `OP_GET_LOCAL` instructions to access it. Closures
-can even capture `this` and store the receiver in upvalues. Pretty cool.
+이제 특수 "this" 변수에 대한 참조를 올바르게 컴파일할 수 있으며, 컴파일러는 그것에 액세스하기 위해 올바른 `OP_GET_LOCAL` 명령어를 내보낼 것입니다. 클로저는 `this`를 캡처하고 수신자를 업밸류에 저장할 수도 있습니다. 꽤 멋지죠.
 
-Except that at runtime, the receiver isn't actually *in* slot zero. The
-interpreter isn't holding up its end of the bargain yet. Here is the fix:
+런타임에 수신자가 실제로 슬롯 0에 *없다는* 점을 제외하고는 말입니다. 인터프리터는 아직 약속을 지키지 않고 있습니다. 수정 사항은 다음과 같습니다:
 
 ^code store-receiver (2 before, 2 after)
 
-When a method is called, the top of the stack contains all of the arguments, and
-then just under those is the closure of the called method. That's where slot
-zero in the new CallFrame will be. This line of code inserts the receiver into
-that slot. For example, given a method call like this:
+메소드가 호출될 때, 스택 맨 위에는 모든 인수가 있고, 그 바로 아래에는 호출된 메소드의 클로저가 있습니다. 그것이 새로운 CallFrame의 슬롯 0이 될 곳입니다. 이 코드 줄은 수신자를 해당 슬롯에 삽입합니다. 예를 들어, 다음과 같은 메소드 호출이 주어지면:
 
 ```lox
 scone.topping("berries", "cream");
 ```
 
-We calculate the slot to store the receiver like so:
+수신자를 저장할 슬롯을 다음과 같이 계산합니다:
 
-<img src="image/methods-and-initializers/closure-slot.png" alt="Skipping over the argument stack slots to find the slot containing the closure." />
+<img src="image/methods-and-initializers/closure-slot.png" alt="인수 스택 슬롯을 건너뛰어 클로저를 포함하는 슬롯을 찾습니다." />
 
-The `-argCount` skips past the arguments and the `- 1` adjusts for the fact that
-`stackTop` points just *past* the last used stack slot.
+`-argCount`는 인수를 건너뛰고, `- 1`은 `stackTop`이 마지막으로 사용된 스택 슬롯 *바로 뒤*를 가리킨다는 사실을 조정합니다.
 
-### Misusing this
+### this 오용
 
-Our VM now supports users *correctly* using `this`, but we also need to make
-sure it properly handles users *mis*using `this`. Lox says it is a compile
-error for a `this` expression to appear outside of the body of a method. These
-two wrong uses should be caught by the compiler:
+우리 VM은 이제 사용자가 `this`를 *올바르게* 사용하는 것을 지원하지만, 사용자가 `this`를 *오용*하는 것을 제대로 처리하는지도 확인해야 합니다. Lox는 `this` 표현식이 메소드 본문 외부에서 나타나는 것을 컴파일 오류로 규정합니다. 이 두 가지 잘못된 사용은 컴파일러에 의해 포착되어야 합니다:
 
 ```lox
-print this; // At top level.
+print this; // 최상위 수준에서.
 
 fun notMethod() {
-  print this; // In a function.
+  print this; // 함수에서.
 }
 ```
 
-So how does the compiler know if it's inside a method? The obvious answer is to
-look at the FunctionType of the current Compiler. We did just add an enum case
-there to treat methods specially. However, that wouldn't correctly handle code
-like the earlier example where you are inside a function which is, itself,
-nested inside a method.
+컴파일러는 메소드 내에 있는지 어떻게 알 수 있을까요? 명백한 답은 현재 Compiler의 FunctionType을 보는 것입니다. 우리는 방금 메소드를 특별하게 처리하기 위해 열거형 케이스를 추가했습니다. 그러나 그것은 함수 내에 중첩된 함수가 있는 이전 예제와 같은 코드를 올바르게 처리하지 못할 것입니다.
 
-We could try to resolve "this" and then report an error if it wasn't found in
-any of the surrounding lexical scopes. That would work, but would require us to
-shuffle around a bunch of code, since right now the code for resolving a
-variable implicitly considers it a global access if no declaration is found.
+"this"를 확인한 다음, 주변 어휘 범위에서 찾을 수 없으면 오류를 보고할 수 있습니다. 그것은 작동하겠지만, 현재 변수를 확인하는 코드가 선언이 발견되지 않으면 암시적으로 전역 액세스로 간주하기 때문에 많은 코드를 재배치해야 합니다.
 
-In the next chapter, we will need information about the nearest enclosing class.
-If we had that, we could use it here to determine if we are inside a method. So
-we may as well make our future selves' lives a little easier and put that
-machinery in place now.
+다음 장에서는 가장 가까운 둘러싸는 클래스에 대한 정보가 필요할 것입니다. 그것이 있다면, 여기서 메소드 내에 있는지 여부를 결정하는 데 사용할 수 있습니다. 그래서 미래의 우리 자신을 조금 더 편하게 하기 위해 지금 그 기계를 제자리에 놓는 것이 좋습니다.
 
 ^code current-class (1 before, 2 after)
 
-This module variable points to a struct representing the current, innermost
-class being compiled. The new type looks like this:
+이 모듈 변수는 현재 컴파일 중인 가장 안쪽 클래스를 나타내는 구조체를 가리킵니다. 새로운 유형은 다음과 같습니다:
 
 ^code class-compiler-struct (1 before, 2 after)
 
-Right now we store only a pointer to the ClassCompiler for the enclosing class,
-if any. Nesting a class declaration inside a method in some other class is an
-uncommon thing to do, but Lox supports it. Just like the Compiler struct, this
-means ClassCompiler forms a linked list from the current innermost class being
-compiled out through all of the enclosing classes.
+지금은 둘러싸는 클래스에 대한 ClassCompiler에 대한 포인터만 저장합니다(있는 경우). 어떤 클래스의 메소드 내에 클래스 선언을 중첩하는 것은 흔하지 않은 일이지만, Lox는 그것을 지원합니다. Compiler 구조체와 마찬가지로, 이것은 ClassCompiler가 현재 가장 안쪽 클래스에서 모든 둘러싸는 클래스를 통해 연결 리스트를 형성함을 의미합니다.
 
-If we aren't inside any class declaration at all, the module variable
-`currentClass` is `NULL`. When the compiler begins compiling a class, it pushes
-a new ClassCompiler onto that implicit linked stack.
+클래스 선언 내에 전혀 없으면, 모듈 변수 `currentClass`는 `NULL`입니다. 컴파일러가 클래스 컴파일을 시작하면, 새로운 ClassCompiler를 해당 암시적 연결 스택에 푸시합니다.
 
 ^code create-class-compiler (2 before, 1 after)
 
-The memory for the ClassCompiler struct lives right on the C stack, a handy
-capability we get by writing our compiler using recursive descent. At the end of
-the class body, we pop that compiler off the stack and restore the enclosing
-one.
+ClassCompiler 구조체에 대한 메모리는 C 스택에 바로 있으며, 재귀 하강을 사용하여 컴파일러를 작성하여 얻는 편리한 기능입니다. 클래스 본문 끝에서, 해당 컴파일러를 스택에서 팝하고 둘러싸는 것을 복원합니다.
 
 ^code pop-enclosing (1 before, 1 after)
 
-When an outermost class body ends, `enclosing` will be `NULL`, so this resets
-`currentClass` to `NULL`. Thus, to see if we are inside a class -- and therefore
-inside a method -- we simply check that module variable.
+가장 바깥쪽 클래스 본문이 끝나면, `enclosing`은 `NULL`이 되므로, 이것은 `currentClass`를 `NULL`로 재설정합니다. 따라서, 클래스 내에 있는지, 따라서 메소드 내에 있는지 확인하려면, 단순히 해당 모듈 변수를 확인합니다.
 
 ^code this-outside-class (1 before, 1 after)
 
-With that, `this` outside of a class is correctly forbidden. Now our methods
-really feel like *methods* in the object-oriented sense. Accessing the receiver
-lets them affect the instance you called the method on. We're getting there!
+그것으로, 클래스 외부의 `this`는 올바르게 금지됩니다. 이제 우리 메소드는 객체 지향적 의미에서 정말로 *메소드*처럼 느껴집니다. 수신자에 액세스하면 메소드를 호출한 인스턴스에 영향을 줄 수 있습니다. 거의 다 왔습니다!
 
-## Instance Initializers
+## 인스턴스 초기화자
 
-The reason object-oriented languages tie state and behavior together -- one of
-the core tenets of the paradigm -- is to ensure that objects are always in a
-valid, meaningful state. When the only way to touch an object's state is <span
-name="through">through</span> its methods, the methods can make sure nothing
-goes awry. But that presumes the object is *already* in a proper state. What
-about when it's first created?
+객체 지향 언어가 상태와 동작을 함께 묶는 이유, 즉 패러다임의 핵심 신조 중 하나는 객체가 항상 유효하고 의미 있는 상태에 있도록 보장하는 것입니다. 객체의 상태를 건드리는 유일한 방법이 메소드를 <span
+name="through">통해서</span>일 때, 메소드는 아무것도 잘못되지 않도록 할 수 있습니다. 하지만 그것은 객체가 *이미* 적절한 상태에 있다고 가정합니다. 처음 생성될 때는 어떻습니까?
 
 <aside name="through">
 
-Of course, Lox does let outside code directly access and modify an instance's
-fields without going through its methods. This is unlike Ruby and Smalltalk,
-which completely encapsulate state inside objects. Our toy scripting language,
-alas, isn't so principled.
+물론, Lox는 외부 코드가 메소드를 통하지 않고 인스턴스의 필드에 직접 액세스하고 수정할 수 있도록 합니다. 이것은 상태를 객체 내부에 완전히 캡슐화하는 루비 및 스몰토크와는 다릅니다. 우리 장난감 스크립팅 언어는, 아아, 그렇게 원칙적이지 않습니다.
 
 </aside>
 
-Object-oriented languages ensure that brand new objects are properly set up
-through constructors, which both produce a new instance and initialize its
-state. In Lox, the runtime allocates new raw instances, and a class may declare
-an initializer to set up any fields. Initializers work mostly like normal
-methods, with a few tweaks:
+객체 지향 언어는 새로운 객체가 제대로 설정되도록 생성자를 통해 보장하며, 생성자는 새로운 인스턴스를 생성하고 상태를 초기화합니다. Lox에서는 런타임이 새로운 원시 인스턴스를 할당하고, 클래스는 필드를 설정하기 위해 초기화자를 선언할 수 있습니다. 초기화자는 몇 가지 조정 사항을 제외하고는 일반 메소드처럼 대부분 작동합니다:
 
-1.  The runtime automatically invokes the initializer method whenever an
-    instance of a class is created.
+1.  런타임은 클래스의 인스턴스가 생성될 때마다 초기화자 메소드를 자동으로 호출합니다.
 
-2.  The caller that constructs an instance always gets the instance <span
-    name="return">back</span> after the initializer finishes, regardless of what
-    the initializer function itself returns. The initializer method doesn't need
-    to explicitly return `this`.
+2.  인스턴스를 생성하는 호출자는 초기화자가 완료된 후 항상 인스턴스를 <span
+    name="return">다시</span> 받습니다. 초기화자 함수 자체가 무엇을 반환하든 상관없습니다. 초기화자 메소드는 `this`를 명시적으로 반환할 필요가 없습니다.
 
-3.  In fact, an initializer is *prohibited* from returning any value at all
-    since the value would never be seen anyway.
+3.  사실, 초기화자는 어쨌든 값이 절대 보이지 않기 때문에 어떤 값도 반환하는 것이 *금지*됩니다.
 
 <aside name="return">
 
-It's as if the initializer is implicitly wrapped in a bundle of code like this:
+초기화자는 다음과 같은 코드 묶음에 암시적으로 래핑된 것과 같습니다:
 
 ```lox
 fun create(klass) {
@@ -703,22 +465,19 @@ fun create(klass) {
 }
 ```
 
-Note how the value returned by `init()` is discarded.
+`init()`이 반환하는 값이 버려지는 것을 주목하십시오.
 
 </aside>
 
-Now that we support methods, to add initializers, we merely need to implement
-those three special rules. We'll go in order.
+이제 메소드를 지원하므로, 초기화자를 추가하려면 해당 세 가지 특별 규칙을 구현하기만 하면 됩니다. 순서대로 진행하겠습니다.
 
-### Invoking initializers
+### 초기화자 호출
 
-First, automatically calling `init()` on new instances:
+먼저, 새로운 인스턴스에서 `init()`을 자동으로 호출합니다:
 
 ^code call-init (1 before, 1 after)
 
-After the runtime allocates the new instance, we look for an `init()` method on
-the class. If we find one, we initiate a call to it. This pushes a new CallFrame
-for the initializer's closure. Say we run this program:
+런타임이 새로운 인스턴스를 할당한 후, 클래스에서 `init()` 메소드를 찾습니다. 찾으면, 그것에 대한 호출을 시작합니다. 이것은 초기화자의 클로저에 대한 새로운 CallFrame을 푸시합니다. 이 프로그램을 실행한다고 가정해 봅시다:
 
 ```lox
 class Brunch {
@@ -728,107 +487,69 @@ class Brunch {
 Brunch("eggs", "coffee");
 ```
 
-When the VM executes the call to `Brunch()`, it goes like this:
+VM이 `Brunch()`에 대한 호출을 실행할 때, 다음과 같이 진행됩니다:
 
-<img src="image/methods-and-initializers/init-call-frame.png" alt="The aligned stack windows for the Brunch() call and the corresponding init() method it forwards to." />
+<img src="image/methods-and-initializers/init-call-frame.png" alt="Brunch() 호출과 그것이 전달하는 해당 init() 메소드에 대한 정렬된 스택 창입니다." />
 
-Any arguments passed to the class when we called it are still sitting on the
-stack above the instance. The new CallFrame for the `init()` method shares that
-stack window, so those arguments implicitly get forwarded to the initializer.
+클래스를 호출할 때 전달된 모든 인수는 여전히 인스턴스 위의 스택에 있습니다. `init()` 메소드에 대한 새로운 CallFrame은 해당 스택 창을 공유하므로, 해당 인수는 암시적으로 초기화자에 전달됩니다.
 
-Lox doesn't require a class to define an initializer. If omitted, the runtime
-simply returns the new uninitialized instance. However, if there is no `init()`
-method, then it doesn't make any sense to pass arguments to the class when
-creating the instance. We make that an error.
+Lox는 클래스가 초기화자를 정의하도록 요구하지 않습니다. 생략하면, 런타임은 단순히 새로운 초기화되지 않은 인스턴스를 반환합니다. 그러나 `init()` 메소드가 없으면, 인스턴스를 생성할 때 클래스에 인수를 전달하는 것은 의미가 없습니다. 그것을 오류로 만듭니다.
 
 ^code no-init-arity-error (1 before, 1 after)
 
-When the class *does* provide an initializer, we also need to ensure that the
-number of arguments passed matches the initializer's arity. Fortunately, the
-`call()` helper does that for us already.
+클래스가 초기화자를 *제공*할 때, 전달된 인수 수가 초기화자의 인자 수와 일치하는지도 확인해야 합니다. 다행히도, `call()` 도우미가 이미 그것을 해줍니다.
 
-To call the initializer, the runtime looks up the `init()` method by name. We
-want that to be fast since it happens every time an instance is constructed.
-That means it would be good to take advantage of the string interning we've
-already implemented. To do that, the VM creates an ObjString for "init" and
-reuses it. The string lives right in the VM struct.
+초기화자를 호출하기 위해, 런타임은 이름으로 `init()` 메소드를 조회합니다. 인스턴스가 생성될 때마다 발생하므로 빠르기를 원합니다. 즉, 이미 구현한 문자열 인턴을 활용하는 것이 좋습니다. 그렇게 하기 위해, VM은 "init"에 대한 ObjString을 생성하고 재사용합니다. 문자열은 VM 구조체에 바로 있습니다.
 
 ^code vm-init-string (1 before, 1 after)
 
-We create and intern the string when the VM boots up.
+VM이 부팅될 때 문자열을 생성하고 인턴합니다.
 
 ^code init-init-string (1 before, 2 after)
 
-We want it to stick around, so the GC considers it a root.
+그것이 남아 있기를 원하므로, GC는 그것을 루트로 간주합니다.
 
 ^code mark-init-string (1 before, 1 after)
 
-Look carefully. See any bug waiting to happen? No? It's a subtle one. The
-garbage collector now reads `vm.initString`. That field is initialized from the
-result of calling `copyString()`. But copying a string allocates memory, which
-can trigger a GC. If the collector ran at just the wrong time, it would read
-`vm.initString` before it had been initialized. So, first we zero the field out.
+자세히 보십시오. 버그가 발생할 것을 보십니까? 아니요? 미묘한 것입니다. 가비지 수집기는 이제 `vm.initString`을 읽습니다. 해당 필드는 `copyString()` 호출 결과로 초기화됩니다. 하지만 문자열을 복사하면 메모리가 할당되어 GC가 트리거될 수 있습니다. 수집기가 잘못된 시간에 실행되면, 초기화되기 전에 `vm.initString`을 읽을 것입니다. 그래서, 먼저 필드를 0으로 만듭니다.
 
 ^code null-init-string (2 before, 2 after)
 
-We clear the pointer when the VM shuts down since the next line will free it.
+VM이 종료될 때 포인터를 지웁니다. 다음 줄에서 해제할 것이기 때문입니다.
 
 ^code clear-init-string (1 before, 1 after)
 
-OK, that lets us call initializers.
+좋아요, 그것으로 초기화자를 호출할 수 있습니다.
 
-### Initializer return values
+### 초기화자 반환 값
 
-The next step is ensuring that constructing an instance of a class with an
-initializer always returns the new instance, and not `nil` or whatever the body
-of the initializer returns. Right now, if a class defines an initializer, then
-when an instance is constructed, the VM pushes a call to that initializer onto
-the CallFrame stack. Then it just keeps on trucking.
+다음 단계는 초기화자가 있는 클래스의 인스턴스를 생성하면 항상 새로운 인스턴스를 반환하고, `nil`이나 초기화자 본문이 반환하는 것이 아니도록 보장하는 것입니다. 지금은 클래스가 초기화자를 정의하면, 인스턴스가 생성될 때 VM이 해당 초기화자에 대한 호출을 CallFrame 스택에 푸시합니다. 그런 다음 계속 진행합니다.
 
-The user's invocation on the class to create the instance will complete whenever
-that initializer method returns, and will leave on the stack whatever value the
-initializer puts there. That means that unless the user takes care to put
-`return this;` at the end of the initializer, no instance will come out. Not
-very helpful.
+인스턴스를 생성하기 위한 사용자의 클래스 호출은 해당 초기화자 메소드가 반환될 때마다 완료되며, 초기화자가 스택에 놓는 모든 값을 남깁니다. 즉, 사용자가 초기화자 끝에 `return this;`를 넣도록 주의하지 않으면, 인스턴스가 나오지 않을 것입니다. 별로 도움이 되지 않습니다.
 
-To fix this, whenever the front end compiles an initializer method, it will emit
-different bytecode at the end of the body to return `this` from the method
-instead of the usual implicit `nil` most functions return. In order to do
-*that*, the compiler needs to actually know when it is compiling an initializer.
-We detect that by checking to see if the name of the method we're compiling is
-"init".
+이것을 수정하기 위해, 프런트 엔드가 초기화자 메소드를 컴파일할 때마다, 대부분의 함수가 반환하는 일반적인 암시적 `nil` 대신 메소드에서 `this`를 반환하기 위해 본문 끝에 다른 바이트코드를 내보낼 것입니다. 그렇게 하려면, 컴파일러는 실제로 초기화자를 컴파일할 때를 알아야 합니다. 컴파일하는 메소드의 이름이 "init"인지 확인하여 그것을 감지합니다.
 
 ^code initializer-name (1 before, 1 after)
 
-We define a new function type to distinguish initializers from other methods.
+초기화자를 다른 메소드와 구별하기 위해 새로운 함수 유형을 정의합니다.
 
 ^code initializer-type-enum (1 before, 1 after)
 
-Whenever the compiler emits the implicit return at the end of a body, we check
-the type to decide whether to insert the initializer-specific behavior.
+컴파일러가 본문 끝에 암시적 반환을 내보낼 때마다, 유형을 확인하여 초기화자별 동작을 삽입할지 여부를 결정합니다.
 
 ^code return-this (1 before, 1 after)
 
-In an initializer, instead of pushing `nil` onto the stack before returning,
-we load slot zero, which contains the instance. This `emitReturn()` function is
-also called when compiling a `return` statement without a value, so this also
-correctly handles cases where the user does an early return inside the
-initializer.
+초기화자에서는 반환하기 전에 스택에 `nil`을 푸시하는 대신, 인스턴스를 포함하는 슬롯 0을 로드합니다. 이 `emitReturn()` 함수는 값이 없는 `return` 문을 컴파일할 때도 호출되므로, 사용자가 초기화자 내에서 조기 반환을 하는 경우도 올바르게 처리합니다.
 
-### Incorrect returns in initializers
+### 초기화자의 잘못된 반환
 
-The last step, the last item in our list of special features of initializers, is
-making it an error to try to return anything *else* from an initializer. Now
-that the compiler tracks the method type, this is straightforward.
+마지막 단계, 초기화자의 특별한 기능 목록의 마지막 항목은 초기화자에서 다른 것을 반환하려고 시도하는 것을 오류로 만드는 것입니다. 이제 컴파일러가 메소드 유형을 추적하므로, 이것은 간단합니다.
 
 ^code return-from-init (3 before, 1 after)
 
-We report an error if a `return` statement in an initializer has a value. We
-still go ahead and compile the value afterwards so that the compiler doesn't get
-confused by the trailing expression and report a bunch of cascaded errors.
+초기화자의 `return` 문에 값이 있으면 오류를 보고합니다. 컴파일러가 후행 표현식에 의해 혼동되어 일련의 연쇄 오류를 보고하지 않도록 값을 컴파일한 후에도 계속 진행합니다.
 
-Aside from inheritance, which we'll get to [soon][super], we now have a
-fairly full-featured class system working in clox.
+[곧][super] 다룰 상속을 제외하고, 이제 clox에서 상당히 완전한 기능을 갖춘 클래스 시스템이 작동합니다.
 
 ```lox
 class CoffeeMaker {
@@ -848,183 +569,112 @@ var maker = CoffeeMaker("coffee and chicory");
 maker.brew();
 ```
 
-Pretty fancy for a C program that would fit on an old <span
-name="floppy">floppy</span> disk.
+오래된 <span
+name="floppy">플로피</span> 디스크에 들어갈 C 프로그램치고는 꽤 멋집니다.
 
 <aside name="floppy">
 
-I acknowledge that "floppy disk" may no longer be a useful size reference for
-current generations of programmers. Maybe I should have said "a few tweets" or
-something.
+"플로피 디스크"가 현재 세대의 프로그래머에게 더 이상 유용한 크기 참조가 아닐 수 있음을 인정합니다. 아마도 "몇 개의 트윗"이라고 말했어야 했을 것입니다.
 
 </aside>
 
-## Optimized Invocations
+## 최적화된 호출
 
-Our VM correctly implements the language's semantics for method calls and
-initializers. We could stop here. But the main reason we are building an entire
-second implementation of Lox from scratch is to execute faster than our old Java
-interpreter. Right now, method calls even in clox are slow.
+우리 VM은 메소드 호출 및 초기화자에 대한 언어의 의미를 올바르게 구현합니다. 여기서 멈출 수 있습니다. 하지만 Lox의 두 번째 구현을 처음부터 구축하는 주된 이유는 이전 자바 인터프리터보다 더 빠르게 실행하기 위함입니다. 지금은 clox의 메소드 호출조차도 느립니다.
 
-Lox's semantics define a method invocation as two operations -- accessing the
-method and then calling the result. Our VM must support those as separate
-operations because the user *can* separate them. You can access a method without
-calling it and then invoke the bound method later. Nothing we've implemented so
-far is unnecessary.
+Lox의 의미는 메소드 호출을 두 가지 작업, 즉 메소드 액세스와 결과 호출로 정의합니다. 사용자가 작업을 분리할 *수 있기* 때문에, 우리 VM은 그것들을 별도의 작업으로 지원해야 합니다. 호출하지 않고 메소드에 액세스한 다음 나중에 바인딩된 메소드를 호출할 수 있습니다. 지금까지 구현한 것 중 불필요한 것은 없습니다.
 
-But *always* executing those as separate operations has a significant cost.
-Every single time a Lox program accesses and invokes a method, the runtime
-heap allocates a new ObjBoundMethod, initializes its fields, then pulls them
-right back out. Later, the GC has to spend time freeing all of those ephemeral
-bound methods.
+하지만 *항상* 그것들을 별도의 작업으로 실행하는 것은 상당한 비용이 듭니다. Lox 프로그램이 메소드를 액세스하고 호출할 때마다, 런타임은 새로운 ObjBoundMethod를 힙 할당하고, 필드를 초기화한 다음, 즉시 다시 꺼냅니다. 나중에 GC는 모든 임시 바인딩된 메소드를 해제하는 데 시간을 소비해야 합니다.
 
-Most of the time, a Lox program accesses a method and then immediately calls it.
-The bound method is created by one bytecode instruction and then consumed by the
-very next one. In fact, it's so immediate that the compiler can even textually
-*see* that it's happening -- a dotted property access followed by an opening
-parenthesis is most likely a method call.
+대부분의 경우, Lox 프로그램은 메소드를 액세스한 다음 즉시 호출합니다. 바인딩된 메소드는 하나의 바이트코드 명령어로 생성된 다음 바로 다음 명령어로 소비됩니다. 사실, 너무 즉각적이어서 컴파일러는 텍스트적으로 *볼* 수도 있습니다. 점으로 된 속성 액세스 뒤에 여는 괄호가 오는 것은 대부분 메소드 호출입니다.
 
-Since we can recognize this pair of operations at compile time, we have the
-opportunity to emit a <span name="super">new, special</span> instruction that
-performs an optimized method call.
+컴파일 타임에 이 작업 쌍을 인식할 수 있으므로, 최적화된 메소드 호출을 수행하는 <span name="super">새로운, 특별한</span> 명령어를 내보낼 기회가 있습니다.
 
-We start in the function that compiles dotted property expressions.
+점으로 된 속성 표현식을 컴파일하는 함수에서 시작합니다.
 
 <aside name="super" class="bottom">
 
-If you spend enough time watching your bytecode VM run, you'll notice it often
-executes the same series of bytecode instructions one after the other. A classic
-optimization technique is to define a new single instruction called a
-**superinstruction** that fuses those into a single instruction with the same
-behavior as the entire sequence.
+바이트코드 VM이 실행되는 것을 충분히 오래 지켜보면, 종종 동일한 바이트코드 명령어 시리즈를 차례로 실행하는 것을 알 수 있습니다. 고전적인 최적화 기술은 전체 시퀀스와 동일한 동작을 가진 단일 명령어로 융합하는 **슈퍼 명령어**라는 새로운 단일 명령어를 정의하는 것입니다.
 
-One of the largest performance drains in a bytecode interpreter is the overhead
-of decoding and dispatching each instruction. Fusing several instructions into
-one eliminates some of that.
+바이트코드 인터프리터에서 가장 큰 성능 저하 중 하나는 각 명령어를 디코딩하고 디스패치하는 오버헤드입니다. 여러 명령어를 하나로 융합하면 그 중 일부가 제거됩니다.
 
-The challenge is determining *which* instruction sequences are common enough to
-benefit from this optimization. Every new superinstruction claims an opcode for
-its own use and there are only so many of those to go around. Add too many, and
-you'll need a larger encoding for opcodes, which then increases code size and
-makes decoding *all* instructions slower.
+과제는 *어떤* 명령어 시퀀스가 이 최적화의 이점을 얻을 만큼 충분히 일반적인지 결정하는 것입니다. 모든 새로운 슈퍼 명령어는 자체 용도로 옵코드를 사용하며, 사용할 수 있는 옵코드는 한정되어 있습니다. 너무 많이 추가하면, 옵코드에 더 큰 인코딩이 필요하게 되어 *모든* 명령어의 디코딩이 느려집니다.
 
 </aside>
 
 ^code parse-call (3 before, 1 after)
 
-After the compiler has parsed the property name, we look for a left parenthesis.
-If we match one, we switch to a new code path. There, we compile the argument
-list exactly like we do when compiling a call expression. Then we emit a single
-new `OP_INVOKE` instruction. It takes two operands:
+컴파일러가 속성 이름을 구문 분석한 후, 왼쪽 괄호를 찾습니다. 일치하면 새로운 코드 경로로 전환합니다. 거기서, 호출 표현식을 컴파일할 때와 정확히 동일하게 인수 목록을 컴파일합니다. 그런 다음 단일 새로운 `OP_INVOKE` 명령어를 내보냅니다. 두 개의 피연산자를 사용합니다:
 
-1.  The index of the property name in the constant table.
+1.  상수 테이블의 속성 이름 인덱스.
 
-2.  The number of arguments passed to the method.
+2.  메소드에 전달된 인수 수.
 
-In other words, this single instruction combines the operands of the
-`OP_GET_PROPERTY` and `OP_CALL` instructions it replaces, in that order. It
-really is a fusion of those two instructions. Let's define it.
+즉, 이 단일 명령어는 대체하는 `OP_GET_PROPERTY` 및 `OP_CALL` 명령어의 피연산자를 순서대로 결합합니다. 그것은 정말로 해당 두 명령어의 융합입니다. 정의해 봅시다.
 
 ^code invoke-op (1 before, 1 after)
 
-And add it to the disassembler:
+그리고 디스어셈블러에 추가합니다:
 
 ^code disassemble-invoke (2 before, 1 after)
 
-This is a new, special instruction format, so it needs a little custom
-disassembly logic.
+이것은 새로운, 특별한 명령어 형식이므로, 약간의 사용자 정의 디스어셈블리 논리가 필요합니다.
 
 ^code invoke-instruction
 
-We read the two operands and then print out both the method name and the
-argument count. Over in the interpreter's bytecode dispatch loop is where the
-real action begins.
+두 피연산자를 읽은 다음 메소드 이름과 인수 수를 모두 인쇄합니다. 인터프리터의 바이트코드 디스패치 루프에서 실제 작업이 시작됩니다.
 
 ^code interpret-invoke (1 before, 1 after)
 
-Most of the work happens in `invoke()`, which we'll get to. Here, we look up the
-method name from the first operand and then read the argument count operand.
-Then we hand off to `invoke()` to do the heavy lifting. That function returns
-`true` if the invocation succeeds. As usual, a `false` return means a runtime
-error occurred. We check for that here and abort the interpreter if disaster has
-struck.
+대부분의 작업은 `invoke()`에서 발생하며, 곧 다룰 것입니다. 여기서, 첫 번째 피연산자에서 메소드 이름을 조회한 다음 인수 수 피연산자를 읽습니다. 그런 다음 무거운 작업을 수행하기 위해 `invoke()`에 전달합니다. 해당 함수는 호출이 성공하면 `true`를 반환합니다. 평소와 같이, `false` 반환은 런타임 오류가 발생했음을 의미합니다. 여기서 그것을 확인하고 재앙이 닥치면 인터프리터를 중단합니다.
 
-Finally, assuming the invocation succeeded, then there is a new CallFrame on the
-stack, so we refresh our cached copy of the current frame in `frame`.
+마지막으로, 호출이 성공했다고 가정하면, 스택에 새로운 CallFrame이 있으므로, `frame`에서 현재 프레임의 캐시된 복사본을 새로 고칩니다.
 
-The interesting work happens here:
+흥미로운 작업은 여기서 발생합니다:
 
 ^code invoke
 
-First we grab the receiver off the stack. The arguments passed to the method are
-above it on the stack, so we peek that many slots down. Then it's a simple
-matter to cast the object to an instance and invoke the method on it.
+먼저 스택에서 수신자를 가져옵니다. 메소드에 전달된 인수는 스택에서 그 위에 있으므로, 해당 수의 슬롯을 아래로 들여다봅니다. 그런 다음 객체를 인스턴스로 캐스팅하고 메소드를 호출하는 것은 간단한 문제입니다.
 
-That does assume the object *is* an instance. As with `OP_GET_PROPERTY`
-instructions, we also need to handle the case where a user incorrectly tries to
-call a method on a value of the wrong type.
+그것은 객체가 *인스턴스*라고 가정합니다. `OP_GET_PROPERTY` 명령어와 마찬가지로, 사용자가 잘못된 유형의 값에서 메소드를 잘못 호출하려고 시도하는 경우도 처리해야 합니다.
 
 ^code invoke-check-type (1 before, 1 after)
 
-<span name="helper">That's</span> a runtime error, so we report that and bail
-out. Otherwise, we get the instance's class and jump over to this other new
-utility function:
+<span name="helper">그것은</span> 런타임 오류이므로, 보고하고 빠져나옵니다. 그렇지 않으면, 인스턴스의 클래스를 가져와 다른 새로운 유틸리티 함수로 점프합니다:
 
 <aside name="helper">
 
-As you can guess by now, we split this code into a separate function because
-we're going to reuse it later -- in this case for `super` calls.
+지금쯤 추측할 수 있듯이, 나중에 재사용하기 위해 이 코드를 별도의 함수로 분할했습니다. 이 경우 `super` 호출을 위해.
 
 </aside>
 
 ^code invoke-from-class
 
-This function combines the logic of how the VM implements `OP_GET_PROPERTY` and
-`OP_CALL` instructions, in that order. First we look up the method by name in
-the class's method table. If we don't find one, we report that runtime error and
-exit.
+이 함수는 VM이 `OP_GET_PROPERTY` 및 `OP_CALL` 명령어를 구현하는 방식을 순서대로 결합합니다. 먼저 클래스의 메소드 테이블에서 이름으로 메소드를 조회합니다. 찾지 못하면 런타임 오류를 보고하고 종료합니다.
 
-Otherwise, we take the method's closure and push a call to it onto the CallFrame
-stack. We don't need to heap allocate and initialize an ObjBoundMethod. In fact,
-we don't even need to <span name="juggle">juggle</span> anything on the stack.
-The receiver and method arguments are already right where they need to be.
+그렇지 않으면, 메소드의 클로저를 가져와 CallFrame 스택에 호출을 푸시합니다. ObjBoundMethod를 힙 할당하고 초기화할 필요가 없습니다. 사실, 스택에서 아무것도 <span name="juggle">저글링</span>할 필요조차 없습니다. 수신자와 메소드 인수는 이미 필요한 곳에 있습니다.
 
 <aside name="juggle">
 
-This is a key reason *why* we use stack slot zero to store the receiver -- it's
-how the caller already organizes the stack for a method call. An efficient
-calling convention is an important part of a bytecode VM's performance story.
+이것이 스택 슬롯 0을 사용하여 수신자를 저장하는 *이유*의 핵심입니다. 호출자가 메소드 호출을 위해 스택을 구성하는 방식입니다. 효율적인 호출 규칙은 바이트코드 VM의 성능 스토리의 중요한 부분입니다.
 
 </aside>
 
-If you fire up the VM and run a little program that calls methods now, you
-should see the exact same behavior as before. But, if we did our job right, the
-*performance* should be much improved. I wrote a little microbenchmark that
-does a batch of 10,000 method calls. Then it tests how many of these batches it
-can execute in 10 seconds. On my computer, without the new `OP_INVOKE`
-instruction, it got through 1,089 batches. With this new optimization, it
-finished 8,324 batches in the same time. That's *7.6 times faster*, which is a
-huge improvement when it comes to programming language optimization.
+지금 VM을 실행하고 메소드를 호출하는 작은 프로그램을 실행하면, 이전과 정확히 동일한 동작을 볼 수 있습니다. 하지만, 우리가 일을 제대로 했다면, *성능*은 훨씬 향상되어야 합니다. 10,000번의 메소드 호출 배치를 수행하는 작은 마이크로벤치마크를 작성했습니다. 그런 다음 10초 안에 이러한 배치를 몇 번이나 실행할 수 있는지 테스트합니다. 제 컴퓨터에서는 새로운 `OP_INVOKE` 명령어 없이 1,089개의 배치를 통과했습니다. 이 새로운 최적화로, 동일한 시간에 8,324개의 배치를 완료했습니다. 그것은 *7.6배 더 빠르며*, 프로그래밍 언어 최적화와 관련하여 엄청난 개선입니다.
 
 <span name="pat"></span>
 
 <aside name="pat">
 
-We shouldn't pat ourselves on the back *too* firmly. This performance
-improvement is relative to our own unoptimized method call implementation which
-was quite slow. Doing a heap allocation for every single method call isn't going
-to win any races.
+우리는 우리 자신을 *너무* 세게 칭찬해서는 안 됩니다. 이 성능 개선은 매우 느렸던 우리 자신의 최적화되지 않은 메소드 호출 구현에 대한 상대적인 것입니다. 모든 단일 메소드 호출에 대해 힙 할당을 하는 것은 어떤 경쟁에서도 이기지 못할 것입니다.
 
 </aside>
 
-<img src="image/methods-and-initializers/benchmark.png" alt="Bar chart comparing the two benchmark results." />
+<img src="image/methods-and-initializers/benchmark.png" alt="두 벤치마크 결과를 비교하는 막대 차트입니다." />
 
-### Invoking fields
+### 필드 호출
 
-The fundamental creed of optimization is: "Thou shalt not break correctness."
-<span name="monte">Users</span> like it when a language implementation gives
-them an answer faster, but only if it's the *right* answer. Alas, our
-implementation of faster method invocations fails to uphold that principle:
+최적화의 기본 신조는 "정확성을 깨뜨리지 말라"입니다. <span name="monte">사용자</span>는 언어 구현이 더 빠른 답을 줄 때 좋아하지만, *올바른* 답일 때만 그렇습니다. 아아, 더 빠른 메소드 호출의 우리 구현은 그 원칙을 지키지 못합니다:
 
 ```lox
 class Oops {
@@ -1041,241 +691,118 @@ var oops = Oops();
 oops.field();
 ```
 
-The last line looks like a method call. The compiler thinks that it is and
-dutifully emits an `OP_INVOKE` instruction for it. However, it's not. What is
-actually happening is a *field* access that returns a function which then gets
-called. Right now, instead of executing that correctly, our VM reports a runtime
-error when it can't find a method named "field".
+마지막 줄은 메소드 호출처럼 보입니다. 컴파일러는 그것이 그렇다고 생각하고 충실하게 `OP_INVOKE` 명령어를 내보냅니다. 그러나 그렇지 않습니다. 실제로 일어나고 있는 일은 함수를 반환하는 *필드* 액세스이며, 그런 다음 호출됩니다. 지금은 그것을 올바르게 실행하는 대신, VM이 "field"라는 이름의 메소드를 찾을 수 없을 때 런타임 오류를 보고합니다.
 
 <aside name="monte">
 
-There are cases where users may be satisfied when a program sometimes returns
-the wrong answer in return for running significantly faster or with a better
-bound on the performance. These are the field of [**Monte Carlo
-algorithms**][monte]. For some use cases, this is a good trade-off.
+사용자가 훨씬 더 빠르게 실행되거나 성능에 더 나은 경계를 갖는 대가로 프로그램이 때때로 잘못된 답을 반환하는 것에 만족하는 경우가 있습니다. 이것들은 [**몬테카를로 알고리즘**][monte]의 분야입니다. 일부 사용 사례의 경우, 이것은 좋은 절충안입니다.
 
 [monte]: https://en.wikipedia.org/wiki/Monte_Carlo_algorithm
 
-The important part, though, is that the user is *choosing* to apply one of these
-algorithms. We language implementers can't unilaterally decide to sacrifice
-their program's correctness.
+중요한 부분은, 사용자가 이러한 알고리즘 중 하나를 적용하기로 *선택*한다는 것입니다. 우리 언어 구현자는 일방적으로 프로그램의 정확성을 희생하기로 결정할 수 없습니다.
 
 </aside>
 
-Earlier, when we implemented `OP_GET_PROPERTY`, we handled both field and method
-accesses. To squash this new bug, we need to do the same thing for `OP_INVOKE`.
+이전에 `OP_GET_PROPERTY`를 구현했을 때, 필드 및 메소드 액세스를 모두 처리했습니다. 이 새로운 버그를 해결하려면, `OP_INVOKE`에 대해서도 동일한 작업을 수행해야 합니다.
 
 ^code invoke-field (1 before, 1 after)
 
-Pretty simple fix. Before looking up a method on the instance's class, we look
-for a field with the same name. If we find a field, then we store it on the
-stack in place of the receiver, *under* the argument list. This is how
-`OP_GET_PROPERTY` behaves since the latter instruction executes before a
-subsequent parenthesized list of arguments has been evaluated.
+꽤 간단한 수정입니다. 인스턴스의 클래스에서 메소드를 조회하기 전에, 동일한 이름의 필드를 찾습니다. 필드를 찾으면, 수신자 대신 스택에 저장합니다. 인수 목록 *아래*에 있습니다. 이것이 `OP_GET_PROPERTY`가 동작하는 방식입니다. 후자 명령어는 후속 괄호로 묶인 인수 목록이 평가되기 전에 실행되기 때문입니다.
 
-Then we try to call that field's value like the callable that it hopefully is.
-The `callValue()` helper will check the value's type and call it as appropriate
-or report a runtime error if the field's value isn't a callable type like a
-closure.
+그런 다음 해당 필드의 값을 바라건대 호출 가능한 것으로 호출하려고 시도합니다. `callValue()` 도우미는 값의 유형을 확인하고 적절하게 호출하거나 필드의 값이 클로저와 같은 호출 가능한 유형이 아닌 경우 런타임 오류를 보고합니다.
 
-That's all it takes to make our optimization fully safe. We do sacrifice a
-little performance, unfortunately. But that's the price you have to pay
-sometimes. You occasionally get frustrated by optimizations you *could* do if
-only the language wouldn't allow some annoying corner case. But, as language
-<span name="designer">implementers</span>, we have to play the game we're given.
+그것만으로도 최적화를 완전히 안전하게 만들 수 있습니다. 불행히도 약간의 성능을 희생합니다. 하지만 때로는 지불해야 하는 대가입니다. 언어가 성가신 코너 케이스를 허용하지 않았다면 *할 수 있는* 최적화에 좌절할 때가 있습니다. 하지만, 언어 <span name="designer">구현자</span>로서, 우리는 주어진 게임을 해야 합니다.
 
 <aside name="designer">
 
-As language *designers*, our role is very different. If we do control the
-language itself, we may sometimes choose to restrict or change the language in
-ways that enable optimizations. Users want expressive languages, but they also
-want fast implementations. Sometimes it is good language design to sacrifice a
-little power if you can give them perf in return.
+언어 *설계자*로서, 우리의 역할은 매우 다릅니다. 언어 자체를 제어한다면, 때로는 최적화를 가능하게 하는 방식으로 언어를 제한하거나 변경하기로 선택할 수 있습니다. 사용자는 표현력이 풍부한 언어를 원하지만, 빠른 구현도 원합니다. 때로는 성능을 대가로 약간의 힘을 희생하는 것이 좋은 언어 디자인입니다.
 
 </aside>
 
-The code we wrote here follows a typical pattern in optimization:
+여기서 작성한 코드는 최적화의 일반적인 패턴을 따릅니다:
 
-1.  Recognize a common operation or sequence of operations that is performance
-    critical. In this case, it is a method access followed by a call.
+1.  성능에 중요한 일반적인 작업 또는 작업 시퀀스를 인식합니다. 이 경우, 메소드 액세스 뒤에 호출이 오는 것입니다.
 
-2.  Add an optimized implementation of that pattern. That's our `OP_INVOKE`
-    instruction.
+2.  해당 패턴의 최적화된 구현을 추가합니다. 그것이 우리의 `OP_INVOKE` 명령어입니다.
 
-3.  Guard the optimized code with some conditional logic that validates that the
-    pattern actually applies. If it does, stay on the fast path. Otherwise, fall
-    back to a slower but more robust unoptimized behavior. Here, that means
-    checking that we are actually calling a method and not accessing a field.
+3.  패턴이 실제로 적용되는지 확인하는 일부 조건부 논리로 최적화된 코드를 보호합니다. 그렇다면 빠른 경로를 유지합니다. 그렇지 않으면, 더 느리지만 더 강력한 최적화되지 않은 동작으로 대체합니다. 여기서, 그것은 실제로 메소드를 호출하고 필드에 액세스하지 않는지 확인하는 것을 의미합니다.
 
-As your language work moves from getting the implementation working *at all* to
-getting it to work *faster*, you will find yourself spending more and more
-time looking for patterns like this and adding guarded optimizations for them.
-Full-time VM engineers spend much of their careers in this loop.
+언어 작업이 구현을 *전혀* 작동시키는 것에서 *더 빠르게* 작동시키는 것으로 이동함에 따라, 이와 같은 패턴을 찾고 그것들에 대한 보호된 최적화를 추가하는 데 점점 더 많은 시간을 보내게 될 것입니다. 풀타임 VM 엔지니어는 경력의 많은 부분을 이 루프에서 보냅니다.
 
-But we can stop here for now. With this, clox now supports most of the features
-of an object-oriented programming language, and with respectable performance.
+하지만 지금은 여기서 멈출 수 있습니다. 이것으로, clox는 이제 객체 지향 프로그래밍 언어의 대부분의 기능을 지원하며, 상당한 성능을 제공합니다.
 
 <div class="challenges">
 
-## Challenges
+## 도전 과제
 
-1.  The hash table lookup to find a class's `init()` method is constant time,
-    but still fairly slow. Implement something faster. Write a benchmark and
-    measure the performance difference.
+1.  클래스의 `init()` 메소드를 찾는 해시 테이블 조회는 상수 시간이지만, 여전히 상당히 느립니다. 더 빠른 것을 구현하십시오. 벤치마크를 작성하고 성능 차이를 측정하십시오.
 
-1.  In a dynamically typed language like Lox, a single callsite may invoke a
-    variety of methods on a number of classes throughout a program's execution.
-    Even so, in practice, most of the time a callsite ends up calling the exact
-    same method on the exact same class for the duration of the run. Most calls
-    are actually not polymorphic even if the language says they can be.
+1.  Lox와 같은 동적으로 타입이 지정된 언어에서는 단일 호출 사이트가 프로그램 실행 중에 여러 클래스에서 다양한 메소드를 호출할 수 있습니다. 그럼에도 불구하고, 실제로는 대부분의 경우 호출 사이트는 실행 기간 동안 정확히 동일한 클래스에서 정확히 동일한 메소드를 호출하게 됩니다. 언어가 그럴 수 있다고 말하더라도 대부분의 호출은 실제로 다형성이 아닙니다.
 
-    How do advanced language implementations optimize based on that observation?
+    고급 언어 구현은 해당 관찰을 기반으로 어떻게 최적화합니까?
 
-1.  When interpreting an `OP_INVOKE` instruction, the VM has to do two hash
-    table lookups. First, it looks for a field that could shadow a method, and
-    only if that fails does it look for a method. The former check is rarely
-    useful -- most fields do not contain functions. But it is *necessary*
-    because the language says fields and methods are accessed using the same
-    syntax, and fields shadow methods.
+1.  `OP_INVOKE` 명령어를 해석할 때, VM은 두 번의 해시 테이블 조회를 해야 합니다. 먼저, 메소드를 가릴 수 있는 필드를 찾고, 실패한 경우에만 메소드를 찾습니다. 전자의 확인은 거의 유용하지 않습니다. 대부분의 필드에는 함수가 포함되어 있지 않습니다. 하지만 언어가 필드와 메소드가 동일한 구문을 사용하여 액세스되고 필드가 메소드를 가린다고 말하기 때문에 *필수적*입니다.
 
-    That is a language *choice* that affects the performance of our
-    implementation. Was it the right choice? If Lox were your language, what
-    would you do?
+    그것은 우리 구현의 성능에 영향을 미치는 언어 *선택*입니다. 올바른 선택이었습니까? Lox가 당신의 언어였다면, 어떻게 하시겠습니까?
 
 </div>
 
 <div class="design-note">
 
-## Design Note: Novelty Budget
+## 디자인 노트: 참신함 예산
 
-I still remember the first time I wrote a tiny BASIC program on a TRS-80 and
-made a computer do something it hadn't done before. It felt like a superpower.
-The first time I cobbled together just enough of a parser and interpreter to let
-me write a tiny program in *my own language* that made a computer do a thing was
-like some sort of higher-order meta-superpower. It was and remains a wonderful
-feeling.
+TRS-80에서 작은 BASIC 프로그램을 처음 작성하고 컴퓨터가 이전에 하지 않았던 일을 하게 했을 때를 아직도 기억합니다. 초능력처럼 느껴졌습니다. 컴퓨터가 어떤 일을 하게 하는 *나만의 언어*로 작은 프로그램을 작성할 수 있을 만큼의 파서와 인터프리터를 처음으로 급조했을 때는 어떤 고차원적인 메타 초능력 같았습니다. 그것은 멋진 느낌이었고 지금도 그렇습니다.
 
-I realized I could design a language that looked and behaved however I chose. It
-was like I'd been going to a private school that required uniforms my whole life
-and then one day transferred to a public school where I could wear whatever I
-wanted. I don't need to use curly braces for blocks? I can use something other
-than an equals sign for assignment? I can do objects without classes? Multiple
-inheritance *and* multimethods? A dynamic language that overloads statically, by
-arity?
+저는 제가 선택한 대로 보이고 동작하는 언어를 디자인할 수 있다는 것을 깨달았습니다. 평생 교복이 필요한 사립학교에 다니다가 어느 날 원하는 것을 입을 수 있는 공립학교로 전학 간 것 같았습니다. 블록에 중괄호를 사용할 필요가 없다고요? 할당에 등호 이외의 것을 사용할 수 있다고 요? 클래스 없이 객체를 할 수 있다고 요? 다중 상속 *과* 다중 메소드? 인자 수에 따라 정적으로 오버로드하는 동적 언어?
 
-Naturally, I took that freedom and ran with it. I made the weirdest, most
-arbitrary language design decisions. Apostrophes for generics. No commas between
-arguments. Overload resolution that can fail at runtime. I did things
-differently just for difference's sake.
+당연히, 저는 그 자유를 가지고 달려갔습니다. 가장 이상하고, 가장 임의적인 언어 디자인 결정을 내렸습니다. 제네릭에 대한 아포스트로피. 인수 사이에 쉼표 없음. 런타임에 실패할 수 있는 오버로드 해결. 저는 단지 차이를 위해 다르게 했습니다.
 
-This is a very fun experience that I highly recommend. We need more weird,
-avant-garde programming languages. I want to see more art languages. I still
-make oddball toy languages for fun sometimes.
+이것은 제가 강력히 추천하는 매우 재미있는 경험입니다. 더 이상하고, 아방가르드한 프로그래밍 언어가 필요합니다. 더 많은 예술 언어를 보고 싶습니다. 저는 여전히 재미로 이상한 장난감 언어를 만듭니다.
 
-*However*, if your goal is success where "success" is defined as a large number
-of users, then your priorities must be different. In that case, your primary
-goal is to have your language loaded into the brains of as many people as
-possible. That's *really hard*. It takes a lot of human effort to move a
-language's syntax and semantics from a computer into trillions of neurons.
+*그러나*, "성공"이 많은 사용자로 정의되는 성공이 목표라면, 우선 순위가 달라야 합니다. 그 경우, 주요 목표는 가능한 한 많은 사람들의 뇌에 언어를 로드하는 것입니다. 그것은 *정말 어렵습니다*. 언어의 구문과 의미를 컴퓨터에서 수조 개의 뉴런으로 옮기는 데는 많은 인간의 노력이 필요합니다.
 
-Programmers are naturally conservative with their time and cautious about what
-languages are worth uploading into their wetware. They don't want to waste their
-time on a language that ends up not being useful to them. As a language
-designer, your goal is thus to give them as much language power as you can with
-as little required learning as possible.
+프로그래머는 자연스럽게 시간을 보수적으로 사용하고 어떤 언어가 자신의 습식웨어에 업로드할 가치가 있는지에 대해 신중합니다. 그들은 자신에게 유용하지 않은 언어에 시간을 낭비하고 싶어하지 않습니다. 언어 설계자로서, 당신의 목표는 가능한 한 적은 학습으로 가능한 한 많은 언어 능력을 제공하는 것입니다.
 
-One natural approach is *simplicity*. The fewer concepts and features your
-language has, the less total volume of stuff there is to learn. This is one of
-the reasons minimal <span name="dynamic">scripting</span> languages often find
-success even though they aren't as powerful as the big industrial languages --
-they are easier to get started with, and once they are in someone's brain, the
-user wants to keep using them.
+한 가지 자연스러운 접근 방식은 *단순성*입니다. 언어에 개념과 기능이 적을수록, 배워야 할 것의 총량이 줄어듭니다. 이것이 최소한의 <span name="dynamic">스크립팅</span> 언어가 대규모 산업 언어만큼 강력하지 않더라도 종종 성공을 거두는 이유 중 하나입니다. 시작하기가 더 쉽고, 일단 누군가의 뇌에 들어가면 사용자는 계속 사용하고 싶어합니다.
 
 <aside name="dynamic">
 
-In particular, this is a big advantage of dynamically typed languages. A static
-language requires you to learn *two* languages -- the runtime semantics and the
-static type system -- before you can get to the point where you are making the
-computer do stuff. Dynamic languages require you to learn only the former.
+특히, 이것은 동적으로 타입이 지정된 언어의 큰 장점입니다. 정적 언어는 컴퓨터가 어떤 일을 하게 하는 지점에 도달하기 전에 *두* 언어, 즉 런타임 의미와 정적 타입 시스템을 배워야 합니다. 동적 언어는 전자만 배우면 됩니다.
 
-Eventually, programs get big enough that the value of static analysis pays for
-the effort to learn that second static language, but the value proposition isn't
-as obvious at the outset.
+결국, 프로그램이 충분히 커지면 정적 분석의 가치가 해당 두 번째 정적 언어를 배우는 노력을 보상하지만, 처음에는 가치 제안이 그다지 명확하지 않습니다.
 
 </aside>
 
-The problem with simplicity is that simply cutting features often sacrifices
-power and expressiveness. There is an art to finding features that punch above
-their weight, but often minimal languages simply do less.
+단순성의 문제는 단순히 기능을 잘라내는 것이 종종 힘과 표현력을 희생한다는 것입니다. 무게보다 더 큰 힘을 발휘하는 기능을 찾는 기술이 있지만, 종종 최소한의 언어는 단순히 덜 합니다.
 
-There is another path that avoids much of that problem. The trick is to realize
-that a user doesn't have to load your entire language into their head, *just the
-part they don't already have in there*. As I mentioned in an [earlier design
-note][note], learning is about transferring the *delta* between what they
-already know and what they need to know.
+그 문제의 대부분을 피하는 또 다른 길이 있습니다. 트릭은 사용자가 전체 언어를 머릿속에 로드할 필요가 없다는 것을 깨닫는 것입니다. *이미 가지고 있지 않은 부분만* 로드하면 됩니다. [이전 디자인 노트][note]에서 언급했듯이, 학습은 이미 알고 있는 것과 알아야 할 것 사이의 *델타*를 전달하는 것에 관한 것입니다.
 
 [note]: parsing-expressions.html#design-note
 
-Many potential users of your language already know some other programming
-language. Any features your language shares with that language are essentially
-"free" when it comes to learning. It's already in their head, they just have to
-recognize that your language does the same thing.
+언어의 잠재적 사용자 중 다수는 이미 다른 프로그래밍 언어를 알고 있습니다. 언어가 해당 언어와 공유하는 모든 기능은 학습과 관련하여 본질적으로 "무료"입니다. 이미 머릿속에 있으므로, 언어가 동일한 작업을 수행한다는 것을 인식하기만 하면 됩니다.
 
-In other words, *familiarity* is another key tool to lower the adoption cost of
-your language. Of course, if you fully maximize that attribute, the end result
-is a language that is completely identical to some existing one. That's not a
-recipe for success, because at that point there's no incentive for users to
-switch to your language at all.
+즉, *친숙함*은 언어의 채택 비용을 낮추는 또 다른 핵심 도구입니다. 물론, 해당 속성을 완전히 최대화하면, 최종 결과는 기존 언어와 완전히 동일한 언어입니다. 그것은 성공의 비결이 아닙니다. 그 시점에는 사용자가 언어를 전환할 인센티브가 전혀 없기 때문입니다.
 
-So you do need to provide some compelling differences. Some things your language
-can do that other languages can't, or at least can't do as well. I believe this
-is one of the fundamental balancing acts of language design: similarity to other
-languages lowers learning cost, while divergence raises the compelling
-advantages.
+그래서 설득력 있는 차이점을 제공해야 합니다. 언어가 다른 언어가 할 수 없는, 또는 적어도 잘 할 수 없는 몇 가지를 할 수 있어야 합니다. 저는 이것이 언어 디자인의 근본적인 균형 잡기 중 하나라고 생각합니다: 다른 언어와의 유사성은 학습 비용을 낮추고, 차별화는 설득력 있는 이점을 높입니다.
 
-I think of this balancing act in terms of a <span name="idiosyncracy">**novelty
-budget**</span>, or as Steve Klabnik calls it, a "[strangeness budget][]". Users
-have a low threshold for the total amount of new stuff they are willing to
-accept to learn a new language. Exceed that, and they won't show up.
+저는 이 균형 잡기를 <span name="idiosyncracy">**참신함 예산**</span>의 관점에서 생각합니다. 또는 Steve Klabnik이 말했듯이, "[이상함 예산][]"입니다. 사용자는 새로운 언어를 배우기 위해 기꺼이 받아들일 새로운 것의 총량에 대한 낮은 임계값을 가지고 있습니다. 그것을 초과하면, 그들은 나타나지 않을 것입니다.
 
 [strangeness budget]: https://words.steveklabnik.com/the-language-strangeness-budget
 
 <aside name="idiosyncracy">
 
-A related concept in psychology is [**idiosyncrasy credit**][idiosyncracy], the
-idea that other people in society grant you a finite amount of deviations from
-social norms. You earn credit by fitting in and doing in-group things, which you
-can then spend on oddball activities that might otherwise raise eyebrows. In
-other words, demonstrating that you are "one of the good ones" gives you license
-to raise your freak flag, but only so far.
+심리학의 관련 개념은 [**특이성 크레딧**][idiosyncracy]이며, 사회의 다른 사람들이 사회적 규범에서 벗어나는 유한한 양을 허용한다는 아이디어입니다. 그룹 내 활동에 참여하고 그룹 내 활동을 함으로써 크레딧을 얻고, 그렇지 않으면 눈살을 찌푸리게 할 수 있는 이상한 활동에 사용할 수 있습니다. 즉, "좋은 사람 중 하나"임을 보여주는 것이 괴짜 깃발을 올릴 수 있는 허가를 주지만, 어느 정도까지만입니다.
 
 [idiosyncracy]: https://en.wikipedia.org/wiki/Idiosyncrasy_credit
 
 </aside>
 
-Anytime you add something new to your language that other languages don't have,
-or anytime your language does something other languages do in a different way,
-you spend some of that budget. That's OK -- you *need* to spend it to make your
-language compelling. But your goal is to spend it *wisely*. For each feature or
-difference, ask yourself how much compelling power it adds to your language and
-then evaluate critically whether it pays its way. Is the change so valuable that
-it is worth blowing some of your novelty budget?
+다른 언어에는 없는 새로운 것을 언어에 추가할 때마다, 또는 언어가 다른 언어가 다른 방식으로 하는 것을 할 때마다, 해당 예산의 일부를 사용합니다. 괜찮습니다. 언어를 설득력 있게 만들기 위해 그것을 *사용해야* 합니다. 하지만 목표는 그것을 *현명하게* 사용하는 것입니다. 각 기능이나 차이점에 대해, 언어에 얼마나 설득력 있는 힘을 더하는지 자문하고, 그것이 그만한 가치가 있는지 비판적으로 평가하십시오. 변경 사항이 참신함 예산을 날려버릴 만큼 가치가 있습니까?
 
-In practice, I find this means that you end up being pretty conservative with
-syntax and more adventurous with semantics. As fun as it is to put on a new
-change of clothes, swapping out curly braces with some other block delimiter is
-very unlikely to add much real power to the language, but it does spend some
-novelty. It's hard for syntax differences to carry their weight.
+실제로, 이것은 구문에 대해 상당히 보수적이고 의미에 대해 더 모험적이게 된다는 것을 의미합니다. 새로운 옷을 입는 것이 재미있듯이, 중괄호를 다른 블록 구분 기호로 바꾸는 것은 언어에 실제 힘을 거의 더하지 않지만, 약간의 참신함을 소비합니다. 구문 차이가 그 무게를 감당하기는 어렵습니다.
 
-On the other hand, new semantics can significantly increase the power of the
-language. Multimethods, mixins, traits, reflection, dependent types, runtime
-metaprogramming, etc. can radically level up what a user can do with the
-language.
+반면에, 새로운 의미는 언어의 힘을 크게 증가시킬 수 있습니다. 다중 메소드, 믹스인, 트레이트, 리플렉션, 종속 유형, 런타임 메타프로그래밍 등은 사용자가 언어로 할 수 있는 것을 근본적으로 향상시킬 수 있습니다.
 
-Alas, being conservative like this is not as fun as just changing everything.
-But it's up to you to decide whether you want to chase mainstream success or not
-in the first place. We don't all need to be radio-friendly pop bands. If you
-want your language to be like free jazz or drone metal and are happy with the
-proportionally smaller (but likely more devoted) audience size, go for it.
+아아, 이렇게 보수적인 것은 모든 것을 바꾸는 것만큼 재미있지 않습니다. 하지만 주류 성공을 추구할지 여부를 결정하는 것은 당신에게 달려 있습니다. 우리 모두가 라디오 친화적인 팝 밴드가 될 필요는 없습니다. 언어가 프리 재즈나 드론 메탈과 같기를 원하고 비례적으로 더 작은(하지만 아마도 더 헌신적인) 청중 규모에 만족한다면, 그렇게 하십시오.
 
 </div>

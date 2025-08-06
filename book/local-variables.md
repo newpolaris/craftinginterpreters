@@ -1,204 +1,112 @@
-> And as imagination bodies forth<br />
-> The forms of things unknown, the poet's pen<br />
-> Turns them to shapes and gives to airy nothing<br />
-> A local habitation and a name.
+> 그리고 상상력이 미지의 것들의 형태를<br />
+> 만들어낼 때, 시인의 펜은<br />
+> 그것들을 모양으로 바꾸고 공허한 것에<br />
+> 지역적인 거처와 이름을 준다.
 >
-> <cite>William Shakespeare, <em>A Midsummer Night's Dream</em></cite>
+> <cite>윌리엄 셰익스피어, <em>한여름 밤의 꿈</em></cite>
 
-The [last chapter][] introduced variables to clox, but only of the <span
-name="global">global</span> variety. In this chapter, we'll extend that to
-support blocks, block scope, and local variables. In jlox, we managed to pack
-all of that and globals into one chapter. For clox, that's two chapters worth of
-work partially because, frankly, everything takes more effort in C.
+[지난 장][last chapter]에서는 clox에 변수를 도입했지만, <span
+name="global">전역</span> 변수만 있었습니다. 이 장에서는 블록, 블록 범위 및 지역 변수를 지원하도록 확장할 것입니다. jlox에서는 이 모든 것과 전역 변수를 한 장에 담을 수 있었습니다. clox의 경우, 솔직히 말해서 C에서는 모든 것이 더 많은 노력을 필요로 하기 때문에 부분적으로 두 장 분량의 작업입니다.
 
 <aside name="global">
 
-There's probably some dumb "think globally, act locally" joke here, but I'm
-struggling to find it.
+아마도 여기에 "전역적으로 생각하고, 지역적으로 행동하라"는 바보 같은 농담이 있을 것이지만, 찾기가 어렵습니다.
 
 </aside>
 
 [last chapter]: global-variables.html
 
-But an even more important reason is that our approach to local variables will
-be quite different from how we implemented globals. Global variables are late
-bound in Lox. "Late" in this context means "resolved after compile time". That's
-good for keeping the compiler simple, but not great for performance. Local
-variables are one of the most-used <span name="params">parts</span> of a
-language. If locals are slow, *everything* is slow. So we want a strategy for
-local variables that's as efficient as possible.
+하지만 더 중요한 이유는 지역 변수에 대한 우리의 접근 방식이 전역 변수를 구현한 방식과 상당히 다를 것이기 때문입니다. 전역 변수는 Lox에서 늦게 바인딩됩니다. 이 맥락에서 "늦게"는 "컴파일 시간 이후에 확인됨"을 의미합니다. 이것은 컴파일러를 단순하게 유지하는 데는 좋지만, 성능에는 좋지 않습니다. 지역 변수는 언어에서 가장 많이 사용되는 <span name="params">부분</span> 중 하나입니다. 지역 변수가 느리면 *모든 것*이 느립니다. 따라서 지역 변수에 대해 가능한 한 효율적인 전략을 원합니다.
 
 <aside name="params">
 
-Function parameters are also heavily used. They work like local variables too,
-so we'll use the same implementation technique for them.
+함수 매개변수도 많이 사용됩니다. 그것들도 지역 변수처럼 작동하므로, 동일한 구현 기술을 사용할 것입니다.
 
 </aside>
 
-Fortunately, lexical scoping is here to help us. As the name implies, lexical
-scope means we can resolve a local variable just by looking at the text of the
-program -- locals are *not* late bound. Any processing work we do in the
-compiler is work we *don't* have to do at runtime, so our implementation of
-local variables will lean heavily on the compiler.
+다행히도, 어휘 범위가 우리를 도와줍니다. 이름에서 알 수 있듯이, 어휘 범위는 프로그램의 텍스트를 보는 것만으로 지역 변수를 확인할 수 있음을 의미합니다. 지역 변수는 *늦게 바인딩되지 않습니다*. 컴파일러에서 수행하는 모든 처리 작업은 런타임에 수행할 필요가 없는 작업이므로, 지역 변수 구현은 컴파일러에 크게 의존할 것입니다.
 
-## Representing Local Variables
+## 지역 변수 표현
 
-The nice thing about hacking on a programming language in modern times is
-there's a long lineage of other languages to learn from. So how do C and Java
-manage their local variables? Why, on the stack, of course! They typically use
-the native stack mechanisms supported by the chip and OS. That's a little too
-low level for us, but inside the virtual world of clox, we have our own stack we
-can use.
+현대 시대에 프로그래밍 언어를 해킹하는 것의 좋은 점은 배울 수 있는 다른 언어의 긴 계보가 있다는 것입니다. 그렇다면 C와 자바는 지역 변수를 어떻게 관리할까요? 물론 스택에서입니다! 그들은 일반적으로 칩과 OS에서 지원하는 네이티브 스택 메커니즘을 사용합니다. 그것은 우리에게는 너무 저수준이지만, clox의 가상 세계 내에는 우리가 사용할 수 있는 우리 자신의 스택이 있습니다.
 
-Right now, we only use it for holding on to **temporaries** -- short-lived blobs
-of data that we need to remember while computing an expression. As long as we
-don't get in the way of those, we can stuff our local variables onto the stack
-too. This is great for performance. Allocating space for a new local requires
-only incrementing the `stackTop` pointer, and freeing is likewise a decrement.
-Accessing a variable from a known stack slot is an indexed array lookup.
+지금은 **임시 변수**, 즉 표현식을 계산하는 동안 기억해야 하는 단기 데이터 덩어리를 보관하는 데만 사용합니다. 그것들을 방해하지 않는 한, 지역 변수도 스택에 넣을 수 있습니다. 이것은 성능에 좋습니다. 새로운 지역 변수에 대한 공간을 할당하는 것은 `stackTop` 포인터를 증가시키는 것만 필요하며, 해제하는 것도 마찬가지로 감소입니다. 알려진 스택 슬롯에서 변수에 액세스하는 것은 인덱싱된 배열 조회입니다.
 
-We do need to be careful, though. The VM expects the stack to behave like, well,
-a stack. We have to be OK with allocating new locals only on the top of the
-stack, and we have to accept that we can discard a local only when nothing is
-above it on the stack. Also, we need to make sure temporaries don't interfere.
+하지만 조심해야 합니다. VM은 스택이 스택처럼 동작하기를 기대합니다. 스택 맨 위에만 새로운 지역 변수를 할당하는 것에 만족해야 하며, 스택 위에 아무것도 없을 때만 지역 변수를 버릴 수 있다는 것을 받아들여야 합니다. 또한, 임시 변수가 방해하지 않도록 해야 합니다.
 
-Conveniently, the design of Lox is in <span name="harmony">harmony</span> with
-these constraints. New locals are always created by declaration statements.
-Statements don't nest inside expressions, so there are never any temporaries on
-the stack when a statement begins executing. Blocks are strictly nested. When a
-block ends, it always takes the innermost, most recently declared locals with
-it. Since those are also the locals that came into scope last, they should be on
-top of the stack where we need them.
+편리하게도, Lox의 디자인은 이러한 제약 조건과 <span name="harmony">조화</span>를 이룹니다. 새로운 지역 변수는 항상 선언문에 의해 생성됩니다. 문은 표현식 내에 중첩되지 않으므로, 문이 실행되기 시작할 때 스택에 임시 변수가 없습니다. 블록은 엄격하게 중첩됩니다. 블록이 끝나면, 항상 가장 안쪽의, 가장 최근에 선언된 지역 변수를 가져갑니다. 그것들은 또한 범위에 마지막으로 들어온 지역 변수이므로, 우리가 필요한 스택 맨 위에 있어야 합니다.
 
 <aside name="harmony">
 
-This alignment obviously isn't coincidental. I designed Lox to be amenable to
-single-pass compilation to stack-based bytecode. But I didn't have to tweak the
-language too much to fit in those restrictions. Most of its design should feel
-pretty natural.
+이 정렬은 분명히 우연이 아닙니다. 저는 Lox를 스택 기반 바이트코드로의 단일 패스 컴파일에 적합하도록 설계했습니다. 하지만 해당 제약 조건에 맞추기 위해 언어를 너무 많이 조정할 필요는 없었습니다. 대부분의 디자인은 매우 자연스럽게 느껴져야 합니다.
 
-This is in large part because the history of languages is deeply tied to
-single-pass compilation and -- to a lesser degree -- stack-based architectures.
-Lox's block scoping follows a tradition stretching back to BCPL. As programmers,
-our intuition of what's "normal" in a language is informed even today by the
-hardware limitations of yesteryear.
+이것은 언어의 역사가 단일 패스 컴파일과 (덜하지만) 스택 기반 아키텍처와 깊이 관련되어 있기 때문입니다. Lox의 블록 범위는 BCPL까지 거슬러 올라가는 전통을 따릅니다. 프로그래머로서, 언어에서 "정상"이라고 느끼는 우리의 직관은 오늘날에도 어제의 하드웨어 제한에 의해 영향을 받습니다.
 
 </aside>
 
-Step through this example program and watch how the local variables come in and
-go out of scope:
+이 예제 프로그램을 단계별로 실행하고 지역 변수가 범위에 들어오고 나가는 방식을 확인하십시오:
 
-<img src="image/local-variables/scopes.png" alt="A series of local variables come into and out of scope in a stack-like fashion." />
+<img src="image/local-variables/scopes.png" alt="일련의 지역 변수가 스택과 같은 방식으로 범위에 들어오고 나갑니다." />
 
-See how they fit a stack perfectly? It seems that the stack will work for
-storing locals at runtime. But we can go further than that. Not only do we know
-*that* they will be on the stack, but we can even pin down precisely *where*
-they will be on the stack. Since the compiler knows exactly which local
-variables are in scope at any point in time, it can effectively simulate the
-stack during compilation and note <span name="fn">where</span> in the stack each
-variable lives.
+스택에 완벽하게 맞는 것을 보십니까? 스택이 런타임에 지역 변수를 저장하는 데 작동할 것 같습니다. 하지만 더 나아갈 수 있습니다. *그것들이* 스택에 있을 것이라는 것뿐만 아니라, 스택의 *어디에* 있을지 정확하게 고정할 수도 있습니다. 컴파일러는 어떤 시점에서든 어떤 지역 변수가 범위 내에 있는지 정확히 알고 있으므로, 컴파일 중에 스택을 효과적으로 시뮬레이션하고 각 변수가 스택의 <span name="fn">어디에</span> 있는지 기록할 수 있습니다.
 
-We'll take advantage of this by using these stack offsets as operands for the
-bytecode instructions that read and store local variables. This makes working
-with locals deliciously fast -- as simple as indexing into an array.
+지역 변수를 읽고 저장하는 바이트코드 명령어에 대한 피연산자로 이러한 스택 오프셋을 사용하여 이점을 활용할 것입니다. 이것은 지역 변수 작업을 맛있게 빠르게 만듭니다. 배열에 인덱싱하는 것만큼 간단합니다.
 
 <aside name="fn">
 
-In this chapter, locals start at the bottom of the VM's stack array and are
-indexed from there. When we add [functions][], that scheme gets a little more
-complex. Each function needs its own region of the stack for its parameters and
-local variables. But, as we'll see, that doesn't add as much complexity as you
-might expect.
+이 장에서는 지역 변수가 VM의 스택 배열 맨 아래에서 시작하여 거기서부터 인덱싱됩니다. [함수][functions]를 추가하면, 해당 체계가 약간 더 복잡해집니다. 각 함수는 매개변수 및 지역 변수를 위한 자체 스택 영역이 필요합니다. 하지만, 보게 되겠지만, 그것은 예상만큼 복잡성을 추가하지 않습니다.
 
 [functions]: calls-and-functions.html
 
 </aside>
 
-There's a lot of state we need to track in the compiler to make this whole thing
-go, so let's get started there. In jlox, we used a linked chain of "environment"
-HashMaps to track which local variables were currently in scope. That's sort of
-the classic, schoolbook way of representing lexical scope. For clox, as usual,
-we're going a little closer to the metal. All of the state lives in a new
-struct.
+이 모든 것을 진행하기 위해 컴파일러에서 추적해야 할 상태가 많으므로, 거기서부터 시작하겠습니다. jlox에서는 연결된 "환경" HashMap 체인을 사용하여 어떤 지역 변수가 현재 범위 내에 있는지 추적했습니다. 그것은 어휘 범위를 나타내는 고전적인, 교과서적인 방법입니다. clox의 경우, 평소와 같이, 우리는 금속에 조금 더 가까이 갑니다. 모든 상태는 새로운 구조체에 있습니다.
 
 ^code compiler-struct (1 before, 2 after)
 
-We have a simple, flat array of all locals that are in scope during each point in
-the compilation process. They are <span name="order">ordered</span> in the array
-in the order that their declarations appear in the code. Since the instruction
-operand we'll use to encode a local is a single byte, our VM has a hard limit on
-the number of locals that can be in scope at once. That means we can also give
-the locals array a fixed size.
+컴파일 프로세스의 각 지점에서 범위 내에 있는 모든 지역 변수의 간단하고 평평한 배열이 있습니다. 그것들은 코드에 선언이 나타나는 순서대로 배열에 <span name="order">정렬</span>됩니다. 지역 변수를 인코딩하는 데 사용할 명령어 피연산자는 단일 바이트이므로, VM은 한 번에 범위 내에 있을 수 있는 지역 변수의 수에 대한 엄격한 제한이 있습니다. 즉, 지역 변수 배열에 고정된 크기를 부여할 수도 있습니다.
 
 <aside name="order">
 
-We're writing a single-pass compiler, so it's not like we have *too* many other
-options for how to order them in the array.
+우리는 단일 패스 컴파일러를 작성하고 있으므로, 배열에서 그것들을 정렬하는 방법에 대한 *너무* 많은 다른 옵션이 있는 것은 아닙니다.
 
 </aside>
 
 ^code uint8-count (1 before, 2 after)
 
-Back in the Compiler struct, the `localCount` field tracks how many locals are
-in scope -- how many of those array slots are in use. We also track the "scope
-depth". This is the number of blocks surrounding the current bit of code we're
-compiling.
+Compiler 구조체로 돌아가서, `localCount` 필드는 범위 내에 있는 지역 변수의 수, 즉 해당 배열 슬롯 중 사용 중인 수를 추적합니다. 또한 "범위 깊이"도 추적합니다. 이것은 컴파일 중인 현재 코드 조각을 둘러싸는 블록의 수입니다.
 
-Our Java interpreter used a chain of maps to keep each block's variables
-separate from other blocks'. This time, we'll simply number variables with the
-level of nesting where they appear. Zero is the global scope, one is the first
-top-level block, two is inside that, you get the idea. We use this to track
-which block each local belongs to so that we know which locals to discard when a
-block ends.
+자바 인터프리터는 각 블록의 변수를 다른 블록과 분리하기 위해 맵 체인을 사용했습니다. 이번에는 단순히 변수가 나타나는 중첩 수준으로 변수를 번호 매기기만 하면 됩니다. 0은 전역 범위, 1은 첫 번째 최상위 블록, 2는 그 안, 아시겠죠. 이것을 사용하여 각 지역 변수가 어떤 블록에 속하는지 추적하여 블록이 끝날 때 어떤 지역 변수를 버릴지 알 수 있습니다.
 
-Each local in the array is one of these:
+배열의 각 지역 변수는 다음 중 하나입니다:
 
 ^code local-struct (1 before, 2 after)
 
-We store the name of the variable. When we're resolving an identifier, we
-compare the identifier's lexeme with each local's name to find a match. It's
-pretty hard to resolve a variable if you don't know its name. The `depth` field
-records the scope depth of the block where the local variable was declared.
-That's all the state we need for now.
+변수의 이름을 저장합니다. 식별자를 확인할 때, 식별자의 어휘소를 각 지역 변수의 이름과 비교하여 일치하는 것을 찾습니다. 이름을 모르면 변수를 확인하기가 매우 어렵습니다. `depth` 필드는 지역 변수가 선언된 블록의 범위 깊이를 기록합니다. 지금은 이것이 필요한 모든 상태입니다.
 
-This is a very different representation from what we had in jlox, but it still
-lets us answer all of the same questions our compiler needs to ask of the
-lexical environment. The next step is figuring out how the compiler *gets* at
-this state. If we were <span name="thread">principled</span> engineers, we'd
-give each function in the front end a parameter that accepts a pointer to a
-Compiler. We'd create a Compiler at the beginning and carefully thread it
-through each function call... but that would mean a lot of boring changes to
-the code we already wrote, so here's a global variable instead:
+이것은 jlox에서 가졌던 것과는 매우 다른 표현이지만, 여전히 컴파일러가 어휘 환경에 대해 물어봐야 하는 모든 동일한 질문에 답할 수 있습니다. 다음 단계는 컴파일러가 이 상태에 *어떻게* 액세스하는지 알아내는 것입니다. 우리가 <span name="thread">원칙적인</span> 엔지니어라면, 프런트 엔드의 각 함수에 Compiler에 대한 포인터를 받는 매개변수를 부여할 것입니다. 처음에 Compiler를 만들고 각 함수 호출을 통해 신중하게 스레딩할 것입니다... 하지만 그것은 이미 작성한 코드에 많은 지루한 변경을 의미하므로, 대신 전역 변수가 있습니다:
 
 <aside name="thread">
 
-In particular, if we ever want to use our compiler in a multi-threaded
-application, possibly with multiple compilers running in parallel, then using a
-global variable is a *bad* idea.
+특히, 컴파일러를 다중 스레드 애플리케이션에서 사용하고 싶다면, 여러 컴파일러가 병렬로 실행될 수 있으므로, 전역 변수를 사용하는 것은 *나쁜* 생각입니다.
 
 </aside>
 
 ^code current-compiler (1 before, 1 after)
 
-Here's a little function to initialize the compiler:
+컴파일러를 초기화하는 작은 함수는 다음과 같습니다:
 
 ^code init-compiler
 
-When we first start up the VM, we call it to get everything into a clean state.
+VM을 처음 시작할 때, 모든 것을 깨끗한 상태로 만들기 위해 호출합니다.
 
 ^code compiler (1 before, 1 after)
 
-Our compiler has the data it needs, but not the operations on that data. There's
-no way to create and destroy scopes, or add and resolve variables. We'll add
-those as we need them. First, let's start building some language features.
+우리 컴파일러는 필요한 데이터를 가지고 있지만, 해당 데이터에 대한 작업은 없습니다. 범위를 생성하고 파괴하거나, 변수를 추가하고 확인할 방법이 없습니다. 필요할 때 추가할 것입니다. 먼저, 몇 가지 언어 기능을 구축하기 시작하겠습니다.
 
-## Block Statements
+## 블록 문
 
-Before we can have any local variables, we need some local scopes. These come
-from two things: function bodies and <span name="block">blocks</span>. Functions
-are a big chunk of work that we'll tackle in [a later chapter][functions], so
-for now we're only going to do blocks. As usual, we start with the syntax. The
-new grammar we'll introduce is:
+지역 변수를 갖기 전에, 지역 범위가 필요합니다. 이것들은 두 가지에서 비롯됩니다: 함수 본문과 <span name="block">블록</span>. 함수는 [나중 장][functions]에서 다룰 큰 작업 덩어리이므로, 지금은 블록만 할 것입니다. 평소와 같이, 구문부터 시작하겠습니다. 우리가 도입할 새로운 문법은 다음과 같습니다:
 
 ```ebnf
 statement      → exprStmt
@@ -210,151 +118,95 @@ block          → "{" declaration* "}" ;
 
 <aside name="block">
 
-When you think about it, "block" is a weird name. Used metaphorically, "block"
-usually means a small indivisible unit, but for some reason, the Algol 60
-committee decided to use it to refer to a *compound* structure -- a series of
-statements. It could be worse, I suppose. Algol 58 called `begin` and `end`
-"statement parentheses".
+생각해 보면, "블록"은 이상한 이름입니다. 비유적으로 사용될 때, "블록"은 보통 작고 나눌 수 없는 단위를 의미하지만, 어떤 이유에서인지 Algol 60 위원회는 그것을 *복합* 구조, 즉 일련의 문장을 지칭하는 데 사용하기로 결정했습니다. 더 나쁠 수도 있습니다. Algol 58은 `begin`과 `end`를 "문 괄호"라고 불렀습니다.
 
-<img src="image/local-variables/block.png" alt="A cinder block." class="above" />
+<img src="image/local-variables/block.png" alt="콘크리트 블록." class="above" />
 
 </aside>
 
-Blocks are a kind of statement, so the rule for them goes in the `statement`
-production. The corresponding code to compile one looks like this:
+블록은 일종의 문장이므로, 그것들에 대한 규칙은 `statement` 생성 규칙에 들어갑니다. 하나를 컴파일하는 해당 코드는 다음과 같습니다:
 
 ^code parse-block (2 before, 1 after)
 
-After <span name="helper">parsing</span> the initial curly brace, we use this
-helper function to compile the rest of the block:
+초기 중괄호를 <span name="helper">구문 분석</span>한 후, 이 도우미 함수를 사용하여 블록의 나머지 부분을 컴파일합니다:
 
 <aside name="helper">
 
-This function will come in handy later for compiling function bodies.
+이 함수는 나중에 함수 본문을 컴파일하는 데 유용할 것입니다.
 
 </aside>
 
 ^code block
 
-It keeps parsing declarations and statements until it hits the closing brace. As
-we do with any loop in the parser, we also check for the end of the token
-stream. This way, if there's a malformed program with a missing closing curly,
-the compiler doesn't get stuck in a loop.
+닫는 중괄호에 도달할 때까지 선언과 문장을 계속 구문 분석합니다. 파서의 모든 루프와 마찬가지로, 토큰 스트림의 끝도 확인합니다. 이렇게 하면, 닫는 중괄호가 없는 잘못된 형식의 프로그램이 있는 경우, 컴파일러가 루프에 갇히지 않습니다.
 
-Executing a block simply means executing the statements it contains, one after
-the other, so there isn't much to compiling them. The semantically interesting
-thing blocks do is create scopes. Before we compile the body of a block, we call
-this function to enter a new local scope:
+블록을 실행하는 것은 단순히 포함된 문장을 차례로 실행하는 것을 의미하므로, 그것들을 컴파일하는 데는 별로 할 일이 없습니다. 블록이 하는 의미적으로 흥미로운 것은 범위를 생성하는 것입니다. 블록의 본문을 컴파일하기 전에, 이 함수를 호출하여 새로운 지역 범위에 들어갑니다:
 
 ^code begin-scope
 
-In order to "create" a scope, all we do is increment the current depth. This is
-certainly much faster than jlox, which allocated an entire new HashMap for
-each one. Given `beginScope()`, you can probably guess what `endScope()` does.
+범위를 "생성"하기 위해, 현재 깊이를 증가시키기만 하면 됩니다. 이것은 확실히 각 범위에 대해 전체 새로운 HashMap을 할당한 jlox보다 훨씬 빠릅니다. `beginScope()`가 주어지면, `endScope()`가 무엇을 하는지 추측할 수 있습니다.
 
 ^code end-scope
 
-That's it for blocks and scopes -- more or less -- so we're ready to stuff some
-variables into them.
+블록과 범위에 대해서는 이 정도면 충분합니다. 이제 변수를 그 안에 넣을 준비가 되었습니다.
 
-## Declaring Local Variables
+## 지역 변수 선언
 
-Usually we start with parsing here, but our compiler already supports parsing
-and compiling variable declarations. We've got `var` statements, identifier
-expressions and assignment in there now. It's just that the compiler assumes
-all variables are global. So we don't need any new parsing support, we just need
-to hook up the new scoping semantics to the existing code.
+보통 여기서 구문 분석부터 시작하지만, 우리 컴파일러는 이미 변수 선언을 구문 분석하고 컴파일하는 것을 지원합니다. 지금은 `var` 문, 식별자 표현식 및 할당이 있습니다. 단지 컴파일러가 모든 변수를 전역이라고 가정할 뿐입니다. 따라서 새로운 구문 분석 지원이 필요하지 않으며, 기존 코드에 새로운 범위 지정 의미를 연결하기만 하면 됩니다.
 
-<img src="image/local-variables/declaration.png" alt="The code flow within varDeclaration()." />
+<img src="image/local-variables/declaration.png" alt="varDeclaration() 내의 코드 흐름입니다." />
 
-Variable declaration parsing begins in `varDeclaration()` and relies on a couple
-of other functions. First, `parseVariable()` consumes the identifier token for
-the variable name, adds its lexeme to the chunk's constant table as a string,
-and then returns the constant table index where it was added. Then, after
-`varDeclaration()` compiles the initializer, it calls `defineVariable()` to emit
-the bytecode for storing the variable's value in the global variable hash table.
+변수 선언 구문 분석은 `varDeclaration()`에서 시작하여 몇 가지 다른 함수에 의존합니다. 먼저, `parseVariable()`은 변수 이름에 대한 식별자 토큰을 소비하고, 어휘소를 문자열로 청크의 상수 테이블에 추가한 다음, 추가된 상수 테이블 인덱스를 반환합니다. 그런 다음, `varDeclaration()`이 초기화자를 컴파일한 후, `defineVariable()`을 호출하여 변수의 값을 전역 변수 해시 테이블에 저장하기 위한 바이트코드를 내보냅니다.
 
-Both of those helpers need a few changes to support local variables. In
-`parseVariable()`, we add:
+두 도우미 모두 지역 변수를 지원하기 위해 몇 가지 변경이 필요합니다. `parseVariable()`에서는 다음을 추가합니다:
 
 ^code parse-local (1 before, 1 after)
 
-First, we "declare" the variable. I'll get to what that means in a second. After
-that, we exit the function if we're in a local scope. At runtime, locals aren't
-looked up by name. There's no need to stuff the variable's name into the
-constant table, so if the declaration is inside a local scope, we return a dummy
-table index instead.
+먼저, 변수를 "선언"합니다. 잠시 후에 그것이 무엇을 의미하는지 설명하겠습니다. 그 후, 지역 범위에 있으면 함수를 종료합니다. 런타임에 지역 변수는 이름으로 조회되지 않습니다. 변수의 이름을 상수 테이블에 넣을 필요가 없으므로, 선언이 지역 범위 내에 있으면 대신 더미 테이블 인덱스를 반환합니다.
 
-Over in `defineVariable()`, we need to emit the code to store a local variable
-if we're in a local scope. It looks like this:
+`defineVariable()`에서는, 지역 범위에 있으면 지역 변수를 저장하는 코드를 내보내야 합니다. 다음과 같습니다:
 
 ^code define-variable (1 before, 1 after)
 
-Wait, what? Yup. That's it. There is no code to create a local variable at
-runtime. Think about what state the VM is in. It has already executed the code
-for the variable's initializer (or the implicit `nil` if the user omitted an
-initializer), and that value is sitting right on top of the stack as the only
-remaining temporary. We also know that new locals are allocated at the top of
-the stack... right where that value already is. Thus, there's nothing to do. The
-temporary simply *becomes* the local variable. It doesn't get much more
-efficient than that.
+잠깐, 뭐라고요? 네. 그게 다입니다. 런타임에 지역 변수를 생성하는 코드가 없습니다. VM이 어떤 상태에 있는지 생각해 보십시오. 변수의 초기화자(또는 사용자가 초기화자를 생략한 경우 암시적 `nil`)에 대한 코드를 이미 실행했으며, 해당 값은 유일하게 남은 임시 변수로 스택 맨 위에 있습니다. 또한 새로운 지역 변수가 스택 맨 위에 할당된다는 것을 알고 있습니다... 바로 해당 값이 이미 있는 곳입니다. 따라서 할 일이 없습니다. 임시 변수는 단순히 *지역 변수*가 됩니다. 그것보다 더 효율적일 수는 없습니다.
 
 <span name="locals"></span>
 
-<img src="image/local-variables/local-slots.png" alt="Walking through the bytecode execution showing that each initializer's result ends up in the local's slot." />
+<img src="image/local-variables/local-slots.png" alt="각 초기화자의 결과가 지역 변수의 슬롯에 들어가는 것을 보여주는 바이트코드 실행을 단계별로 보여줍니다." />
 
 <aside name="locals">
 
-The code on the left compiles to the sequence of instructions on the right.
+왼쪽의 코드는 오른쪽의 명령어 시퀀스로 컴파일됩니다.
 
 </aside>
 
-OK, so what's "declaring" about? Here's what that does:
+좋아요, 그럼 "선언"은 무엇에 관한 것입니까? 그것이 하는 일은 다음과 같습니다:
 
 ^code declare-variable
 
-This is the point where the compiler records the existence of the variable. We
-only do this for locals, so if we're in the top-level global scope, we just bail
-out. Because global variables are late bound, the compiler doesn't keep track of
-which declarations for them it has seen.
+이것이 컴파일러가 변수의 존재를 기록하는 지점입니다. 지역 변수에 대해서만 이것을 하므로, 최상위 전역 범위에 있으면 그냥 빠져나옵니다. 전역 변수는 늦게 바인딩되므로, 컴파일러는 어떤 선언을 보았는지 추적하지 않습니다.
 
-But for local variables, the compiler does need to remember that the variable
-exists. That's what declaring it does -- it adds it to the compiler's list of
-variables in the current scope. We implement that using another new function.
+하지만 지역 변수의 경우, 컴파일러는 변수가 존재한다는 것을 기억해야 합니다. 그것이 선언하는 것입니다. 현재 범위의 변수 목록에 추가합니다. 다른 새로운 함수를 사용하여 그것을 구현합니다.
 
 ^code add-local
 
-This initializes the next available Local in the compiler's array of variables.
-It stores the variable's <span name="lexeme">name</span> and the depth of the
-scope that owns the variable.
+이것은 컴파일러의 변수 배열에서 다음 사용 가능한 Local을 초기화합니다. 변수의 <span name="lexeme">이름</span>과 변수를 소유하는 범위의 깊이를 저장합니다.
 
 <aside name="lexeme">
 
-Worried about the lifetime of the string for the variable's name? The Local
-directly stores a copy of the Token struct for the identifier. Tokens store a
-pointer to the first character of their lexeme and the lexeme's length. That
-pointer points into the original source string for the script or REPL entry
-being compiled.
+변수 이름의 문자열 수명에 대해 걱정하십니까? Local은 식별자에 대한 Token 구조체의 복사본을 직접 저장합니다. 토큰은 어휘소의 첫 번째 문자에 대한 포인터와 어휘소의 길이를 저장합니다. 해당 포인터는 컴파일 중인 스크립트 또는 REPL 항목에 대한 원래 소스 문자열을 가리킵니다.
 
-As long as that string stays around during the entire compilation process --
-which it must since, you know, we're compiling it -- then all of the tokens
-pointing into it are fine.
+전체 컴파일 프로세스 동안 해당 문자열이 남아 있는 한(알다시피, 컴파일 중이므로 그래야 함), 그것을 가리키는 모든 토큰은 괜찮습니다.
 
 </aside>
 
-Our implementation is fine for a correct Lox program, but what about invalid
-code? Let's aim to be robust. The first error to handle is not really the user's
-fault, but more a limitation of the VM. The instructions to work with local
-variables refer to them by slot index. That index is stored in a single-byte
-operand, which means the VM only supports up to 256 local variables in scope at
-one time.
+우리 구현은 올바른 Lox 프로그램에는 괜찮지만, 잘못된 코드는 어떻습니까? 견고함을 목표로 합시다. 첫 번째 오류는 실제로 사용자의 잘못이 아니라 VM의 제한에 가깝습니다. 지역 변수로 작업하는 명령어는 슬롯 인덱스로 참조합니다. 해당 인덱스는 단일 바이트 피연산자에 저장되므로, VM은 한 번에 최대 256개의 지역 변수만 범위 내에 지원합니다.
 
-If we try to go over that, not only could we not refer to them at runtime, but
-the compiler would overwrite its own locals array, too. Let's prevent that.
+그것을 초과하려고 하면, 런타임에 참조할 수 없을 뿐만 아니라, 컴파일러도 자신의 지역 변수 배열을 덮어쓸 것입니다. 그것을 방지합시다.
 
 ^code too-many-locals (1 before, 1 after)
 
-The next case is trickier. Consider:
+다음 경우는 더 까다롭습니다. 다음을 고려하십시오:
 
 ```lox
 {
@@ -363,20 +215,15 @@ The next case is trickier. Consider:
 }
 ```
 
-At the top level, Lox allows redeclaring a variable with the same name as a
-previous declaration because that's useful for the REPL. But inside a local
-scope, that's a pretty <span name="rust">weird</span> thing to do. It's likely
-to be a mistake, and many languages, including our own Lox, enshrine that
-assumption by making this an error.
+최상위 수준에서, Lox는 이전 선언과 동일한 이름으로 변수를 다시 선언하는 것을 허용합니다. REPL에 유용하기 때문입니다. 하지만 지역 범위 내에서는, 그것은 꽤 <span name="rust">이상한</span> 일입니다. 실수일 가능성이 높으며, 우리 자신의 Lox를 포함한 많은 언어는 이 가정을 오류로 만들어 성문화합니다.
 
 <aside name="rust">
 
-Interestingly, the Rust programming language *does* allow this, and idiomatic
-code relies on it.
+흥미롭게도, 러스트 프로그래밍 언어는 이것을 *허용*하며, 관용적인 코드는 그것에 의존합니다.
 
 </aside>
 
-Note that the above program is different from this one:
+위 프로그램은 이것과 다릅니다:
 
 ```lox
 {
@@ -387,203 +234,132 @@ Note that the above program is different from this one:
 }
 ```
 
-It's OK to have two variables with the same name in *different* scopes, even
-when the scopes overlap such that both are visible at the same time. That's
-shadowing, and Lox does allow that. It's only an error to have two variables
-with the same name in the *same* local scope.
+*다른* 범위에 동일한 이름의 두 변수가 있는 것은 괜찮습니다. 범위가 겹쳐서 둘 다 동시에 볼 수 있는 경우에도 마찬가지입니다. 그것이 섀도잉이며, Lox는 그것을 허용합니다. *동일한* 지역 범위에 동일한 이름의 두 변수가 있는 것만 오류입니다.
 
-We detect that error like so:
+다음과 같이 해당 오류를 감지합니다:
 
 ^code existing-in-scope (1 before, 2 after)
 
 <aside name="negative">
 
-Don't worry about that odd `depth != -1` part yet. We'll get to what that's
-about later.
+아직 그 이상한 `depth != -1` 부분에 대해 걱정하지 마십시오. 나중에 그것이 무엇에 관한 것인지 알게 될 것입니다.
 
 </aside>
 
-Local variables are appended to the array when they're declared, which means the
-current scope is always at the end of the array. When we declare a new variable,
-we start at the end and work backward, looking for an existing variable with the
-same name. If we find one in the current scope, we report the error. Otherwise,
-if we reach the beginning of the array or a variable owned by another scope,
-then we know we've checked all of the existing variables in the scope.
+지역 변수는 선언될 때 배열에 추가되므로, 현재 범위는 항상 배열의 끝에 있습니다. 새로운 변수를 선언할 때, 끝에서 시작하여 뒤로 작업하면서 동일한 이름의 기존 변수를 찾습니다. 현재 범위에서 하나를 찾으면 오류를 보고합니다. 그렇지 않으면, 배열의 시작이나 다른 범위에 의해 소유된 변수에 도달하면, 범위의 모든 기존 변수를 확인했다는 것을 압니다.
 
-To see if two identifiers are the same, we use this:
+두 식별자가 동일한지 확인하려면 다음을 사용합니다:
 
 ^code identifiers-equal
 
-Since we know the lengths of both lexemes, we check that first. That will fail
-quickly for many non-equal strings. If the <span name="hash">lengths</span> are
-the same, we check the characters using `memcmp()`. To get to `memcmp()`, we
-need an include.
+두 어휘소의 길이를 알고 있으므로, 먼저 그것을 확인합니다. 그것은 많은 같지 않은 문자열에 대해 빠르게 실패할 것입니다. <span name="hash">길이</span>가 같으면, `memcmp()`를 사용하여 문자를 확인합니다. `memcmp()`에 도달하려면, 포함이 필요합니다.
 
 <aside name="hash">
 
-It would be a nice little optimization if we could check their hashes, but
-tokens aren't full LoxStrings, so we haven't calculated their hashes yet.
+해시를 확인할 수 있다면 좋은 작은 최적화가 될 것이지만, 토큰은 전체 LoxStrings가 아니므로, 아직 해시를 계산하지 않았습니다.
 
 </aside>
 
 ^code compiler-include-string (1 before, 2 after)
 
-With this, we're able to bring variables into being. But, like ghosts, they
-linger on beyond the scope where they are declared. When a block ends, we need
-to put them to rest.
+이것으로, 우리는 변수를 존재하게 할 수 있습니다. 하지만, 유령처럼, 그들은 선언된 범위를 넘어 남아 있습니다. 블록이 끝나면, 우리는 그것들을 쉬게 해야 합니다.
 
 ^code pop-locals (1 before, 1 after)
 
-When we pop a scope, we walk backward through the local array looking for any
-variables declared at the scope depth we just left. We discard them by simply
-decrementing the length of the array.
+범위를 팝할 때, 방금 떠난 범위 깊이에서 선언된 모든 변수를 찾기 위해 지역 변수 배열을 뒤로 걷습니다. 배열의 길이를 감소시키는 것만으로 그것들을 버립니다.
 
-There is a runtime component to this too. Local variables occupy slots on the
-stack. When a local variable goes out of scope, that slot is no longer needed
-and should be freed. So, for each variable that we discard, we also emit an
-`OP_POP` <span name="pop">instruction</span> to pop it from the stack.
+이것에는 런타임 구성 요소도 있습니다. 지역 변수는 스택의 슬롯을 차지합니다. 지역 변수가 범위를 벗어나면, 해당 슬롯은 더 이상 필요하지 않으며 해제되어야 합니다. 따라서, 우리가 버리는 각 변수에 대해, 스택에서 팝하기 위해 `OP_POP` <span name="pop">명령어</span>도 내보냅니다.
 
 <aside name="pop">
 
-When multiple local variables go out of scope at once, you get a series of
-`OP_POP` instructions that get interpreted one at a time. A simple optimization
-you could add to your Lox implementation is a specialized `OP_POPN` instruction
-that takes an operand for the number of slots to pop and pops them all at once.
+여러 지역 변수가 한 번에 범위를 벗어나면, 한 번에 하나씩 해석되는 일련의 `OP_POP` 명령어를 얻습니다. Lox 구현에 추가할 수 있는 간단한 최적화는 팝할 슬롯 수를 피연산자로 사용하는 특수 `OP_POPN` 명령어를 사용하여 한 번에 모두 팝하는 것입니다.
 
 </aside>
 
-## Using Locals
+## 지역 변수 사용
 
-We can now compile and execute local variable declarations. At runtime, their
-values are sitting where they should be on the stack. Let's start using them.
-We'll do both variable access and assignment at the same time since they touch
-the same functions in the compiler.
+이제 지역 변수 선언을 컴파일하고 실행할 수 있습니다. 런타임에, 그것들의 값은 스택에 있어야 할 곳에 있습니다. 그것들을 사용하기 시작하겠습니다. 컴파일러에서 동일한 함수를 건드리기 때문에 변수 액세스와 할당을 동시에 할 것입니다.
 
-We already have code for getting and setting global variables, and -- like good
-little software engineers -- we want to reuse as much of that existing code as
-we can. Something like this:
+이미 전역 변수를 가져오고 설정하는 코드가 있으며, 좋은 작은 소프트웨어 엔지니어처럼, 기존 코드의 가능한 한 많은 부분을 재사용하고 싶습니다. 다음과 같은 것:
 
 ^code named-local (1 before, 2 after)
 
-Instead of hardcoding the bytecode instructions emitted for variable access and
-assignment, we use a couple of C variables. First, we try to find a local
-variable with the given name. If we find one, we use the instructions for
-working with locals. Otherwise, we assume it's a global variable and use the
-existing bytecode instructions for globals.
+변수 액세스 및 할당에 대해 내보내진 바이트코드 명령어를 하드코딩하는 대신, 몇 가지 C 변수를 사용합니다. 먼저, 주어진 이름의 지역 변수를 찾으려고 시도합니다. 하나를 찾으면, 지역 변수로 작업하기 위한 명령어를 사용합니다. 그렇지 않으면, 전역 변수라고 가정하고 전역 변수에 대한 기존 바이트코드 명령어를 사용합니다.
 
-A little further down, we use those variables to emit the right instructions.
-For assignment:
+조금 더 아래에서, 해당 변수를 사용하여 올바른 명령어를 내보냅니다. 할당의 경우:
 
 ^code emit-set (2 before, 1 after)
 
-And for access:
+그리고 액세스의 경우:
 
 ^code emit-get (2 before, 1 after)
 
-The real heart of this chapter, the part where we resolve a local variable, is
-here:
+이 장의 진정한 핵심, 즉 지역 변수를 확인하는 부분은 다음과 같습니다:
 
 ^code resolve-local
 
-For all that, it's straightforward. We walk the list of locals that are
-currently in scope. If one has the same name as the identifier token, the
-identifier must refer to that variable. We've found it! We walk the array
-backward so that we find the *last* declared variable with the identifier. That
-ensures that inner local variables correctly shadow locals with the same name in
-surrounding scopes.
+모든 것에 대해, 간단합니다. 현재 범위 내에 있는 지역 변수 목록을 걷습니다. 하나가 식별자 토큰과 동일한 이름을 가지고 있으면, 식별자는 해당 변수를 참조해야 합니다. 찾았습니다! 식별자와 함께 마지막으로 선언된 변수를 찾도록 배열을 뒤로 걷습니다. 이것은 내부 지역 변수가 둘러싸는 범위의 동일한 이름의 지역 변수를 올바르게 가리도록 보장합니다.
 
-At runtime, we load and store locals using the stack slot index, so that's what
-the compiler needs to calculate after it resolves the variable. Whenever a
-variable is declared, we append it to the locals array in Compiler. That means
-the first local variable is at index zero, the next one is at index one, and so
-on. In other words, the locals array in the compiler has the *exact* same layout
-as the VM's stack will have at runtime. The variable's index in the locals array
-is the same as its stack slot. How convenient!
+런타임에, 스택 슬롯 인덱스를 사용하여 지역 변수를 로드하고 저장하므로, 컴파일러가 변수를 확인한 후 계산해야 하는 것입니다. 변수가 선언될 때마다, Compiler의 지역 변수 배열에 추가합니다. 즉, 첫 번째 지역 변수는 인덱스 0에 있고, 다음 변수는 인덱스 1에 있는 식입니다. 즉, 컴파일러의 지역 변수 배열은 런타임에 VM의 스택과 *정확히* 동일한 레이아웃을 가집니다. 변수의 지역 변수 배열 인덱스는 스택 슬롯과 동일합니다. 얼마나 편리합니까!
 
-If we make it through the whole array without finding a variable with the given
-name, it must not be a local. In that case, we return `-1` to signal that it
-wasn't found and should be assumed to be a global variable instead.
+주어진 이름의 변수를 찾지 않고 전체 배열을 통과하면, 지역 변수가 아니어야 합니다. 그 경우, `-1`을 반환하여 찾을 수 없었으며 대신 전역 변수로 가정해야 함을 신호합니다.
 
-### Interpreting local variables
+### 지역 변수 해석
 
-Our compiler is emitting two new instructions, so let's get them working. First
-is loading a local variable:
+우리 컴파일러는 두 개의 새로운 명령어를 내보내므로, 그것들을 작동시켜 봅시다. 첫 번째는 지역 변수를 로드하는 것입니다:
 
 ^code get-local-op (1 before, 1 after)
 
-And its implementation:
+그리고 그 구현:
 
 ^code interpret-get-local (1 before, 1 after)
 
-It takes a single-byte operand for the stack slot where the local lives. It
-loads the value from that index and then pushes it on top of the stack where
-later instructions can find it.
+지역 변수가 있는 스택 슬롯에 대한 단일 바이트 피연산자를 사용합니다. 해당 인덱스에서 값을 로드한 다음, 나중 명령어가 찾을 수 있는 스택 맨 위에 푸시합니다.
 
 <aside name="slot">
 
-It seems redundant to push the local's value onto the stack since it's already
-on the stack lower down somewhere. The problem is that the other bytecode
-instructions only look for data at the *top* of the stack. This is the core
-aspect that makes our bytecode instruction set *stack*-based.
-[Register-based][reg] bytecode instruction sets avoid this stack juggling at the
-cost of having larger instructions with more operands.
+지역 변수의 값이 이미 스택 아래 어딘가에 있기 때문에 스택에 푸시하는 것은 중복처럼 보입니다. 문제는 다른 바이트코드 명령어가 스택 *맨 위*에서만 데이터를 찾는다는 것입니다. 이것이 우리 바이트코드 명령어 집합을 *스택* 기반으로 만드는 핵심 측면입니다. [레지스터 기반][reg] 바이트코드 명령어 집합은 더 많은 피연산자가 있는 더 큰 명령어를 희생하여 이 스택 저글링을 피합니다.
 
 [reg]: a-virtual-machine.html#design-note
 
 </aside>
 
-Next is assignment:
+다음은 할당입니다:
 
 ^code set-local-op (1 before, 1 after)
 
-You can probably predict the implementation.
+구현을 예측할 수 있을 것입니다.
 
 ^code interpret-set-local (1 before, 1 after)
 
-It takes the assigned value from the top of the stack and stores it in the stack
-slot corresponding to the local variable. Note that it doesn't pop the value
-from the stack. Remember, assignment is an expression, and every expression
-produces a value. The value of an assignment expression is the assigned value
-itself, so the VM just leaves the value on the stack.
+스택 맨 위에서 할당된 값을 가져와 지역 변수에 해당하는 스택 슬롯에 저장합니다. 스택에서 값을 팝하지 않는다는 점에 유의하십시오. 할당은 표현식이며, 모든 표현식은 값을 생성한다는 것을 기억하십시오. 할당 표현식의 값은 할당된 값 자체이므로, VM은 그냥 값을 스택에 남겨둡니다.
 
-Our disassembler is incomplete without support for these two new instructions.
+우리 디스어셈블러는 이 두 새로운 명령어에 대한 지원 없이는 불완전합니다.
 
 ^code disassemble-local (1 before, 1 after)
 
-The compiler compiles local variables to direct slot access. The local
-variable's name never leaves the compiler to make it into the chunk at all.
-That's great for performance, but not so great for introspection. When we
-disassemble these instructions, we can't show the variable's name like we could
-with globals. Instead, we just show the slot number.
+컴파일러는 지역 변수를 직접 슬롯 액세스로 컴파일합니다. 지역 변수의 이름은 컴파일러를 떠나 청크에 들어가지 않습니다. 이것은 성능에는 좋지만, 성찰에는 그다지 좋지 않습니다. 이러한 명령어를 디스어셈블할 때, 전역 변수처럼 변수의 이름을 표시할 수 없습니다. 대신, 슬롯 번호만 표시합니다.
 
 <aside name="debug">
 
-Erasing local variable names in the compiler is a real issue if we ever want to
-implement a debugger for our VM. When users step through code, they expect to
-see the values of local variables organized by their names. To support that,
-we'd need to output some additional information that tracks the name of each
-local variable at each stack slot.
+컴파일러에서 지역 변수 이름을 지우는 것은 VM에 대한 디버거를 구현하고 싶을 때 실제 문제입니다. 사용자가 코드를 단계별로 실행할 때, 이름별로 구성된 지역 변수의 값을 볼 것으로 예상합니다. 그것을 지원하려면, 각 스택 슬롯에서 각 지역 변수의 이름을 추적하는 추가 정보를 출력해야 합니다.
 
 </aside>
 
 ^code byte-instruction
 
-### Another scope edge case
+### 또 다른 범위 엣지 케이스
 
-We already sunk some time into handling a couple of weird edge cases around
-scopes. We made sure shadowing works correctly. We report an error if two
-variables in the same local scope have the same name. For reasons that aren't
-entirely clear to me, variable scoping seems to have a lot of these wrinkles.
-I've never seen a language where it feels completely <span
-name="elegant">elegant</span>.
+우리는 이미 범위 주위의 몇 가지 이상한 엣지 케이스를 처리하는 데 시간을 투자했습니다. 섀도잉이 올바르게 작동하는지 확인했습니다. 동일한 지역 범위의 두 변수가 동일한 이름을 가지고 있으면 오류를 보고합니다. 저에게는 완전히 명확하지 않은 이유로, 변수 범위 지정에는 이러한 주름이 많이 있는 것 같습니다. 완전히 <span
+name="elegant">우아하게</span> 느껴지는 언어를 본 적이 없습니다.
 
 <aside name="elegant">
 
-No, not even Scheme.
+아니요, 스킴도 아닙니다.
 
 </aside>
 
-We've got one more edge case to deal with before we end this chapter. Recall this strange beastie we first met in [jlox's implementation of variable resolution][shadow]:
+이 장을 끝내기 전에 처리해야 할 엣지 케이스가 하나 더 있습니다. [jlox의 변수 확인 구현][shadow]에서 처음 만났던 이 이상한 짐승을 기억하십시오:
 
 [shadow]: resolving-and-binding.html#resolving-variable-declarations
 
@@ -596,102 +372,62 @@ We've got one more edge case to deal with before we end this chapter. Recall thi
 }
 ```
 
-We slayed it then by splitting a variable's declaration into two phases, and
-we'll do that again here:
+우리는 변수의 선언을 두 단계로 나누어 그것을 물리쳤고, 여기서 다시 그렇게 할 것입니다:
 
-<img src="image/local-variables/phases.png" alt="An example variable declaration marked 'declared uninitialized' before the variable name and 'ready for use' after the initializer." />
+<img src="image/local-variables/phases.png" alt="변수 이름 앞에 '선언됨 초기화되지 않음'으로 표시되고 초기화자 뒤에 '사용 준비됨'으로 표시된 예제 변수 선언입니다." />
 
-As soon as the variable declaration begins -- in other words, before its
-initializer -- the name is declared in the current scope. The variable exists,
-but in a special "uninitialized" state. Then we compile the initializer. If at
-any point in that expression we resolve an identifier that points back to this
-variable, we'll see that it is not initialized yet and report an error. After we
-finish compiling the initializer, we mark the variable as initialized and ready
-for use.
+변수 선언이 시작되자마자, 즉 초기화자 전에, 이름은 현재 범위에 선언됩니다. 변수는 존재하지만, 특별한 "초기화되지 않은" 상태입니다. 그런 다음 초기화자를 컴파일합니다. 해당 표현식의 어느 지점에서든 이 변수를 다시 가리키는 식별자를 확인하면, 아직 초기화되지 않았음을 보고 오류를 보고합니다. 초기화자 컴파일을 마치면, 변수를 초기화되고 사용할 준비가 된 것으로 표시합니다.
 
-To implement this, when we declare a local, we need to indicate the
-"uninitialized" state somehow. We could add a new field to Local, but let's be a
-little more parsimonious with memory. Instead, we'll set the variable's scope
-depth to a special sentinel value, `-1`.
+이것을 구현하려면, 지역 변수를 선언할 때, "초기화되지 않은" 상태를 어떻게든 나타내야 합니다. Local에 새로운 필드를 추가할 수도 있지만, 메모리를 좀 더 아껴 씁시다. 대신, 변수의 범위 깊이를 특수 센티넬 값인 `-1`로 설정할 것입니다.
 
 ^code declare-undefined (1 before, 1 after)
 
-Later, once the variable's initializer has been compiled, we mark it
-initialized.
+나중에, 변수의 초기화자가 컴파일되면, 초기화된 것으로 표시합니다.
 
 ^code define-local (1 before, 2 after)
 
-That is implemented like so:
+다음과 같이 구현됩니다:
 
 ^code mark-initialized
 
-So this is *really* what "declaring" and "defining" a variable means in the
-compiler. "Declaring" is when the variable is added to the scope, and "defining"
-is when it becomes available for use.
+그래서 이것이 컴파일러에서 변수를 "선언"하고 "정의"하는 것이 *정말로* 의미하는 것입니다. "선언"은 변수가 범위에 추가될 때이고, "정의"는 사용 가능하게 될 때입니다.
 
-When we resolve a reference to a local variable, we check the scope depth to see
-if it's fully defined.
+지역 변수에 대한 참조를 확인할 때, 범위 깊이를 확인하여 완전히 정의되었는지 확인합니다.
 
 ^code own-initializer-error (1 before, 1 after)
 
-If the variable has the sentinel depth, it must be a reference to a variable in
-its own initializer, and we report that as an error.
+변수에 센티넬 깊이가 있으면, 자체 초기화자의 변수에 대한 참조여야 하며, 그것을 오류로 보고합니다.
 
-That's it for this chapter! We added blocks, local variables, and real,
-honest-to-God lexical scoping. Given that we introduced an entirely different
-runtime representation for variables, we didn't have to write a lot of code. The
-implementation ended up being pretty clean and efficient.
+이 장은 여기까지입니다! 블록, 지역 변수 및 실제, 정직한 어휘 범위를 추가했습니다. 변수에 대해 완전히 다른 런타임 표현을 도입했다는 점을 감안할 때, 많은 코드를 작성할 필요는 없었습니다. 구현은 매우 깨끗하고 효율적으로 끝났습니다.
 
-You'll notice that almost all of the code we wrote is in the compiler. Over in
-the runtime, it's just two little instructions. You'll see this as a continuing
-<span name="static">trend</span> in clox compared to jlox. One of the biggest
-hammers in the optimizer's toolbox is pulling work forward into the compiler so
-that you don't have to do it at runtime. In this chapter, that meant resolving
-exactly which stack slot every local variable occupies. That way, at runtime, no
-lookup or resolution needs to happen.
+우리가 작성한 거의 모든 코드가 컴파일러에 있다는 것을 알 수 있습니다. 런타임에서는 단지 두 개의 작은 명령어뿐입니다. 이것을 jlox에 비해 clox에서 계속되는 <span name="static">추세</span>로 볼 수 있습니다. 최적화 도구 상자에서 가장 큰 망치 중 하나는 런타임에 할 필요가 없도록 작업을 컴파일러로 미리 당기는 것입니다. 이 장에서는 모든 지역 변수가 차지하는 스택 슬롯을 정확하게 확인하는 것을 의미했습니다. 그렇게 하면 런타임에 조회나 확인이 필요하지 않습니다.
 
 <aside name="static">
 
-You can look at static types as an extreme example of this trend. A statically
-typed language takes all of the type analysis and type error handling and sorts
-it all out during compilation. Then the runtime doesn't have to waste any time
-checking that values have the proper type for their operation. In fact, in some
-statically typed languages like C, you don't even *know* the type at runtime.
-The compiler completely erases any representation of a value's type leaving just
-the bare bits.
+정적 유형을 이 추세의 극단적인 예로 볼 수 있습니다. 정적으로 타입이 지정된 언어는 모든 타입 분석 및 타입 오류 처리를 가져와 컴파일 중에 모두 정리합니다. 그런 다음 런타임은 값이 작업에 적합한 유형인지 확인하는 데 시간을 낭비할 필요가 없습니다. 사실, C와 같은 일부 정적으로 타입이 지정된 언어에서는 런타임에 유형을 *알지도* 못합니다. 컴파일러는 값의 유형에 대한 모든 표현을 완전히 지우고 맨 비트만 남깁니다.
 
 </aside>
 
 <div class="challenges">
 
-## Challenges
+## 도전 과제
 
-1.  Our simple local array makes it easy to calculate the stack slot of each
-    local variable. But it means that when the compiler resolves a reference to
-    a variable, we have to do a linear scan through the array.
+1.  우리의 간단한 지역 변수 배열은 각 지역 변수의 스택 슬롯을 쉽게 계산할 수 있게 해줍니다. 하지만 컴파일러가 변수에 대한 참조를 확인할 때, 배열을 통한 선형 스캔을 해야 함을 의미합니다.
 
-    Come up with something more efficient. Do you think the additional
-    complexity is worth it?
+    더 효율적인 것을 생각해 내십시오. 추가적인 복잡성이 그만한 가치가 있다고 생각하십니까?
 
-1.  How do other languages handle code like this:
+1.  다른 언어는 다음과 같은 코드를 어떻게 처리합니까:
 
     ```lox
     var a = a;
     ```
 
-    What would you do if it was your language? Why?
+    당신의 언어였다면 어떻게 하시겠습니까? 왜 그렇습니까?
 
-1.  Many languages make a distinction between variables that can be reassigned
-    and those that can't. In Java, the `final` modifier prevents you from
-    assigning to a variable. In JavaScript, a variable declared with `let` can
-    be assigned, but one declared using `const` can't. Swift treats `let` as
-    single-assignment and uses `var` for assignable variables. Scala and Kotlin
-    use `val` and `var`.
+1.  많은 언어는 재할당할 수 있는 변수와 그렇지 않은 변수를 구별합니다. 자바에서는 `final` 수정자가 변수에 할당하는 것을 방지합니다. 자바스크립트에서는 `let`으로 선언된 변수는 할당할 수 있지만, `const`를 사용하여 선언된 변수는 할당할 수 없습니다. 스위프트는 `let`을 단일 할당으로 취급하고 할당 가능한 변수에 `var`를 사용합니다. 스칼라와 코틀린은 `val`과 `var`를 사용합니다.
 
-    Pick a keyword for a single-assignment variable form to add to Lox. Justify
-    your choice, then implement it. An attempt to assign to a variable declared
-    using your new keyword should cause a compile error.
+    Lox에 추가할 단일 할당 변수 형식에 대한 키워드를 선택하십시오. 선택을 정당화한 다음, 구현하십시오. 새로운 키워드를 사용하여 선언된 변수에 할당하려고 시도하면 컴파일 오류가 발생해야 합니다.
 
-1.  Extend clox to allow more than 256 local variables to be in scope at a time.
+1.  clox를 확장하여 한 번에 256개 이상의 지역 변수가 범위 내에 있도록 허용하십시오.
 
 </div>

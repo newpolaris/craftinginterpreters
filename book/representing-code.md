@@ -1,227 +1,147 @@
-> To dwellers in a wood, almost every species of tree has its voice as well as
-> its feature.
-> <cite>Thomas Hardy, <em>Under the Greenwood Tree</em></cite>
+> 숲에 사는 사람들에게는 거의 모든 종류의 나무가 그 특징뿐만 아니라 목소리를 가지고 있다.
+> <cite>토마스 하디, <em>그린우드 트리 아래에서</em></cite>
 
-In the [last chapter][scanning], we took the raw source code as a string and
-transformed it into a slightly higher-level representation: a series of tokens.
-The parser we'll write in the [next chapter][parsing] takes those tokens and
-transforms them yet again, into an even richer, more complex representation.
+[지난 장][scanning]에서는 원시 소스 코드를 문자열로 받아 약간 더 높은 수준의 표현인 토큰 시리즈로 변환했습니다. [다음 장][parsing]에서 작성할 파서는 해당 토큰을 가져와 훨씬 더 풍부하고 복잡한 표현으로 다시 변환합니다.
 
 [scanning]: scanning.html
 [parsing]: parsing-expressions.html
 
-Before we can produce that representation, we need to define it. That's the
-subject of this chapter. Along the way, we'll <span name="boring">cover</span>
-some theory around formal grammars, feel the difference between functional and
-object-oriented programming, go over a couple of design patterns, and do some
-metaprogramming.
+해당 표현을 생성하기 전에 정의해야 합니다. 그것이 이 장의 주제입니다. 그 과정에서 형식 문법에 대한 몇 가지 이론을 <span name="boring">다루고</span>, 함수형 프로그래밍과 객체 지향 프로그래밍의 차이점을 느끼고, 몇 가지 디자인 패턴을 살펴보고, 메타프로그래밍을 할 것입니다.
 
 <aside name="boring">
 
-I was so worried about this being one of the most boring chapters in the book
-that I kept stuffing more fun ideas into it until I ran out of room.
+이 장이 책에서 가장 지루한 장 중 하나가 될까 봐 걱정해서 방이 다 떨어질 때까지 더 재미있는 아이디어를 계속 집어넣었습니다.
 
 </aside>
 
-Before we do all that, let's focus on the main goal -- a representation for
-code. It should be simple for the parser to produce and easy for the
-interpreter to consume. If you haven't written a parser or interpreter yet,
-those requirements aren't exactly illuminating. Maybe your intuition can help.
-What is your brain doing when you play the part of a *human* interpreter? How do
-you mentally evaluate an arithmetic expression like this:
+그 모든 것을 하기 전에, 주요 목표인 코드 표현에 집중합시다. 파서가 생성하기 간단하고 인터프리터가 소비하기 쉬워야 합니다. 아직 파서나 인터프리터를 작성하지 않았다면 해당 요구 사항이 정확히 명확하지 않습니다. 아마도 당신의 직관이 도움이 될 수 있습니다. *인간* 인터프리터 역할을 할 때 당신의 뇌는 무엇을 하고 있습니까? 다음과 같은 산술 표현식을 어떻게 정신적으로 평가합니까:
 
 ```lox
 1 + 2 * 3 - 4
 ```
 
-Because you understand the order of operations -- the old "[Please Excuse My
-Dear Aunt Sally][sally]" stuff -- you know that the multiplication is evaluated
-before the addition or subtraction. One way to visualize that precedence is
-using a tree. Leaf nodes are numbers, and interior nodes are operators with
-branches for each of their operands.
+연산 순서, 즉 오래된 "[Please Excuse My Dear Aunt Sally][sally]"를 이해하기 때문에 곱셈이 덧셈이나 뺄셈보다 먼저 평가된다는 것을 알고 있습니다. 해당 우선 순위를 시각화하는 한 가지 방법은 트리를 사용하는 것입니다. 리프 노드는 숫자이고, 내부 노드는 각 피연산자에 대한 분기가 있는 연산자입니다.
 
 [sally]: https://en.wikipedia.org/wiki/Order_of_operations#Mnemonics
 
-In order to evaluate an arithmetic node, you need to know the numeric values of
-its subtrees, so you have to evaluate those first. That means working your way
-from the leaves up to the root -- a *post-order* traversal:
+산술 노드를 평가하려면 하위 트리의 숫자 값을 알아야 하므로 먼저 해당 하위 트리를 평가해야 합니다. 즉, 리프에서 루트까지 작업해야 합니다. *후위* 순회입니다:
 
 <span name="tree-steps"></span>
 
-<img src="image/representing-code/tree-evaluate.png" alt="Evaluating the tree from the bottom up." />
+<img src="image/representing-code/tree-evaluate.png" alt="트리를 아래에서 위로 평가합니다." />
 
 <aside name="tree-steps">
 
-A. Starting with the full tree, evaluate the bottom-most operation, `2 * 3`.
+A. 전체 트리에서 시작하여 가장 아래에 있는 연산인 `2 * 3`을 평가합니다.
 
-B. Now we can evaluate the `+`.
+B. 이제 `+`를 평가할 수 있습니다.
 
-C. Next, the `-`.
+C. 다음으로 `-`입니다.
 
-D. The final answer.
+D. 최종 답입니다.
 
 </aside>
 
-If I gave you an arithmetic expression, you could draw one of these trees pretty
-easily. Given a tree, you can evaluate it without breaking a sweat. So it
-intuitively seems like a workable representation of our code is a <span
-name="only">tree</span> that matches the grammatical structure -- the operator
-nesting -- of the language.
+산술 표현식을 주면 이러한 트리 중 하나를 아주 쉽게 그릴 수 있습니다. 트리가 주어지면 땀 한 방울 흘리지 않고 평가할 수 있습니다. 따라서 직관적으로 우리 코드의 실행 가능한 표현은 언어의 문법적 구조, 즉 연산자 중첩과 일치하는 <span name="only">트리</span>인 것 같습니다.
 
 <aside name="only">
 
-That's not to say a tree is the *only* possible representation of our code. In
-[Part III][], we'll generate bytecode, another representation that isn't as
-human friendly but is closer to the machine.
+트리가 우리 코드의 *유일한* 가능한 표현이라는 말은 아닙니다. [3부][part iii]에서는 사람이 읽기에는 친숙하지 않지만 기계에 더 가까운 또 다른 표현인 바이트코드를 생성할 것입니다.
 
 [part iii]: a-bytecode-virtual-machine.html
 
 </aside>
 
-We need to get more precise about what that grammar is then. Like lexical
-grammars in the last chapter, there is a long ton of theory around syntactic
-grammars. We're going into that theory a little more than we did when scanning
-because it turns out to be a useful tool throughout much of the interpreter.
-We start by moving one level up the [Chomsky hierarchy][]...
+그 문법이 무엇인지 더 정확하게 알아야 합니다. 지난 장의 어휘 문법과 마찬가지로 구문 문법에 대한 이론이 많이 있습니다. 스캐닝할 때보다 이론에 조금 더 깊이 들어갈 것입니다. 인터프리터의 많은 부분에서 유용한 도구임이 밝혀졌기 때문입니다. [촘스키 계층][]에서 한 단계 위로 이동하는 것부터 시작하겠습니다...
 
 [chomsky hierarchy]: https://en.wikipedia.org/wiki/Chomsky_hierarchy
 
-## Context-Free Grammars
+## 문맥 자유 문법
 
-In the last chapter, the formalism we used for defining the lexical grammar --
-the rules for how characters get grouped into tokens -- was called a *regular
-language*. That was fine for our scanner, which emits a flat sequence of tokens.
-But regular languages aren't powerful enough to handle expressions which can
-nest arbitrarily deeply.
+지난 장에서 어휘 문법, 즉 문자가 토큰으로 그룹화되는 방식에 대한 규칙을 정의하는 데 사용한 형식주의는 *정규 언어*라고 불렸습니다. 그것은 토큰의 평평한 시퀀스를 내보내는 우리 스캐너에는 괜찮았습니다. 하지만 정규 언어는 임의로 깊게 중첩될 수 있는 표현식을 처리할 만큼 강력하지 않습니다.
 
-We need a bigger hammer, and that hammer is a **context-free grammar**
-(**CFG**). It's the next heaviest tool in the toolbox of
-**[formal grammars][]**. A formal grammar takes a set of atomic pieces it calls
-its "alphabet". Then it defines a (usually infinite) set of "strings" that are
-"in" the grammar. Each string is a sequence of "letters" in the alphabet.
+더 큰 망치가 필요하며, 그 망치는 **문맥 자유 문법**(**CFG**)입니다. **[형식 문법][]**의 도구 상자에서 다음으로 무거운 도구입니다. 형식 문법은 "알파벳"이라고 부르는 원자 조각 집합을 사용합니다. 그런 다음 문법에 "속하는" (보통 무한한) "문자열" 집합을 정의합니다. 각 문자열은 알파벳의 "문자" 시퀀스입니다.
 
 [formal grammars]: https://en.wikipedia.org/wiki/Formal_grammar
 
-I'm using all those quotes because the terms get a little confusing as you move
-from lexical to syntactic grammars. In our scanner's grammar, the alphabet
-consists of individual characters and the strings are the valid lexemes --
-roughly "words". In the syntactic grammar we're talking about now, we're at a
-different level of granularity. Now each "letter" in the alphabet is an entire
-token and a "string" is a sequence of *tokens* -- an entire expression.
+어휘 문법에서 구문 문법으로 이동할 때 용어가 약간 혼란스러워지기 때문에 모든 인용 부호를 사용하고 있습니다. 스캐너의 문법에서 알파벳은 개별 문자로 구성되고 문자열은 유효한 어휘소, 대략 "단어"입니다. 지금 우리가 이야기하는 구문 문법에서는 다른 수준의 세분성을 가지고 있습니다. 이제 알파벳의 각 "문자"는 전체 토큰이고 "문자열"은 *토큰*의 시퀀스, 즉 전체 표현식입니다.
 
-Oof. Maybe a table will help:
+어휴. 아마도 표가 도움이 될 것입니다:
 
 <table>
 <thead>
 <tr>
-  <td>Terminology</td>
+  <td>용어</td>
   <td></td>
-  <td>Lexical grammar</td>
-  <td>Syntactic grammar</td>
+  <td>어휘 문법</td>
+  <td>구문 문법</td>
 </tr>
 </thead>
 <tbody>
 <tr>
-  <td>The &ldquo;alphabet&rdquo; is<span class="ellipse">&thinsp;.&thinsp;.&thinsp;.</span></td>
+  <td>&ldquo;알파벳&rdquo;은<span class="ellipse">&thinsp;.&thinsp;.&thinsp;</span></td>
   <td>&rarr;&ensp;</td>
-  <td>Characters</td>
-  <td>Tokens</td>
+  <td>문자</td>
+  <td>토큰</td>
 </tr>
 <tr>
-  <td>A &ldquo;string&rdquo; is<span class="ellipse">&thinsp;.&thinsp;.&thinsp;.</span></td>
+  <td>&ldquo;문자열&rdquo;은<span class="ellipse">&thinsp;.&thinsp;.&thinsp;</span></td>
   <td>&rarr;&ensp;</td>
-  <td>Lexeme or token</td>
-  <td>Expression</td>
+  <td>어휘소 또는 토큰</td>
+  <td>표현식</td>
 </tr>
 <tr>
-  <td>It&rsquo;s implemented by the<span class="ellipse">&thinsp;.&thinsp;.&thinsp;.</span></td>
+  <td>&ldquo;구현&rdquo;은<span class="ellipse">&thinsp;.&thinsp;.&thinsp;</span></td>
   <td>&rarr;&ensp;</td>
-  <td>Scanner</td>
-  <td>Parser</td>
+  <td>스캐너</td>
+  <td>파서</td>
 </tr>
 </tbody>
 </table>
 
-A formal grammar's job is to specify which strings are valid and which aren't.
-If we were defining a grammar for English sentences, "eggs are tasty for
-breakfast" would be in the grammar, but "tasty breakfast for are eggs" would
-probably not.
+형식 문법의 임무는 어떤 문자열이 유효하고 어떤 문자열이 유효하지 않은지 지정하는 것입니다. 영어 문장에 대한 문법을 정의한다면 "eggs are tasty for breakfast"는 문법에 속하지만 "tasty breakfast for are eggs"는 아마도 아닐 것입니다.
 
-### Rules for grammars
+### 문법 규칙
 
-How do we write down a grammar that contains an infinite number of valid
-strings? We obviously can't list them all out. Instead, we create a finite set
-of rules. You can think of them as a game that you can "play" in one of two
-directions.
+무한한 수의 유효한 문자열을 포함하는 문법을 어떻게 작성할 수 있습니까? 분명히 모두 나열할 수는 없습니다. 대신 유한한 규칙 집합을 만듭니다. 두 방향 중 하나로 "플레이"할 수 있는 게임으로 생각할 수 있습니다.
 
-If you start with the rules, you can use them to *generate* strings that are in
-the grammar. Strings created this way are called **derivations** because each is
-*derived* from the rules of the grammar. In each step of the game, you pick a
-rule and follow what it tells you to do. Most of the lingo around formal
-grammars comes from playing them in this direction. Rules are called
-**productions** because they *produce* strings in the grammar.
+규칙으로 시작하면 이를 사용하여 문법에 있는 문자열을 *생성*할 수 있습니다. 이렇게 생성된 문자열은 문법의 규칙에서 *파생*되었기 때문에 **파생**이라고 합니다. 게임의 각 단계에서 규칙을 선택하고 그것이 하라는 대로 따릅니다. 형식 문법에 대한 대부분의 전문 용어는 이 방향으로 플레이하는 데서 비롯됩니다. 규칙은 문법에서 문자열을 *생성*하기 때문에 **생성 규칙**이라고 합니다.
 
-Each production in a context-free grammar has a **head** -- its <span
-name="name">name</span> -- and a **body**, which describes what it generates. In
-its pure form, the body is simply a list of symbols. Symbols come in two
-delectable flavors:
+문맥 자유 문법의 각 생성 규칙에는 **헤드**(이름)와 **바디**(생성하는 것을 설명)가 있습니다. 순수한 형태에서 바디는 단순히 기호 목록입니다. 기호는 두 가지 맛있는 맛으로 제공됩니다:
 
 <aside name="name">
 
-Restricting heads to a single symbol is a defining feature of context-free
-grammars. More powerful formalisms like **[unrestricted grammars][]** allow a
-sequence of symbols in the head as well as in the body.
+헤드를 단일 기호로 제한하는 것은 문맥 자유 문법의 정의적인 특징입니다. **[무제한 문법][]**과 같은 더 강력한 형식주의는 바디뿐만 아니라 헤드에도 기호 시퀀스를 허용합니다.
 
 [unrestricted grammars]: https://en.wikipedia.org/wiki/Unrestricted_grammar
 
 </aside>
 
-*   A **terminal** is a letter from the grammar's alphabet. You can think of it
-    like a literal value. In the syntactic grammar we're defining, the terminals
-    are individual lexemes -- tokens coming from the scanner like `if` or
-    `1234`.
+*   **터미널**은 문법의 알파벳에서 온 문자입니다. 리터럴 값처럼 생각할 수 있습니다. 우리가 정의하는 구문 문법에서 터미널은 개별 어휘소, 즉 `if`나 `1234`와 같이 스캐너에서 오는 토큰입니다.
 
-    These are called "terminals", in the sense of an "end point" because they
-    don't lead to any further "moves" in the game. You simply produce that one
-    symbol.
+    이것들은 게임에서 더 이상 "이동"으로 이어지지 않기 때문에 "종점"이라는 의미에서 "터미널"이라고 합니다. 단순히 해당 기호 하나를 생성합니다.
 
-*   A **nonterminal** is a named reference to another rule in the grammar. It
-    means "play that rule and insert whatever it produces here". In this way,
-    the grammar composes.
+*   **비터미널**은 문법의 다른 규칙에 대한 명명된 참조입니다. "해당 규칙을 플레이하고 그것이 생성하는 것을 여기에 삽입하라"는 의미입니다. 이런 식으로 문법이 구성됩니다.
 
-There is one last refinement: you may have multiple rules with the same name.
-When you reach a nonterminal with that name, you are allowed to pick any of the
-rules for it, whichever floats your boat.
+마지막으로 한 가지 개선 사항이 있습니다. 동일한 이름의 여러 규칙을 가질 수 있습니다. 해당 이름의 비터미널에 도달하면, 원하는 규칙 중 어느 것이든 선택할 수 있습니다.
 
-To make this concrete, we need a <span name="turtles">way</span> to write down
-these production rules. People have been trying to crystallize grammar all the
-way back to Pāṇini's *Ashtadhyayi*, which codified Sanskrit grammar a mere
-couple thousand years ago. Not much progress happened until John Backus and
-company needed a notation for specifying ALGOL 58 and came up with
-[**Backus-Naur form**][bnf] (**BNF**). Since then, nearly everyone uses some
-flavor of BNF, tweaked to their own tastes.
+이것을 구체적으로 만들기 위해, 이러한 생성 규칙을 작성하는 <span name="turtles">방법</span>이 필요합니다. 사람들은 파니니의 *아슈타디아이*까지 거슬러 올라가 문법을 구체화하려고 노력해 왔으며, 이는 불과 수천 년 전에 산스크리트어 문법을 성문화했습니다. 존 배커스와 동료들이 ALGOL 58을 지정하기 위한 표기법이 필요할 때까지 별다른 진전이 없었고, [**배커스-나우르 형식**][bnf](**BNF**)을 고안했습니다. 그 이후로 거의 모든 사람이 자신의 취향에 맞게 수정한 BNF의 어떤 버전을 사용합니다.
 
 [bnf]: https://en.wikipedia.org/wiki/Backus%E2%80%93Naur_form
 
-I tried to come up with something clean. Each rule is a name, followed by an
-arrow (`→`), followed by a sequence of symbols, and finally ending with a
-semicolon (`;`). Terminals are quoted strings, and nonterminals are lowercase
-words.
+저는 깔끔한 것을 생각해 내려고 노력했습니다. 각 규칙은 이름, 화살표(`→`), 기호 시퀀스, 그리고 마지막으로 세미콜론(`;`)으로 끝납니다. 터미널은 인용된 문자열이고, 비터미널은 소문자 단어입니다.
 
 <aside name="turtles">
 
-Yes, we need to define a syntax to use for the rules that define our syntax.
-Should we specify that *metasyntax* too? What notation do we use for *it?* It's
-languages all the way down!
+네, 구문을 정의하는 규칙에 사용할 구문을 정의해야 합니다. 해당 *메타구문*도 지정해야 할까요? *그것*에 어떤 표기법을 사용합니까? 언어가 끝없이 이어집니다!
 
 </aside>
 
-Using that, here's a grammar for <span name="breakfast">breakfast</span> menus:
+그것을 사용하여, 다음은 <span name="breakfast">아침 식사</span> 메뉴에 대한 문법입니다:
 
 <aside name="breakfast">
 
-Yes, I really am going to be using breakfast examples throughout this entire
-book. Sorry.
+네, 이 책 전체에서 아침 식사 예제를 정말로 사용할 것입니다. 죄송합니다.
 
 </aside>
 
@@ -246,95 +166,59 @@ bread      → "biscuits" ;
 bread      → "English muffin" ;
 ```
 
-We can use this grammar to generate random breakfasts. Let's play a round and
-see how it works. By age-old convention, the game starts with the first rule in
-the grammar, here `breakfast`. There are three productions for that, and we
-randomly pick the first one. Our resulting string looks like:
+이 문법을 사용하여 무작위 아침 식사를 생성할 수 있습니다. 한 라운드를 플레이하고 어떻게 작동하는지 봅시다. 오래된 관례에 따라, 게임은 문법의 첫 번째 규칙인 `breakfast`로 시작합니다. 그것에 대한 세 가지 생성 규칙이 있으며, 우리는 무작위로 첫 번째 것을 선택합니다. 결과 문자열은 다음과 같습니다:
 
 ```text
 protein "with" breakfast "on the side"
 ```
 
-We need to expand that first nonterminal, `protein`, so we pick a production for
-that. Let's pick:
+첫 번째 비터미널인 `protein`을 확장해야 하므로, 그것에 대한 생성 규칙을 선택합니다. 다음을 선택합시다:
 
 ```ebnf
 protein → cooked "eggs" ;
 ```
 
-Next, we need a production for `cooked`, and so we pick `"poached"`. That's a
-terminal, so we add that. Now our string looks like:
+다음으로, `cooked`에 대한 생성 규칙이 필요하며, `"poached"`를 선택합니다. 그것은 터미널이므로 추가합니다. 이제 우리 문자열은 다음과 같습니다:
 
 ```text
 "poached" "eggs" "with" breakfast "on the side"
 ```
 
-The next non-terminal is `breakfast` again. The first `breakfast` production we
-chose recursively refers back to the `breakfast` rule. Recursion in the grammar
-is a good sign that the language being defined is context-free instead of
-regular. In particular, recursion where the recursive nonterminal has
-productions on <span name="nest">both</span> sides implies that the language is
-not regular.
+다음 비터미널은 다시 `breakfast`입니다. 우리가 선택한 첫 번째 `breakfast` 생성 규칙은 재귀적으로 `breakfast` 규칙을 다시 참조합니다. 문법의 재귀는 정의되는 언어가 정규 언어가 아닌 문맥 자유 언어라는 좋은 신호입니다. 특히, 재귀적 비터미널이 <span name="nest">양쪽</span>에 생성 규칙을 갖는 재귀는 언어가 정규 언어가 아님을 의미합니다.
 
 <aside name="nest">
 
-Imagine that we've recursively expanded the `breakfast` rule here several times,
-like "bacon with bacon with bacon with..." In order to complete the string
-correctly, we need to add an *equal* number of "on the side" bits to the end.
-Tracking the number of required trailing parts is beyond the capabilities of a
-regular grammar. Regular grammars can express *repetition*, but they can't *keep
-count* of how many repetitions there are, which is necessary to ensure that the
-string has the same number of `with` and `on the side` parts.
+여기서 `breakfast` 규칙을 여러 번 재귀적으로 확장했다고 상상해 보십시오. "bacon with bacon with bacon with..."와 같이 말입니다. 문자열을 올바르게 완성하려면 끝에 *동일한* 수의 "on the side" 비트를 추가해야 합니다. 필요한 후행 부분의 수를 추적하는 것은 정규 문법의 능력을 벗어납니다. 정규 문법은 *반복*을 표현할 수 있지만, 문자열에 `with`와 `on the side` 부분이 동일한 수만큼 있는지 확인하는 데 필요한 반복 횟수를 *셀* 수는 없습니다.
 
 </aside>
 
-We could keep picking the first production for `breakfast` over and over again
-yielding all manner of breakfasts like "bacon with sausage with scrambled eggs
-with bacon..." We won't though. This time we'll pick `bread`. There are three
-rules for that, each of which contains only a terminal. We'll pick "English
-muffin".
+우리는 `breakfast`에 대한 첫 번째 생성 규칙을 계속해서 선택하여 "bacon with sausage with scrambled eggs with bacon..."과 같은 모든 종류의 아침 식사를 생성할 수 있습니다. 하지만 그렇게 하지는 않을 것입니다. 이번에는 `bread`를 선택할 것입니다. 그것에 대한 세 가지 규칙이 있으며, 각각은 터미널만 포함합니다. "English muffin"을 선택할 것입니다.
 
-With that, every nonterminal in the string has been expanded until it finally
-contains only terminals and we're left with:
+그것으로, 문자열의 모든 비터미널이 마침내 터미널만 포함할 때까지 확장되었고, 우리는 다음과 같이 남습니다:
 
-<img src="image/representing-code/breakfast.png" alt='"Playing" the grammar to generate a string.' />
+<img src="image/representing-code/breakfast.png" alt='"문법을 "플레이"하여 문자열을 생성합니다.' />
 
-Throw in some ham and Hollandaise, and you've got eggs Benedict.
+햄과 홀랜다이즈를 넣으면 에그 베네딕트가 됩니다.
 
-Any time we hit a rule that had multiple productions, we just picked one
-arbitrarily. It is this flexibility that allows a short number of grammar rules
-to encode a combinatorially larger set of strings. The fact that a rule can
-refer to itself -- directly or indirectly -- kicks it up even more, letting us
-pack an infinite number of strings into a finite grammar.
+여러 생성 규칙이 있는 규칙에 도달할 때마다 임의로 하나를 선택했습니다. 짧은 수의 문법 규칙이 조합적으로 더 큰 문자열 집합을 인코딩할 수 있게 하는 것은 바로 이 유연성입니다. 규칙이 자신을 직접 또는 간접적으로 참조할 수 있다는 사실은 그것을 더욱 강화하여 유한한 문법에 무한한 수의 문자열을 담을 수 있게 합니다.
 
-### Enhancing our notation
+### 표기법 강화
 
-Stuffing an infinite set of strings in a handful of rules is pretty fantastic,
-but let's take it further. Our notation works, but it's tedious. So, like any
-good language designer, we'll sprinkle a little syntactic sugar on top -- some
-extra convenience notation. In addition to terminals and nonterminals, we'll
-allow a few other kinds of expressions in the body of a rule:
+소수의 규칙에 무한한 문자열 집합을 담는 것은 정말 환상적이지만, 더 나아가 봅시다. 우리 표기법은 작동하지만 지루합니다. 그래서 좋은 언어 설계자처럼, 약간의 구문 설탕을 뿌릴 것입니다. 몇 가지 추가 편의 표기법입니다. 터미널과 비터미널 외에도 규칙의 본문에 몇 가지 다른 종류의 표현식을 허용할 것입니다:
 
-*   Instead of repeating the rule name each time we want to add another
-    production for it, we'll allow a series of productions separated by a pipe
-    (`|`).
+*   생성 규칙을 추가할 때마다 규칙 이름을 반복하는 대신, 파이프(`|`)로 구분된 일련의 생성 규칙을 허용할 것입니다.
 
     ```ebnf
     bread → "toast" | "biscuits" | "English muffin" ;
     ```
 
-*   Further, we'll allow parentheses for grouping and then allow `|` within that
-    to select one from a series of options within the middle of a production.
+*   또한, 그룹화를 위해 괄호를 허용하고, 그 안에서 `|`를 사용하여 생성 규칙 중간에 일련의 옵션 중에서 하나를 선택할 수 있도록 할 것입니다.
 
     ```ebnf
     protein → ( "scrambled" | "poached" | "fried" ) "eggs" ;
     ```
 
-*   Using recursion to support repeated sequences of symbols has a certain
-    appealing <span name="purity">purity</span>, but it's kind of a chore to
-    make a separate named sub-rule each time we want to loop. So, we also use a
-    postfix `*` to allow the previous symbol or group to be repeated zero or
-    more times.
+*   기호의 반복 시퀀스를 지원하기 위해 재귀를 사용하는 것은 어떤 <span name="purity">순수함</span>을 가지고 있지만, 루프를 원할 때마다 별도의 명명된 하위 규칙을 만드는 것은 다소 번거롭습니다. 그래서, 이전 기호나 그룹을 0번 이상 반복할 수 있도록 후위 `*`도 사용합니다.
 
     ```ebnf
     crispiness → "really" "really"* ;
@@ -342,27 +226,23 @@ allow a few other kinds of expressions in the body of a rule:
 
 <aside name="purity">
 
-This is how the Scheme programming language works. It has no built-in looping
-functionality at all. Instead, *all* repetition is expressed in terms of
-recursion.
+이것이 스킴 프로그래밍 언어가 작동하는 방식입니다. 내장된 반복 기능이 전혀 없습니다. 대신, *모든* 반복은 재귀로 표현됩니다.
 
 </aside>
 
-*   A postfix `+` is similar, but requires the preceding production to appear
-    at least once.
+*   후위 `+`는 비슷하지만, 이전 생성 규칙이 적어도 한 번 나타나야 합니다.
 
     ```ebnf
     crispiness → "really"+ ;
     ```
 
-*   A postfix `?` is for an optional production. The thing before it can appear
-    zero or one time, but not more.
+*   후위 `?`는 선택적 생성 규칙을 위한 것입니다. 그 앞의 것은 0번 또는 1번 나타날 수 있지만, 그 이상은 안 됩니다.
 
     ```ebnf
     breakfast → protein ( "with" breakfast "on the side" )? ;
     ```
 
-With all of those syntactic niceties, our breakfast grammar condenses down to:
+이 모든 구문적 편의를 통해 우리 아침 식사 문법은 다음과 같이 압축됩니다:
 
 ```ebnf
 breakfast → protein ( "with" breakfast "on the side" )?
@@ -375,55 +255,37 @@ protein   → "really"+ "crispy" "bacon"
 bread     → "toast" | "biscuits" | "English muffin" ;
 ```
 
-Not too bad, I hope. If you're used to grep or using [regular
-expressions][regex] in your text editor, most of the punctuation should be
-familiar. The main difference is that symbols here represent entire tokens, not
-single characters.
+나쁘지 않기를 바랍니다. grep이나 텍스트 편집기에서 [정규 표현식][regex]을 사용하는 데 익숙하다면, 대부분의 구두점이 익숙할 것입니다. 주된 차이점은 여기의 기호가 단일 문자가 아닌 전체 토큰을 나타낸다는 것입니다.
 
 [regex]: https://en.wikipedia.org/wiki/Regular_expression#Standards
 
-We'll use this notation throughout the rest of the book to precisely describe
-Lox's grammar. As you work on programming languages, you'll find that
-context-free grammars (using this or [EBNF][] or some other notation) help you
-crystallize your informal syntax design ideas. They are also a handy medium for
-communicating with other language hackers about syntax.
+이 책의 나머지 부분에서 Lox의 문법을 정확하게 설명하기 위해 이 표기법을 사용할 것입니다. 프로그래밍 언어 작업을 하면서, 문맥 자유 문법(이것 또는 [EBNF][] 또는 다른 표기법 사용)이 비공식적인 구문 디자인 아이디어를 구체화하는 데 도움이 된다는 것을 알게 될 것입니다. 또한 구문에 대해 다른 언어 해커와 소통하는 데 유용한 매체이기도 합니다.
 
 [ebnf]: https://en.wikipedia.org/wiki/Extended_Backus%E2%80%93Naur_form
 
-The rules and productions we define for Lox are also our guide to the tree data
-structure we're going to implement to represent code in memory. Before we can do
-that, we need an actual grammar for Lox, or at least enough of one for us to get
-started.
+Lox에 대해 정의하는 규칙과 생성 규칙은 또한 메모리에서 코드를 나타내기 위해 구현할 트리 데이터 구조에 대한 가이드이기도 합니다. 그렇게 하기 전에, Lox에 대한 실제 문법이 필요합니다. 적어도 시작하기에 충분한 정도는 말입니다.
 
-### A Grammar for Lox expressions
+### Lox 표현식에 대한 문법
 
-In the previous chapter, we did Lox's entire lexical grammar in one fell swoop.
-Every keyword and bit of punctuation is there. The syntactic grammar is larger,
-and it would be a real bore to grind through the entire thing before we actually
-get our interpreter up and running.
+이전 장에서는 Lox의 전체 어휘 문법을 한 번에 처리했습니다. 모든 키워드와 구두점이 있습니다. 구문 문법은 더 크며, 인터프리터를 실제로 실행하기 전에 전체를 갈아엎는 것은 정말 지루할 것입니다.
 
-Instead, we'll crank through a subset of the language in the next couple of
-chapters. Once we have that mini-language represented, parsed, and interpreted,
-then later chapters will progressively add new features to it, including the new
-syntax. For now, we are going to worry about only a handful of expressions:
+대신, 다음 몇 장에서 언어의 하위 집합을 처리할 것입니다. 해당 미니 언어를 표현, 구문 분석 및 해석하면, 나중 장에서 새로운 구문을 포함하여 점진적으로 새로운 기능을 추가할 것입니다. 지금은 몇 가지 표현식에 대해서만 걱정할 것입니다:
 
-*   **Literals.** Numbers, strings, Booleans, and `nil`.
+*   **리터럴.** 숫자, 문자열, 불리언 및 `nil`.
 
-*   **Unary expressions.** A prefix `!` to perform a logical not, and `-` to
-    negate a number.
+*   **단항 표현식.** 논리적 부정을 수행하는 접두사 `!`와 숫자를 부정하는 `-`.
 
-*   **Binary expressions.** The infix arithmetic (`+`, `-`, `*`, `/`) and logic
-    operators (`==`, `!=`, `<`, `<=`, `>`, `>=`) we know and love.
+*   **이항 표현식.** 우리가 알고 사랑하는 중위 산술(`+`, `-`, `*`, `/`) 및 논리 연산자(`==`, `!=`, `<`, `<=`, `>`, `>=`).
 
-*   **Parentheses.** A pair of `(` and `)` wrapped around an expression.
+*   **괄호.** 표현식을 감싸는 `(`와 `)` 쌍.
 
-That gives us enough syntax for expressions like:
+이것은 다음과 같은 표현식에 충분한 구문을 제공합니다:
 
 ```lox
 1 - (2 * 3) < 4 == false
 ```
 
-Using our handy dandy new notation, here's a grammar for those:
+우리의 편리한 새 표기법을 사용하여, 다음은 그것들에 대한 문법입니다:
 
 ```ebnf
 expression     → literal
@@ -439,63 +301,39 @@ operator       → "==" | "!=" | "<" | "<=" | ">" | ">="
                | "+"  | "-"  | "*" | "/" ;
 ```
 
-There's one bit of extra <span name="play">metasyntax</span> here. In addition
-to quoted strings for terminals that match exact lexemes, we `CAPITALIZE`
-terminals that are a single lexeme whose text representation may vary. `NUMBER`
-is any number literal, and `STRING` is any string literal. Later, we'll do the
-same for `IDENTIFIER`.
+여기에는 약간의 추가 <span name="play">메타구문</span>이 있습니다. 정확한 어휘소와 일치하는 터미널에 대한 인용된 문자열 외에도, 텍스트 표현이 다를 수 있는 단일 어휘소인 터미널을 `CAPITALIZE`합니다. `NUMBER`는 모든 숫자 리터럴이고, `STRING`은 모든 문자열 리터럴입니다. 나중에 `IDENTIFIER`에 대해서도 동일한 작업을 수행할 것입니다.
 
-This grammar is actually ambiguous, which we'll see when we get to parsing it.
-But it's good enough for now.
+이 문법은 실제로 모호하며, 구문 분석할 때 보게 될 것입니다. 하지만 지금은 충분합니다.
 
 <aside name="play">
 
-If you're so inclined, try using this grammar to generate a few expressions like
-we did with the breakfast grammar before. Do the resulting expressions look
-right to you? Can you make it generate anything wrong like `1 + / 3`?
+원한다면, 이 문법을 사용하여 이전에 아침 식사 문법으로 했던 것처럼 몇 가지 표현식을 생성해 보십시오. 결과 표현식이 올바르게 보입니까? `1 + / 3`과 같이 잘못된 것을 생성할 수 있습니까?
 
 </aside>
 
-## Implementing Syntax Trees
+## 구문 트리 구현
 
-Finally, we get to write some code. That little expression grammar is our
-skeleton. Since the grammar is recursive -- note how `grouping`, `unary`, and
-`binary` all refer back to `expression` -- our data structure will form a tree.
-Since this structure represents the syntax of our language, it's called a <span
-name="ast">**syntax tree**</span>.
+드디어 코드를 작성하게 되었습니다. 그 작은 표현식 문법이 우리의 골격입니다. 문법이 재귀적이므로(`grouping`, `unary`, `binary`가 모두 `expression`을 다시 참조하는 것을 주목하십시오), 우리 데이터 구조는 트리를 형성할 것입니다. 이 구조는 우리 언어의 구문을 나타내므로, <span
+name="ast">**구문 트리**</span>라고 합니다.
 
 <aside name="ast">
 
-In particular, we're defining an **abstract syntax tree** (**AST**). In a
-**parse tree**, every single grammar production becomes a node in the tree. An
-AST elides productions that aren't needed by later phases.
+특히, 우리는 **추상 구문 트리**(**AST**)를 정의하고 있습니다. **구문 분석 트리**에서는 모든 단일 문법 생성 규칙이 트리의 노드가 됩니다. AST는 후속 단계에서 필요하지 않은 생성 규칙을 생략합니다.
 
 </aside>
 
-Our scanner used a single Token class to represent all kinds of lexemes. To
-distinguish the different kinds -- think the number `123` versus the string
-`"123"` -- we included a simple TokenType enum. Syntax trees are not so <span
-name="token-data">homogeneous</span>. Unary expressions have a single operand,
-binary expressions have two, and literals have none.
+우리 스캐너는 모든 종류의 어휘소를 나타내기 위해 단일 Token 클래스를 사용했습니다. 다른 종류를 구별하기 위해(숫자 `123`과 문자열 `"123"`을 생각해 보십시오), 우리는 간단한 TokenType 열거형을 포함했습니다. 구문 트리는 그렇게 <span
+name="token-data">균일하지</span> 않습니다. 단항 표현식에는 단일 피연산자가 있고, 이항 표현식에는 두 개가 있으며, 리터럴에는 없습니다.
 
-We *could* mush that all together into a single Expression class with an
-arbitrary list of children. Some compilers do. But I like getting the most out
-of Java's type system. So we'll define a base class for expressions. Then, for
-each kind of expression -- each production under `expression` -- we create a
-subclass that has fields for the nonterminals specific to that rule. This way,
-we get a compile error if we, say, try to access the second operand of a unary
-expression.
+우리는 그것을 모두 임의의 자식 목록이 있는 단일 Expression 클래스로 뭉칠 *수도* 있습니다. 일부 컴파일러는 그렇게 합니다. 하지만 저는 자바의 타입 시스템을 최대한 활용하는 것을 좋아합니다. 그래서 표현식에 대한 기본 클래스를 정의할 것입니다. 그런 다음, 각 종류의 표현식, 즉 `expression` 아래의 각 생성 규칙에 대해 해당 규칙에 특정한 비터미널에 대한 필드가 있는 하위 클래스를 만듭니다. 이렇게 하면, 예를 들어, 단항 표현식의 두 번째 피연산자에 액세스하려고 하면 컴파일 오류가 발생합니다.
 
 <aside name="token-data">
 
-Tokens aren't entirely homogeneous either. Tokens for literals store the value,
-but other kinds of lexemes don't need that state. I have seen scanners that use
-different classes for literals and other kinds of lexemes, but I figured I'd
-keep things simpler.
+토큰도 완전히 균일하지는 않습니다. 리터럴에 대한 토큰은 값을 저장하지만, 다른 종류의 어휘소는 해당 상태가 필요하지 않습니다. 리터럴과 다른 종류의 어휘소에 대해 다른 클래스를 사용하는 스캐너를 본 적이 있지만, 더 간단하게 유지하기로 했습니다.
 
 </aside>
 
-Something like this:
+다음과 같은 것:
 
 ```java
 package com.craftinginterpreters.lox;
@@ -519,150 +357,97 @@ abstract class Expr { // [expr]
 
 <aside name="expr">
 
-I avoid abbreviations in my code because they trip up a reader who doesn't know
-what they stand for. But in compilers I've looked at, "Expr" and "Stmt" are so
-ubiquitous that I may as well start getting you used to them now.
+저는 약어를 모르는 독자를 혼란스럽게 하기 때문에 코드에서 약어를 피합니다. 하지만 제가 본 컴파일러에서는 "Expr"과 "Stmt"가 너무 흔해서 지금부터 익숙해지게 하는 것이 좋을 것 같습니다.
 
 </aside>
 
-Expr is the base class that all expression classes inherit from. As you can see
-from `Binary`, the subclasses are nested inside of it. There's no technical need
-for this, but it lets us cram all of the classes into a single Java file.
+Expr은 모든 표현식 클래스가 상속하는 기본 클래스입니다. `Binary`에서 볼 수 있듯이, 하위 클래스는 그 안에 중첩됩니다. 기술적인 필요는 없지만, 모든 클래스를 단일 자바 파일에 담을 수 있게 해줍니다.
 
-### Disoriented objects
+### 방향을 잃은 객체
 
-You'll note that, much like the Token class, there aren't any methods here. It's
-a dumb structure. Nicely typed, but merely a bag of data. This feels strange in
-an object-oriented language like Java. Shouldn't the class *do stuff*?
+Token 클래스와 마찬가지로 여기에는 메소드가 없다는 것을 알 수 있습니다. 멍청한 구조입니다. 멋지게 타입이 지정되었지만, 단지 데이터 가방일 뿐입니다. 이것은 자바와 같은 객체 지향 언어에서는 이상하게 느껴집니다. 클래스가 *일을 해야* 하지 않을까요?
 
-The problem is that these tree classes aren't owned by any single domain. Should
-they have methods for parsing since that's where the trees are created? Or
-interpreting since that's where they are consumed? Trees span the border between
-those territories, which means they are really owned by *neither*.
+문제는 이러한 트리 클래스가 단일 도메인에 의해 소유되지 않는다는 것입니다. 트리가 생성되는 곳이므로 구문 분석을 위한 메소드가 있어야 할까요? 아니면 소비되는 곳이므로 해석을 위한 메소드가 있어야 할까요? 트리는 해당 영역 사이의 경계를 가로지르므로, 실제로는 *어느 쪽*에도 소유되지 않습니다.
 
-In fact, these types exist to enable the parser and interpreter to
-*communicate*. That lends itself to types that are simply data with no
-associated behavior. This style is very natural in functional languages like
-Lisp and ML where *all* data is separate from behavior, but it feels odd in
-Java.
+사실, 이러한 유형은 파서와 인터프리터가 *소통*할 수 있도록 존재합니다. 이것은 관련 동작이 없는 단순한 데이터인 유형에 적합합니다. 이 스타일은 *모든* 데이터가 동작과 분리된 리스프 및 ML과 같은 함수형 언어에서는 매우 자연스럽지만, 자바에서는 이상하게 느껴집니다.
 
-Functional programming aficionados right now are jumping up to exclaim "See!
-Object-oriented languages are a bad fit for an interpreter!" I won't go that
-far. You'll recall that the scanner itself was admirably suited to
-object-orientation. It had all of the mutable state to keep track of where it
-was in the source code, a well-defined set of public methods, and a handful of
-private helpers.
+함수형 프로그래밍 애호가들은 지금 "보세요! 객체 지향 언어는 인터프리터에 적합하지 않습니다!"라고 외치고 있습니다. 저는 그렇게까지는 가지 않겠습니다. 스캐너 자체는 객체 지향에 훌륭하게 적합했다는 것을 기억할 것입니다. 소스 코드에서 어디에 있는지 추적하기 위한 모든 가변 상태, 잘 정의된 공개 메소드 집합, 그리고 소수의 비공개 도우미가 있었습니다.
 
-My feeling is that each phase or part of the interpreter works fine in an
-object-oriented style. It is the data structures that flow between them that are
-stripped of behavior.
+제 생각에는 인터프리터의 각 단계나 부분은 객체 지향 스타일에서 잘 작동합니다. 그들 사이를 흐르는 데이터 구조가 동작을 박탈당하는 것입니다.
 
-### Metaprogramming the trees
+### 트리 메타프로그래밍
 
-Java can express behavior-less classes, but I wouldn't say that it's
-particularly great at it. Eleven lines of code to stuff three fields in an
-object is pretty tedious, and when we're all done, we're going to have 21 of
-these classes.
+자바는 동작 없는 클래스를 표현할 수 있지만, 특히 훌륭하다고는 말할 수 없습니다. 객체에 세 개의 필드를 담기 위해 11줄의 코드를 작성하는 것은 매우 지루하며, 모든 작업이 끝나면 이러한 클래스가 21개나 될 것입니다.
 
-I don't want to waste your time or my ink writing all that down. Really, what is
-the essence of each subclass? A name, and a list of typed fields. That's it.
-We're smart language hackers, right? Let's <span
-name="automate">automate</span>.
+저는 당신의 시간이나 제 잉크를 낭비하고 싶지 않습니다. 정말로, 각 하위 클래스의 본질은 무엇입니까? 이름과 타입이 지정된 필드 목록입니다. 그게 다입니다. 우리는 똑똑한 언어 해커입니다, 그렇죠? <span
+name="automate">자동화</span>합시다.
 
 <aside name="automate">
 
-Picture me doing an awkward robot dance when you read that. "AU-TO-MATE."
+이것을 읽을 때 제가 어색한 로봇 춤을 추는 것을 상상해 보십시오. "자-동-화."
 
 </aside>
 
-Instead of tediously handwriting each class definition, field declaration,
-constructor, and initializer, we'll hack together a <span
-name="python">script</span> that does it for us. It has a description of each
-tree type -- its name and fields -- and it prints out the Java code needed to
-define a class with that name and state.
+각 클래스 정의, 필드 선언, 생성자 및 초기화자를 지루하게 손으로 작성하는 대신, 우리를 위해 그것을 해주는 <span
+name="python">스크립트</span>를 해킹할 것입니다. 각 트리 유형에 대한 설명(이름과 필드)이 있으며, 해당 이름과 상태를 가진 클래스를 정의하는 데 필요한 자바 코드를 인쇄합니다.
 
-This script is a tiny Java command-line app that generates a file named
-"Expr.java":
+이 스크립트는 "Expr.java"라는 파일을 생성하는 작은 자바 명령줄 앱입니다:
 
 <aside name="python">
 
-I got the idea of scripting the syntax tree classes from Jim Hugunin, creator of
-Jython and IronPython.
+Jython과 IronPython의 제작자인 Jim Hugunin에게서 구문 트리 클래스를 스크립팅하는 아이디어를 얻었습니다.
 
-An actual scripting language would be a better fit for this than Java, but I'm
-trying not to throw too many languages at you.
+실제 스크립팅 언어가 자바보다 이것에 더 적합하겠지만, 너무 많은 언어를 던지지 않으려고 노력하고 있습니다.
 
 </aside>
 
 ^code generate-ast
 
-Note that this file is in a different package, `.tool` instead of `.lox`. This
-script isn't part of the interpreter itself. It's a tool *we*, the people
-hacking on the interpreter, run ourselves to generate the syntax tree classes.
-When it's done, we treat "Expr.java" like any other file in the implementation.
-We are merely automating how that file gets authored.
+이 파일은 `.lox`가 아닌 다른 패키지인 `.tool`에 있다는 점에 유의하십시오. 이 스크립트는 인터프리터 자체의 일부가 아닙니다. 인터프리터를 해킹하는 *우리*가 구문 트리 클래스를 생성하기 위해 직접 실행하는 도구입니다. 작업이 끝나면 "Expr.java"를 구현의 다른 파일처럼 취급합니다. 우리는 단지 해당 파일이 작성되는 방식을 자동화하는 것뿐입니다.
 
-To generate the classes, it needs to have some description of each type and its
-fields.
+클래스를 생성하려면 각 유형과 해당 필드에 대한 설명이 있어야 합니다.
 
 ^code call-define-ast (1 before, 1 after)
 
-For brevity's sake, I jammed the descriptions of the expression types into
-strings. Each is the name of the class followed by `:` and the list of fields,
-separated by commas. Each field has a type and a name.
+간결함을 위해 표현식 유형에 대한 설명을 문자열에 담았습니다. 각각은 클래스 이름 뒤에 `:`와 쉼표로 구분된 필드 목록이 옵니다. 각 필드에는 유형과 이름이 있습니다.
 
-The first thing `defineAst()` needs to do is output the base Expr class.
+`defineAst()`가 가장 먼저 해야 할 일은 기본 Expr 클래스를 출력하는 것입니다.
 
 ^code define-ast
 
-When we call this, `baseName` is "Expr", which is both the name of the class and
-the name of the file it outputs. We pass this as an argument instead of
-hardcoding the name because we'll add a separate family of classes later for
-statements.
+이것을 호출할 때, `baseName`은 "Expr"이며, 이는 클래스의 이름이자 출력하는 파일의 이름입니다. 나중에 문장에 대한 별도의 클래스 패밀리를 추가할 것이기 때문에 이름을 하드코딩하는 대신 인수로 전달합니다.
 
-Inside the base class, we define each subclass.
+기본 클래스 내에서 각 하위 클래스를 정의합니다.
 
 ^code nested-classes (2 before, 1 after)
 
 <aside name="robust">
 
-This isn't the world's most elegant string manipulation code, but that's fine.
-It only runs on the exact set of class definitions we give it. Robustness ain't
-a priority.
+이것은 세계에서 가장 우아한 문자열 조작 코드는 아니지만 괜찮습니다. 우리가 제공하는 정확한 클래스 정의 집합에서만 실행됩니다. 견고성은 우선 순위가 아닙니다.
 
 </aside>
 
-That code, in turn, calls:
+해당 코드는 차례로 다음을 호출합니다:
 
 ^code define-type
 
-There we go. All of that glorious Java boilerplate is done. It declares each
-field in the class body. It defines a constructor for the class with parameters
-for each field and initializes them in the body.
+됐습니다. 그 모든 영광스러운 자바 상용구가 끝났습니다. 클래스 본문에 각 필드를 선언합니다. 각 필드에 대한 매개변수가 있는 클래스에 대한 생성자를 정의하고 본문에서 초기화합니다.
 
-Compile and run this Java program now and it <span name="longer">blasts</span>
-out a new &ldquo;.java" file containing a few dozen lines of code. That file's
-about to get even longer.
+이 자바 프로그램을 지금 컴파일하고 실행하면 수십 줄의 코드를 포함하는 새로운 ".java" 파일을 <span name="longer">내보냅니다</span>. 해당 파일은 곧 더 길어질 것입니다.
 
 <aside name="longer">
 
-[Appendix II][] contains the code generated by this script once we've finished
-implementing jlox and defined all of its syntax tree nodes.
+[부록 II][]에는 jlox 구현을 마치고 모든 구문 트리 노드를 정의한 후 이 스크립트가 생성한 코드가 포함되어 있습니다.
 
-[appendix ii]: appendix-ii.html
+[appendix ii]: appendix-ii.org
 
 </aside>
 
-## Working with Trees
+## 트리 작업
 
-Put on your imagination hat for a moment. Even though we aren't there yet,
-consider what the interpreter will do with the syntax trees. Each kind of
-expression in Lox behaves differently at runtime. That means the interpreter
-needs to select a different chunk of code to handle each expression type. With
-tokens, we can simply switch on the TokenType. But we don't have a "type" enum
-for the syntax trees, just a separate Java class for each one.
+잠시 상상력을 발휘해 보십시오. 아직 거기에 도달하지는 않았지만, 인터프리터가 구문 트리로 무엇을 할 것인지 생각해 보십시오. Lox의 각 종류의 표현식은 런타임에 다르게 동작합니다. 즉, 인터프리터는 각 표현식 유형을 처리하기 위해 다른 코드 덩어리를 선택해야 합니다. 토큰의 경우, TokenType에 대해 간단히 전환할 수 있습니다. 하지만 구문 트리에는 "유형" 열거형이 없고, 각 유형에 대해 별도의 자바 클래스만 있습니다.
 
-We could write a long chain of type tests:
+긴 유형 테스트 체인을 작성할 수 있습니다:
 
 ```java
 if (expr instanceof Expr.Binary) {
@@ -672,348 +457,221 @@ if (expr instanceof Expr.Binary) {
 } else // ...
 ```
 
-But all of those sequential type tests are slow. Expression types whose names
-are alphabetically later would take longer to execute because they'd fall
-through more `if` cases before finding the right type. That's not my idea of an
-elegant solution.
+하지만 모든 순차적 유형 테스트는 느립니다. 알파벳순으로 나중에 나오는 이름의 표현식 유형은 올바른 유형을 찾기 전에 더 많은 `if` 케이스를 통과하기 때문에 실행하는 데 더 오래 걸립니다. 그것은 제 생각에 우아한 해결책이 아닙니다.
 
-We have a family of classes and we need to associate a chunk of behavior with
-each one. The natural solution in an object-oriented language like Java is to
-put those behaviors into methods on the classes themselves. We could add an
-abstract <span name="interpreter-pattern">`interpret()`</span> method on Expr
-which each subclass would then implement to interpret itself.
+우리는 클래스 패밀리가 있고 각 클래스와 동작 덩어리를 연관시켜야 합니다. 자바와 같은 객체 지향 언어에서 자연스러운 해결책은 해당 동작을 클래스 자체의 메소드에 넣는 것입니다. Expr에 추상 <span name="interpreter-pattern">`interpret()`</span> 메소드를 추가할 수 있으며, 각 하위 클래스는 자신을 해석하기 위해 이를 구현할 것입니다.
 
 <aside name="interpreter-pattern">
 
-This exact thing is literally called the ["Interpreter pattern"][interp] in
-*Design Patterns: Elements of Reusable Object-Oriented Software*, by Erich
-Gamma, et al.
+이것은 Erich Gamma 등이 쓴 *디자인 패턴: 재사용 가능한 객체 지향 소프트웨어의 요소*에서 말 그대로 ["인터프리터 패턴"][interp]이라고 불립니다.
 
 [interp]: https://en.wikipedia.org/wiki/Interpreter_pattern
 
 </aside>
 
-This works alright for tiny projects, but it scales poorly. Like I noted before,
-these tree classes span a few domains. At the very least, both the parser and
-interpreter will mess with them. As [you'll see later][resolution], we need to
-do name resolution on them. If our language was statically typed, we'd have a
-type checking pass.
+이것은 작은 프로젝트에서는 괜찮게 작동하지만, 확장성이 좋지 않습니다. 이전에 언급했듯이, 이러한 트리 클래스는 몇 가지 도메인에 걸쳐 있습니다. 최소한 파서와 인터프리터 모두 그것들을 다룰 것입니다. [나중에 보게 되겠지만][resolution], 우리는 그것들에 대해 이름 확인을 해야 합니다. 우리 언어가 정적으로 타입이 지정되었다면, 타입 검사 패스가 있었을 것입니다.
 
 [resolution]: resolving-and-binding.html
 
-If we added instance methods to the expression classes for every one of those
-operations, that would smush a bunch of different domains together. That
-violates [separation of concerns][] and leads to hard-to-maintain code.
+이러한 모든 작업에 대해 표현식 클래스에 인스턴스 메소드를 추가하면, 여러 다른 도메인을 함께 뭉개게 될 것입니다. 이것은 [관심사 분리][]를 위반하고 유지 관리하기 어려운 코드로 이어집니다.
 
 [separation of concerns]: https://en.wikipedia.org/wiki/Separation_of_concerns
 
-### The expression problem
+### 표현식 문제
 
-This problem is more fundamental than it may seem at first. We have a handful of
-types, and a handful of high-level operations like "interpret". For each pair of
-type and operation, we need a specific implementation. Picture a table:
+이 문제는 처음에는 보이는 것보다 더 근본적입니다. 우리는 소수의 유형과 "해석"과 같은 소수의 고급 작업이 있습니다. 각 유형과 작업 쌍에 대해 특정 구현이 필요합니다. 표를 상상해 보십시오:
 
-<img src="image/representing-code/table.png" alt="A table where rows are labeled with expression classes, and columns are function names." />
+<img src="image/representing-code/table.png" alt="행이 표현식 클래스로 레이블이 지정되고 열이 함수 이름인 표입니다." />
 
-Rows are types, and columns are operations. Each cell represents the unique
-piece of code to implement that operation on that type.
+행은 유형이고, 열은 작업입니다. 각 셀은 해당 유형에 대한 해당 작업을 구현하는 고유한 코드 조각을 나타냅니다.
 
-An object-oriented language like Java assumes that all of the code in one row
-naturally hangs together. It figures all the things you do with a type are
-likely related to each other, and the language makes it easy to define them
-together as methods inside the same class.
+자바와 같은 객체 지향 언어는 한 행의 모든 코드가 자연스럽게 함께 어울린다고 가정합니다. 유형으로 수행하는 모든 작업이 서로 관련이 있을 가능성이 높다고 생각하며, 언어는 동일한 클래스 내에서 메소드로 함께 정의하기 쉽게 만듭니다.
 
-<img src="image/representing-code/rows.png" alt="The table split into rows for each class." />
+<img src="image/representing-code/rows.png" alt="각 클래스에 대한 행으로 분할된 표입니다." />
 
-This makes it easy to extend the table by adding new rows. Simply define a new
-class. No existing code has to be touched. But imagine if you want to add a new
-*operation* -- a new column. In Java, that means cracking open each of those
-existing classes and adding a method to it.
+이렇게 하면 새 행을 추가하여 표를 쉽게 확장할 수 있습니다. 단순히 새 클래스를 정의하면 됩니다. 기존 코드를 건드릴 필요가 없습니다. 하지만 새로운 *작업*, 즉 새로운 열을 추가하고 싶다고 상상해 보십시오. 자바에서는 기존 클래스 각각을 열고 메소드를 추가해야 합니다.
 
-Functional paradigm languages in the <span name="ml">ML</span> family flip that
-around. There, you don't have classes with methods. Types and functions are
-totally distinct. To implement an operation for a number of different types, you
-define a single function. In the body of that function, you use *pattern
-matching* -- sort of a type-based switch on steroids -- to implement the
-operation for each type all in one place.
+<span name="ml">ML</span> 계열의 함수형 패러다임 언어는 그것을 뒤집습니다. 거기에는 메소드가 있는 클래스가 없습니다. 유형과 함수는 완전히 구별됩니다. 여러 다른 유형에 대한 작업을 구현하려면 단일 함수를 정의합니다. 해당 함수의 본문에서 *패턴 일치*(유형 기반 스위치의 강화된 버전)를 사용하여 각 유형에 대한 작업을 모두 한 곳에서 구현합니다.
 
 <aside name="ml">
 
-ML, short for "metalanguage" was created by Robin Milner and friends and forms
-one of the main branches in the great programming language family tree. Its
-children include SML, Caml, OCaml, Haskell, and F#. Even Scala, Rust, and Swift
-bear a strong resemblance.
+ML은 "메타언어"의 약자로, Robin Milner와 친구들이 만들었으며 위대한 프로그래밍 언어 계보의 주요 분기 중 하나를 형성합니다. 그 자식에는 SML, Caml, OCaml, Haskell 및 F#이 포함됩니다. Scala, Rust 및 Swift조차도 강한 유사성을 보입니다.
 
-Much like Lisp, it is one of those languages that is so full of good ideas that
-language designers today are still rediscovering them over forty years later.
+리스프와 마찬가지로, 좋은 아이디어가 너무 많아서 오늘날 언어 설계자들이 40년이 지난 후에도 여전히 재발견하고 있는 언어 중 하나입니다.
 
 </aside>
 
-This makes it trivial to add new operations -- simply define another function
-that pattern matches on all of the types.
+이렇게 하면 새로운 작업을 쉽게 추가할 수 있습니다. 단순히 모든 유형에 대해 패턴 일치하는 다른 함수를 정의하면 됩니다.
 
-<img src="image/representing-code/columns.png" alt="The table split into columns for each function." />
+<img src="image/representing-code/columns.png" alt="각 함수에 대한 열로 분할된 표입니다." />
 
-But, conversely, adding a new type is hard. You have to go back and add a new
-case to all of the pattern matches in all of the existing functions.
+하지만 반대로, 새로운 유형을 추가하는 것은 어렵습니다. 기존 함수의 모든 패턴 일치에 새 케이스를 추가해야 합니다.
 
-Each style has a certain "grain" to it. That's what the paradigm name literally
-says -- an object-oriented language wants you to *orient* your code along the
-rows of types. A functional language instead encourages you to lump each
-column's worth of code together into a *function*.
+각 스타일에는 특정 "결"이 있습니다. 이것이 패러다임 이름이 말 그대로 말하는 것입니다. 객체 지향 언어는 코드를 유형의 행을 따라 *방향을 맞추기*를 원합니다. 함수형 언어는 대신 각 열의 코드를 *함수*로 묶도록 권장합니다.
 
-A bunch of smart language nerds noticed that neither style made it easy to add
-*both* rows and columns to the <span name="multi">table</span>. They called this
-difficulty the "expression problem" because -- like we are now -- they first ran
-into it when they were trying to figure out the best way to model expression
-syntax tree nodes in a compiler.
+똑똑한 언어 괴짜들은 어느 스타일도 <span name="multi">표</span>에 행과 열을 *모두* 추가하기 쉽게 만들지 않는다는 것을 알아차렸습니다. 그들은 이 어려움을 "표현식 문제"라고 불렀습니다. 왜냐하면 지금 우리처럼, 그들이 컴파일러에서 표현식 구문 트리 노드를 모델링하는 가장 좋은 방법을 알아내려고 할 때 처음으로 그것에 부딪혔기 때문입니다.
 
 <aside name="multi">
 
-Languages with *multimethods*, like Common Lisp's CLOS, Dylan, and Julia do
-support adding both new types and operations easily. What they typically
-sacrifice is either static type checking, or separate compilation.
+Common Lisp의 CLOS, Dylan 및 Julia와 같은 *다중 메소드*가 있는 언어는 새로운 유형과 작업을 쉽게 추가하는 것을 지원합니다. 그들이 일반적으로 희생하는 것은 정적 타입 검사 또는 별도 컴파일입니다.
 
 </aside>
 
-People have thrown all sorts of language features, design patterns, and
-programming tricks to try to knock that problem down but no perfect language has
-finished it off yet. In the meantime, the best we can do is try to pick a
-language whose orientation matches the natural architectural seams in the
-program we're writing.
+사람들은 그 문제를 해결하기 위해 온갖 종류의 언어 기능, 디자인 패턴 및 프로그래밍 트릭을 던졌지만, 아직 완벽한 언어는 그것을 끝내지 못했습니다. 그 동안, 우리가 할 수 있는 최선은 우리가 작성하는 프로그램의 자연스러운 아키텍처 이음새와 방향이 일치하는 언어를 선택하는 것입니다.
 
-Object-orientation works fine for many parts of our interpreter, but these tree
-classes rub against the grain of Java. Fortunately, there's a design pattern we
-can bring to bear on it.
+객체 지향은 인터프리터의 많은 부분에 대해 잘 작동하지만, 이러한 트리 클래스는 자바의 결에 어긋납니다. 다행히도, 우리가 사용할 수 있는 디자인 패턴이 있습니다.
 
-### The Visitor pattern
+### 방문자 패턴
 
-The **Visitor pattern** is the most widely misunderstood pattern in all of
-*Design Patterns*, which is really saying something when you look at the
-software architecture excesses of the past couple of decades.
+**방문자 패턴**은 *디자인 패턴* 전체에서 가장 널리 오해되는 패턴이며, 지난 수십 년간의 광범위한 소프트웨어 아키텍처 과잉을 보면 정말 대단한 말입니다.
 
-The trouble starts with terminology. The pattern isn't about "visiting", and the
-"accept" method in it doesn't conjure up any helpful imagery either. Many think
-the pattern has to do with traversing trees, which isn't the case at all. We
-*are* going to use it on a set of classes that are tree-like, but that's a
-coincidence. As you'll see, the pattern works as well on a single object.
+문제는 용어에서 시작됩니다. 패턴은 "방문"에 관한 것이 아니며, 그 안의 "accept" 메소드도 도움이 되는 이미지를 떠올리게 하지 않습니다. 많은 사람들은 패턴이 트리 순회와 관련이 있다고 생각하지만, 그렇지 않습니다. 우리는 트리와 같은 클래스 집합에 그것을 사용할 것이지만, 그것은 우연의 일치입니다. 보게 되겠지만, 패턴은 단일 객체에서도 잘 작동합니다.
 
-The Visitor pattern is really about approximating the functional style within an
-OOP language. It lets us add new columns to that table easily. We can define all
-of the behavior for a new operation on a set of types in one place, without
-having to touch the types themselves. It does this the same way we solve almost
-every problem in computer science: by adding a layer of indirection.
+방문자 패턴은 실제로 OOP 언어 내에서 함수형 스타일을 근사하는 것에 관한 것입니다. 표에 새 열을 쉽게 추가할 수 있게 해줍니다. 유형 자체를 건드리지 않고 한 곳에서 유형 집합에 대한 새로운 작업의 모든 동작을 정의할 수 있습니다. 컴퓨터 과학의 거의 모든 문제를 해결하는 것과 같은 방식으로 이것을 수행합니다: 간접 계층을 추가하여.
 
-Before we apply it to our auto-generated Expr classes, let's walk through a
-simpler example. Say we have two kinds of pastries: <span
-name="beignet">beignets</span> and crullers.
+자동 생성된 Expr 클래스에 적용하기 전에, 더 간단한 예제를 통해 살펴보겠습니다. 두 종류의 페이스트리가 있다고 가정해 봅시다: <span
+name="beignet">베녜</span>와 크룰러.
 
 <aside name="beignet">
 
-A beignet (pronounced "ben-yay", with equal emphasis on both syllables) is a
-deep-fried pastry in the same family as doughnuts. When the French colonized
-North America in the 1700s, they brought beignets with them. Today, in the US,
-they are most strongly associated with the cuisine of New Orleans.
+베녜(두 음절에 동일한 강조를 두어 "벤-예이"로 발음)는 도넛과 같은 계열의 튀긴 페이스트리입니다. 1700년대에 프랑스인이 북미를 식민지화했을 때, 그들은 베녜를 가져왔습니다. 오늘날 미국에서는 뉴올리언스 요리와 가장 강하게 연관되어 있습니다.
 
-My preferred way to consume them is fresh out of the fryer at Café du Monde,
-piled high in powdered sugar, and washed down with a cup of café au lait while I
-watch tourists staggering around trying to shake off their hangover from the
-previous night's revelry.
+제가 선호하는 섭취 방법은 카페 뒤 몽드에서 갓 튀겨낸 것을 가루 설탕에 높이 쌓아 올리고, 전날 밤의 환락에서 숙취를 떨쳐내려고 비틀거리는 관광객을 보면서 카페오레 한 잔과 함께 마시는 것입니다.
 
 </aside>
 
 ^code pastries (no location)
 
-We want to be able to define new pastry operations -- cooking them, eating them,
-decorating them, etc. -- without having to add a new method to each class every
-time. Here's how we do it. First, we define a separate interface.
+우리는 매번 각 클래스에 새 메소드를 추가하지 않고도 새로운 페이스트리 작업(요리, 먹기, 장식 등)을 정의할 수 있기를 원합니다. 방법은 다음과 같습니다. 먼저, 별도의 인터페이스를 정의합니다.
 
 ^code pastry-visitor (no location)
 
 <aside name="overload">
 
-In *Design Patterns*, both of these methods are confusingly named `visit()`, and
-they rely on overloading to distinguish them. This leads some readers to think
-that the correct visit method is chosen *at runtime* based on its parameter
-type. That isn't the case. Unlike over*riding*, over*loading* is statically
-dispatched at compile time.
+*디자인 패턴*에서는 이 두 메소드가 모두 혼란스럽게 `visit()`으로 명명되고, 구별하기 위해 오버로딩에 의존합니다. 이로 인해 일부 독자는 올바른 방문 메소드가 매개변수 유형에 따라 *런타임*에 선택된다고 생각하게 됩니다. 그렇지 않습니다. 오버*라이딩*과 달리, 오버*로딩*은 컴파일 타임에 정적으로 디스패치됩니다.
 
-Using distinct names for each method makes the dispatch more obvious, and also
-shows you how to apply this pattern in languages that don't support overloading.
+각 메소드에 고유한 이름을 사용하면 디스패치가 더 명확해지고, 오버로딩을 지원하지 않는 언어에서 이 패턴을 적용하는 방법을 보여줍니다.
 
 </aside>
 
-Each operation that can be performed on pastries is a new class that implements
-that interface. It has a concrete method for each type of pastry. That keeps the
-code for the operation on both types all nestled snugly together in one class.
+페이스트리에 대해 수행할 수 있는 각 작업은 해당 인터페이스를 구현하는 새 클래스입니다. 각 유형의 페이스트리에 대한 구체적인 메소드가 있습니다. 이렇게 하면 두 유형에 대한 작업 코드가 모두 한 클래스에 깔끔하게 모여 있습니다.
 
-Given some pastry, how do we route it to the correct method on the visitor based
-on its type? Polymorphism to the rescue! We add this method to Pastry:
+페이스트리가 주어지면, 유형에 따라 방문자의 올바른 메소드로 어떻게 라우팅합니까? 다형성이 구출에 나섭니다! Pastry에 이 메소드를 추가합니다:
 
 ^code pastry-accept (1 before, 1 after, no location)
 
-Each subclass implements it.
+각 하위 클래스가 구현합니다.
 
 ^code beignet-accept (1 before, 1 after, no location)
 
-And:
+그리고:
 
 ^code cruller-accept (1 before, 1 after, no location)
 
-To perform an operation on a pastry, we call its `accept()` method and pass in
-the visitor for the operation we want to execute. The pastry -- the specific
-subclass's overriding implementation of `accept()` -- turns around and calls the
-appropriate visit method on the visitor and passes *itself* to it.
+페이스트리에 대한 작업을 수행하려면, `accept()` 메소드를 호출하고 실행하려는 작업에 대한 방문자를 전달합니다. 페이스트리, 즉 특정 하위 클래스의 재정의된 `accept()` 구현은 방문자의 적절한 방문 메소드를 호출하고 *자신*을 전달합니다.
 
-That's the heart of the trick right there. It lets us use polymorphic dispatch
-on the *pastry* classes to select the appropriate method on the *visitor* class.
-In the table, each pastry class is a row, but if you look at all of the methods
-for a single visitor, they form a *column*.
+그것이 바로 트릭의 핵심입니다. *페이스트리* 클래스에서 다형성 디스패치를 사용하여 *방문자* 클래스에서 적절한 메소드를 선택할 수 있게 해줍니다. 표에서 각 페이스트리 클래스는 행이지만, 단일 방문자에 대한 모든 메소드를 보면 *열*을 형성합니다.
 
-<img src="image/representing-code/visitor.png" alt="Now all of the cells for one operation are part of the same class, the visitor." />
+<img src="image/representing-code/visitor.png" alt="이제 한 작업에 대한 모든 셀이 동일한 클래스인 방문자의 일부입니다." />
 
-We added one `accept()` method to each class, and we can use it for as many
-visitors as we want without ever having to touch the pastry classes again. It's
-a clever pattern.
+각 클래스에 `accept()` 메소드 하나를 추가했으며, 페이스트리 클래스를 다시 건드릴 필요 없이 원하는 만큼 많은 방문자에 대해 사용할 수 있습니다. 영리한 패턴입니다.
 
-### Visitors for expressions
+### 표현식에 대한 방문자
 
-OK, let's weave it into our expression classes. We'll also <span
-name="context">refine</span> the pattern a little. In the pastry example, the
-visit and `accept()` methods don't return anything. In practice, visitors often
-want to define operations that produce values. But what return type should
-`accept()` have? We can't assume every visitor class wants to produce the same
-type, so we'll use generics to let each implementation fill in a return type.
+좋아요, 표현식 클래스에 그것을 짜 넣겠습니다. 또한 패턴을 약간 <span
+name="context">개선</span>할 것입니다. 페이스트리 예제에서 방문 및 `accept()` 메소드는 아무것도 반환하지 않습니다. 실제로는 방문자가 값을 생성하는 작업을 정의하고 싶어하는 경우가 많습니다. 하지만 `accept()`는 어떤 반환 유형을 가져야 할까요? 모든 방문자 클래스가 동일한 유형을 생성하기를 원한다고 가정할 수 없으므로, 각 구현이 반환 유형을 채울 수 있도록 제네릭을 사용할 것입니다.
 
 <aside name="context">
 
-Another common refinement is an additional "context" parameter that is passed to
-the visit methods and then sent back through as a parameter to `accept()`. That
-lets operations take an additional parameter. The visitors we'll define in the
-book don't need that, so I omitted it.
+또 다른 일반적인 개선 사항은 방문 메소드에 전달된 다음 `accept()`에 대한 매개변수로 다시 전송되는 추가 "컨텍스트" 매개변수입니다. 이를 통해 작업이 추가 매개변수를 사용할 수 있습니다. 이 책에서 정의할 방문자는 그것이 필요하지 않으므로 생략했습니다.
 
 </aside>
 
-First, we define the visitor interface. Again, we nest it inside the base class
-so that we can keep everything in one file.
+먼저, 방문자 인터페이스를 정의합니다. 다시 말하지만, 모든 것을 한 파일에 유지할 수 있도록 기본 클래스 내에 중첩합니다.
 
 ^code call-define-visitor (2 before, 1 after)
 
-That function generates the visitor interface.
+해당 함수는 방문자 인터페이스를 생성합니다.
 
 ^code define-visitor
 
-Here, we iterate through all of the subclasses and declare a visit method for
-each one. When we define new expression types later, this will automatically
-include them.
+여기서, 모든 하위 클래스를 반복하고 각 하위 클래스에 대한 방문 메소드를 선언합니다. 나중에 새로운 표현식 유형을 정의할 때, 이것은 자동으로 그것들을 포함할 것입니다.
 
-Inside the base class, we define the abstract `accept()` method.
+기본 클래스 내에서 추상 `accept()` 메소드를 정의합니다.
 
 ^code base-accept-method (2 before, 1 after)
 
-Finally, each subclass implements that and calls the right visit method for its
-own type.
+마지막으로, 각 하위 클래스가 그것을 구현하고 자신의 유형에 맞는 올바른 방문 메소드를 호출합니다.
 
 ^code accept-method (1 before, 2 after)
 
-There we go. Now we can define operations on expressions without having to muck
-with the classes or our generator script. Compile and run this generator script
-to output an updated "Expr.java" file. It contains a generated Visitor
-interface and a set of expression node classes that support the Visitor pattern
-using it.
+됐습니다. 이제 클래스나 생성기 스크립트를 건드리지 않고 표현식에 대한 작업을 정의할 수 있습니다. 이 생성기 스크립트를 컴파일하고 실행하여 업데이트된 "Expr.java" 파일을 출력하십시오. 생성된 Visitor 인터페이스와 이를 사용하여 Visitor 패턴을 지원하는 표현식 노드 클래스 집합이 포함되어 있습니다.
 
-Before we end this rambling chapter, let's implement that Visitor interface and
-see the pattern in action.
+이 장황한 장을 끝내기 전에, 해당 Visitor 인터페이스를 구현하고 패턴이 작동하는 것을 봅시다.
 
-## A (Not Very) Pretty Printer
+## (별로) 예쁘지 않은 프린터
 
-When we debug our parser and interpreter, it's often useful to look at a parsed
-syntax tree and make sure it has the structure we expect. We could inspect it in
-the debugger, but that can be a chore.
+파서와 인터프리터를 디버깅할 때, 구문 분석된 구문 트리를 보고 예상한 구조를 가지고 있는지 확인하는 것이 종종 유용합니다. 디버거에서 검사할 수도 있지만, 그것은 번거로울 수 있습니다.
 
-Instead, we'd like some code that, given a syntax tree, produces an unambiguous
-string representation of it. Converting a tree to a string is sort of the
-opposite of a parser, and is often called "pretty printing" when the goal is to
-produce a string of text that is valid syntax in the source language.
+대신, 구문 트리가 주어지면 그것의 명확한 문자열 표현을 생성하는 코드를 원합니다. 트리를 문자열로 변환하는 것은 파서의 반대와 같으며, 목표가 소스 언어에서 유효한 구문인 텍스트 문자열을 생성하는 것일 때 종종 "예쁜 인쇄"라고 합니다.
 
-That's not our goal here. We want the string to very explicitly show the nesting
-structure of the tree. A printer that returned `1 + 2 * 3` isn't super helpful
-if what we're trying to debug is whether operator precedence is handled
-correctly. We want to know if the `+` or `*` is at the top of the tree.
+그것이 여기서 우리의 목표는 아닙니다. 우리는 문자열이 트리의 중첩 구조를 매우 명시적으로 보여주기를 원합니다. `1 + 2 * 3`을 반환하는 프린터는 연산자 우선 순위가 올바르게 처리되는지 디버깅하려는 경우 그다지 도움이 되지 않습니다. `+` 또는 `*`가 트리의 맨 위에 있는지 알고 싶습니다.
 
-To that end, the string representation we produce isn't going to be Lox syntax.
-Instead, it will look a lot like, well, Lisp. Each expression is explicitly
-parenthesized, and all of its subexpressions and tokens are contained in that.
+이를 위해, 우리가 생성하는 문자열 표현은 Lox 구문이 아닐 것입니다. 대신, 음, 리스프와 많이 비슷할 것입니다. 각 표현식은 명시적으로 괄호로 묶여 있으며, 모든 하위 표현식과 토큰이 그 안에 포함되어 있습니다.
 
-Given a syntax tree like:
+다음과 같은 구문 트리가 주어지면:
 
-<img src="image/representing-code/expression.png" alt="An example syntax tree." />
+<img src="image/representing-code/expression.png" alt="예제 구문 트리입니다." />
 
-It produces:
+다음과 같이 생성됩니다:
 
 ```text
 (* (- 123) (group 45.67))
 ```
 
-Not exactly "pretty", but it does show the nesting and grouping explicitly. To
-implement this, we define a new class.
+정확히 "예쁘지는" 않지만, 중첩과 그룹화를 명시적으로 보여줍니다. 이것을 구현하기 위해 새 클래스를 정의합니다.
 
 ^code ast-printer
 
-As you can see, it implements the visitor interface. That means we need visit
-methods for each of the expression types we have so far.
+보시다시피, 방문자 인터페이스를 구현합니다. 즉, 지금까지 가지고 있는 각 표현식 유형에 대한 방문 메소드가 필요합니다.
 
 ^code visit-methods (2 before, 1 after)
 
-Literal expressions are easy -- they convert the value to a string with a little
-check to handle Java's `null` standing in for Lox's `nil`. The other expressions
-have subexpressions, so they use this `parenthesize()` helper method:
+리터럴 표현식은 쉽습니다. 값을 문자열로 변환하고, 자바의 `null`이 Lox의 `nil`을 대신하는 것을 처리하기 위해 약간의 확인을 합니다. 다른 표현식에는 하위 표현식이 있으므로, 이 `parenthesize()` 도우미 메소드를 사용합니다:
 
 ^code print-utilities
 
-It takes a name and a list of subexpressions and wraps them all up in
-parentheses, yielding a string like:
+이름과 하위 표현식 목록을 받아 모두 괄호로 묶어 다음과 같은 문자열을 생성합니다:
 
 ```text
 (+ 1 2)
 ```
 
-Note that it calls `accept()` on each subexpression and passes in itself. This
-is the <span name="tree">recursive</span> step that lets us print an entire
-tree.
+각 하위 표현식에서 `accept()`를 호출하고 자신을 전달한다는 점에 유의하십시오. 이것이 전체 트리를 인쇄할 수 있게 해주는 <span name="tree">재귀</span> 단계입니다.
 
 <aside name="tree">
 
-This recursion is also why people think the Visitor pattern itself has to do
-with trees.
+이 재귀는 또한 사람들이 방문자 패턴 자체가 트리와 관련이 있다고 생각하는 이유이기도 합니다.
 
 </aside>
 
-We don't have a parser yet, so it's hard to see this in action. For now, we'll
-hack together a little `main()` method that manually instantiates a tree and
-prints it.
+아직 파서가 없으므로 이것이 작동하는 것을 보기가 어렵습니다. 지금은 트리를 수동으로 인스턴스화하고 인쇄하는 작은 `main()` 메소드를 해킹할 것입니다.
 
 ^code printer-main
 
-If we did everything right, it prints:
+모든 것을 올바르게 했다면 다음과 같이 인쇄됩니다:
 
 ```text
 (* (- 123) (group 45.67))
 ```
 
-You can go ahead and delete this method. We won't need it. Also, as we add new
-syntax tree types, I won't bother showing the necessary visit methods for them
-in AstPrinter. If you want to (and you want the Java compiler to not yell at
-you), go ahead and add them yourself. It will come in handy in the next chapter
-when we start parsing Lox code into syntax trees. Or, if you don't care to
-maintain AstPrinter, feel free to delete it. We won't need it again.
+이 메소드를 삭제해도 됩니다. 필요하지 않을 것입니다. 또한, 새로운 구문 트리 유형을 추가할 때, AstPrinter에서 필요한 방문 메소드를 보여주지 않을 것입니다. 원한다면(그리고 자바 컴파일러가 소리치지 않기를 원한다면), 직접 추가하십시오. 다음 장에서 Lox 코드를 구문 트리로 구문 분석하기 시작할 때 유용할 것입니다. 또는 AstPrinter를 유지 관리하는 데 관심이 없다면 자유롭게 삭제하십시오. 다시는 필요하지 않을 것입니다.
 
 <div class="challenges">
 
-## Challenges
+## 도전 과제
 
-1.  Earlier, I said that the `|`, `*`, and `+` forms we added to our grammar
-    metasyntax were just syntactic sugar. Take this grammar:
+1.  이전에, 문법 메타구문에 추가한 `|`, `*`, `+` 형식이 단지 구문 설탕이라고 말했습니다. 이 문법을 보십시오:
 
     ```ebnf
     expr → expr ( "(" ( expr ( "," expr )* )? ")" | "." IDENTIFIER )+
@@ -1021,37 +679,27 @@ maintain AstPrinter, feel free to delete it. We won't need it again.
          | NUMBER
     ```
 
-    Produce a grammar that matches the same language but does not use any of
-    that notational sugar.
+    동일한 언어와 일치하지만 해당 표기법 설탕을 사용하지 않는 문법을 생성하십시오.
 
-    *Bonus:* What kind of expression does this bit of grammar encode?
+    *보너스:* 이 문법 비트가 어떤 종류의 표현식을 인코딩합니까?
 
-1.  The Visitor pattern lets you emulate the functional style in an
-    object-oriented language. Devise a complementary pattern for a functional
-    language. It should let you bundle all of the operations on one type
-    together and let you define new types easily.
+1.  방문자 패턴을 사용하면 객체 지향 언어에서 함수형 스타일을 에뮬레이트할 수 있습니다. 함수형 언어에 대한 보완적인 패턴을 고안하십시오. 한 유형에 대한 모든 작업을 함께 묶고 새로운 유형을 쉽게 정의할 수 있어야 합니다.
 
-    (SML or Haskell would be ideal for this exercise, but Scheme or another Lisp
-    works as well.)
+    (SML이나 Haskell이 이 연습에 이상적이겠지만, 스킴이나 다른 리스프도 잘 작동합니다.)
 
-1.  In [reverse Polish notation][rpn] (RPN), the operands to an arithmetic
-    operator are both placed before the operator, so `1 + 2` becomes `1 2 +`.
-    Evaluation proceeds from left to right. Numbers are pushed onto an implicit
-    stack. An arithmetic operator pops the top two numbers, performs the
-    operation, and pushes the result. Thus, this:
+1.  [역폴란드 표기법][rpn](RPN)에서는 산술 연산자의 피연산자가 모두 연산자 앞에 배치되므로 `1 + 2`는 `1 2 +`가 됩니다. 평가는 왼쪽에서 오른쪽으로 진행됩니다. 숫자는 암시적 스택에 푸시됩니다. 산술 연산자는 상위 두 숫자를 팝하고, 연산을 수행하고, 결과를 푸시합니다. 따라서 다음과 같습니다:
 
     ```lox
     (1 + 2) * (4 - 3)
     ```
 
-    in RPN becomes:
+    RPN에서는 다음과 같이 됩니다:
 
     ```lox
     1 2 + 4 3 - *
     ```
 
-    Define a visitor class for our syntax tree classes that takes an expression,
-    converts it to RPN, and returns the resulting string.
+    구문 트리 클래스에 대한 방문자 클래스를 정의하여 표현식을 가져와 RPN으로 변환하고 결과 문자열을 반환하도록 하십시오.
 
 [rpn]: https://en.wikipedia.org/wiki/Reverse_Polish_notation
 

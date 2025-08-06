@@ -1,42 +1,28 @@
-> And that is also the way the human mind works -- by the compounding of old
-> ideas into new structures that become new ideas that can themselves be used in
-> compounds, and round and round endlessly, growing ever more remote from the
-> basic earthbound imagery that is each language's soil.
+> 그리고 그것이 또한 인간의 마음이 작동하는 방식입니다. 오래된 아이디어를 새로운 구조로 합성하여 새로운 아이디어가 되고, 그 자체가 화합물에 사용될 수 있으며, 끝없이 돌고 돌아, 각 언어의 토양인 기본적인 지상 이미지에서 점점 더 멀어집니다.
 >
-> <cite>Douglas R. Hofstadter, <em>I Am a Strange Loop</em></cite>
+> <cite>더글러스 R. 호프스태터, <em>나는 이상한 고리다</em></cite>
 
-This chapter marks the culmination of a lot of hard work. The previous chapters
-add useful functionality in their own right, but each also supplies a piece of a
-<span name="lambda">puzzle</span>. We'll take those pieces -- expressions,
-statements, variables, control flow, and lexical scope -- add a couple more, and
-assemble them all into support for real user-defined functions and function
-calls.
+이 장은 많은 노력의 정점을 나타냅니다. 이전 장들은 그 자체로 유용한 기능을 추가하지만, 각각은 또한 <span name="lambda">퍼즐</span>의 한 조각을 제공합니다. 우리는 그 조각들(표현식, 문, 변수, 제어 흐름 및 어휘 범위)을 가져와 몇 가지를 더 추가하고, 실제 사용자 정의 함수 및 함수 호출을 지원하기 위해 모두 조립할 것입니다.
 
 <aside name="lambda">
 
-<img src="image/functions/lambda.png" alt="A lambda puzzle." />
+<img src="image/functions/lambda.png" alt="람다 퍼즐." />
 
 </aside>
 
-## Function Calls
+## 함수 호출
 
-You're certainly familiar with C-style function call syntax, but the grammar is
-more subtle than you may realize. Calls are typically to named functions like:
+C 스타일 함수 호출 구문에 익숙하겠지만, 문법은 생각보다 미묘합니다. 호출은 일반적으로 다음과 같은 명명된 함수에 대한 것입니다:
 
 ```lox
 average(1, 2);
 ```
 
-But the <span name="pascal">name</span> of the function being called isn't
-actually part of the call syntax. The thing being called -- the **callee** --
-can be any expression that evaluates to a function. (Well, it does have to be a
-pretty *high precedence* expression, but parentheses take care of that.) For
-example:
+하지만 호출되는 함수의 <span name="pascal">이름</span>은 실제로 호출 구문의 일부가 아닙니다. 호출되는 것, 즉 **피호출자**는 함수로 평가되는 모든 표현식이 될 수 있습니다. (음, 꽤 *높은 우선 순위* 표현식이어야 하지만, 괄호가 그것을 처리합니다.) 예를 들어:
 
 <aside name="pascal">
 
-The name *is* part of the call syntax in Pascal. You can call only named
-functions or functions stored directly in variables.
+이름은 파스칼의 호출 구문의 *일부*입니다. 명명된 함수나 변수에 직접 저장된 함수만 호출할 수 있습니다.
 
 </aside>
 
@@ -44,15 +30,9 @@ functions or functions stored directly in variables.
 getCallback()();
 ```
 
-There are two call expressions here. The first pair of parentheses has
-`getCallback` as its callee. But the second call has the entire `getCallback()`
-expression as its callee. It is the parentheses following an expression that
-indicate a function call. You can think of a call as sort of like a postfix
-operator that starts with `(`.
+여기에는 두 개의 호출 표현식이 있습니다. 첫 번째 괄호 쌍은 `getCallback`을 피호출자로 가집니다. 하지만 두 번째 호출은 전체 `getCallback()` 표현식을 피호출자로 가집니다. 함수 호출을 나타내는 것은 표현식 뒤에 오는 괄호입니다. 호출을 `(`로 시작하는 후위 연산자처럼 생각할 수 있습니다.
 
-This "operator" has higher precedence than any other operator, even the unary
-ones. So we slot it into the grammar by having the `unary` rule bubble up to a
-new `call` rule.
+이 "연산자"는 단항 연산자를 포함하여 다른 어떤 연산자보다 우선 순위가 높습니다. 그래서 우리는 `unary` 규칙이 새로운 `call` 규칙으로 올라가도록 하여 문법에 넣습니다.
 
 <span name="curry"></span>
 
@@ -61,24 +41,13 @@ unary          → ( "!" | "-" ) unary | call ;
 call           → primary ( "(" arguments? ")" )* ;
 ```
 
-This rule matches a primary expression followed by zero or more function calls.
-If there are no parentheses, this parses a bare primary expression. Otherwise,
-each call is recognized by a pair of parentheses with an optional list of
-arguments inside. The argument list grammar is:
+이 규칙은 기본 표현식 뒤에 0개 이상의 함수 호출이 오는 것과 일치합니다. 괄호가 없으면, 이것은 맨 기본 표현식을 구문 분석합니다. 그렇지 않으면, 각 호출은 내부에 선택적 인수 목록이 있는 괄호 쌍으로 인식됩니다. 인수 목록 문법은 다음과 같습니다:
 
 <aside name="curry">
 
-The rule uses `*` to allow matching a series of calls like `fn(1)(2)(3)`. Code
-like that isn't common in C-style languages, but it is in the family of
-languages derived from ML. There, the normal way of defining a function that
-takes multiple arguments is as a series of nested functions. Each function takes
-one argument and returns a new function. That function consumes the next
-argument, returns yet another function, and so on. Eventually, once all of the
-arguments are consumed, the last function completes the operation.
+이 규칙은 `fn(1)(2)(3)`과 같은 일련의 호출을 일치시키기 위해 `*`를 사용합니다. 이와 같은 코드는 C 스타일 언어에서는 일반적이지 않지만, ML에서 파생된 언어 계열에서는 일반적입니다. 거기서, 여러 인수를 받는 함수를 정의하는 일반적인 방법은 일련의 중첩된 함수입니다. 각 함수는 하나의 인수를 받고 새로운 함수를 반환합니다. 해당 함수는 다음 인수를 소비하고, 또 다른 함수를 반환하는 식입니다. 결국, 모든 인수가 소비되면, 마지막 함수가 작업을 완료합니다.
 
-This style, called **currying**, after Haskell Curry (the same guy whose first
-name graces that *other* well-known functional language), is baked directly into
-the language syntax so it's not as weird looking as it would be here.
+이 스타일은 하스켈 커리(그의 이름이 그 *다른* 잘 알려진 함수형 언어에 붙여진 동일한 사람)의 이름을 딴 **커링**이라고 하며, 언어 구문에 직접 구워져 있어 여기서처럼 이상하게 보이지 않습니다.
 
 </aside>
 
@@ -86,184 +55,110 @@ the language syntax so it's not as weird looking as it would be here.
 arguments      → expression ( "," expression )* ;
 ```
 
-This rule requires at least one argument expression, followed by zero or more
-other expressions, each preceded by a comma. To handle zero-argument calls, the
-`call` rule itself considers the entire `arguments` production to be optional.
+이 규칙은 적어도 하나의 인수 표현식이 필요하며, 그 뒤에 0개 이상의 다른 표현식이 오고, 각각은 쉼표가 앞에 옵니다. 0 인수 호출을 처리하기 위해, `call` 규칙 자체는 전체 `arguments` 생성 규칙을 선택 사항으로 간주합니다.
 
-I admit, this seems more grammatically awkward than you'd expect for the
-incredibly common "zero or more comma-separated things" pattern. There are some
-sophisticated metasyntaxes that handle this better, but in our BNF and in many
-language specs I've seen, it is this cumbersome.
+저는 이것이 믿을 수 없을 정도로 일반적인 "0개 이상의 쉼표로 구분된 것들" 패턴에 대해 예상보다 문법적으로 어색해 보인다는 것을 인정합니다. 이것을 더 잘 처리하는 몇 가지 정교한 메타구문이 있지만, 우리 BNF와 제가 본 많은 언어 사양에서는 이것이 번거롭습니다.
 
-Over in our syntax tree generator, we add a <span name="call-ast">new
-node</span>.
+구문 트리 생성기에서, <span name="call-ast">새로운 노드</span>를 추가합니다.
 
 ^code call-expr (1 before, 1 after)
 
 <aside name="call-ast">
 
-The generated code for the new node is in [Appendix II][appendix-call].
+새 노드에 대한 생성된 코드는 [부록 II][appendix-call]에 있습니다.
 
 [appendix-call]: appendix-ii.html#call-expression
 
 </aside>
 
-It stores the callee expression and a list of expressions for the arguments. It
-also stores the token for the closing parenthesis. We'll use that token's
-location when we report a runtime error caused by a function call.
+피호출자 표현식과 인수에 대한 표현식 목록을 저장합니다. 또한 닫는 괄호에 대한 토큰도 저장합니다. 함수 호출로 인한 런타임 오류를 보고할 때 해당 토큰의 위치를 사용할 것입니다.
 
-Crack open the parser. Where `unary()` used to jump straight to `primary()`,
-change it to call, well, `call()`.
+파서를 엽니다. `unary()`가 `primary()`로 바로 점프했던 곳에서, 그것을 호출하도록 변경합니다. 음, `call()`입니다.
 
 ^code unary-call (3 before, 1 after)
 
-Its definition is:
+그 정의는 다음과 같습니다:
 
 ^code call
 
-The code here doesn't quite line up with the grammar rules. I moved a few things
-around to make the code cleaner -- one of the luxuries we have with a
-handwritten parser. But it's roughly similar to how we parse infix operators.
-First, we parse a primary expression, the "left operand" to the call. Then, each
-time we see a `(`, we call `finishCall()` to parse the call expression using the
-previously parsed expression as the callee. The returned expression becomes the
-new `expr` and we loop to see if the result is itself called.
+여기 코드는 문법 규칙과 정확히 일치하지 않습니다. 코드를 더 깔끔하게 만들기 위해 몇 가지를 옮겼습니다. 수작업 파서가 가진 사치 중 하나입니다. 하지만 중위 연산자를 구문 분석하는 방식과 대략 비슷합니다. 먼저, 기본 표현식, 즉 호출의 "왼쪽 피연산자"를 구문 분석합니다. 그런 다음, `(`를 볼 때마다, `finishCall()`을 호출하여 이전에 구문 분석된 표현식을 피호출자로 사용하여 호출 표현식을 구문 분석합니다. 반환된 표현식은 새로운 `expr`이 되고, 결과 자체가 호출되는지 확인하기 위해 반복합니다.
 
 <aside name="while-true">
 
-This code would be simpler as `while (match(LEFT_PAREN))` instead of the silly
-`while (true)` and `break`. Don't worry, it will make sense when we expand the
-parser later to handle properties on objects.
+이 코드는 어리석은 `while (true)`와 `break` 대신 `while (match(LEFT_PAREN))`으로 더 간단할 것입니다. 걱정하지 마십시오, 나중에 객체에 대한 속성을 처리하기 위해 파서를 확장할 때 이해가 될 것입니다.
 
 </aside>
 
-The code to parse the argument list is in this helper:
+인수 목록을 구문 분석하는 코드는 이 도우미에 있습니다:
 
 ^code finish-call
 
-This is more or less the `arguments` grammar rule translated to code, except
-that we also handle the zero-argument case. We check for that case first by
-seeing if the next token is `)`. If it is, we don't try to parse any arguments.
+이것은 0 인수 경우도 처리한다는 점을 제외하고는 `arguments` 문법 규칙을 코드로 번역한 것입니다. 다음 토큰이 `)`인지 확인하여 해당 경우를 먼저 확인합니다. 그렇다면, 어떤 인수도 구문 분석하려고 시도하지 않습니다.
 
-Otherwise, we parse an expression, then look for a comma indicating that there
-is another argument after that. We keep doing that as long as we find commas
-after each expression. When we don't find a comma, then the argument list must
-be done and we consume the expected closing parenthesis. Finally, we wrap the
-callee and those arguments up into a call AST node.
+그렇지 않으면, 표현식을 구문 분석한 다음, 그 뒤에 다른 인수가 있음을 나타내는 쉼표를 찾습니다. 각 표현식 뒤에 쉼표를 찾을 때마다 계속 그렇게 합니다. 쉼표를 찾지 못하면, 인수 목록이 끝나야 하며, 예상되는 닫는 괄호를 소비합니다. 마지막으로, 피호출자와 해당 인수를 호출 AST 노드로 래핑합니다.
 
-### Maximum argument counts
+### 최대 인수 수
 
-Right now, the loop where we parse arguments has no bound. If you want to call a
-function and pass a million arguments to it, the parser would have no problem
-with it. Do we want to limit that?
+지금은 인수를 구문 분석하는 루프에 제한이 없습니다. 함수를 호출하고 백만 개의 인수를 전달하고 싶다면, 파서는 아무런 문제가 없을 것입니다. 그것을 제한하고 싶습니까?
 
-Other languages have various approaches. The C standard says a conforming
-implementation has to support *at least* 127 arguments to a function, but
-doesn't say there's any upper limit. The Java specification says a method can
-accept *no more than* <span name="254">255</span> arguments.
+다른 언어는 이 문제에 대해 다양한 접근 방식을 취합니다. 물론, 대부분의 정적으로 타입이 지정된 언어는 컴파일 타임에 이것을 확인하고 인수 수가 함수의 인자 수와 일치하지 않으면 코드 컴파일을 거부합니다. 자바스크립트는 전달하는 모든 추가 인수를 버립니다. 충분히 전달하지 않으면, 누락된 매개변수를 마법 같은, null과 비슷하지만 실제로는 아닌 값 `undefined`로 채웁니다. 파이썬은 더 엄격합니다. 인수 목록이 너무 짧거나 길면 런타임 오류를 발생시킵니다.
 
-<aside name="254">
-
-The limit is 25*4* arguments if the method is an instance method. That's because
-`this` -- the receiver of the method -- works like an argument that is
-implicitly passed to the method, so it claims one of the slots.
-
-</aside>
-
-Our Java interpreter for Lox doesn't really need a limit, but having a maximum
-number of arguments will simplify our bytecode interpreter in [Part III][]. We
-want our two interpreters to be compatible with each other, even in weird corner
-cases like this, so we'll add the same limit to jlox.
-
-[part iii]: a-bytecode-virtual-machine.html
+저는 후자가 더 나은 접근 방식이라고 생각합니다. 잘못된 수의 인수를 전달하는 것은 거의 항상 버그이며, 실제로 제가 저지르는 실수입니다. 그것을 감안할 때, 구현이 제 주의를 빨리 끌수록 좋습니다. 그래서 Lox의 경우, 파이썬의 접근 방식을 취할 것입니다. 호출 가능 객체를 호출하기 전에, 인수 목록의 길이가 호출 가능 객체의 인자 수와 일치하는지 확인합니다.
 
 ^code check-max-arity (1 before, 1 after)
 
-Note that the code here *reports* an error if it encounters too many arguments,
-but it doesn't *throw* the error. Throwing is how we kick into panic mode which
-is what we want if the parser is in a confused state and doesn't know where it
-is in the grammar anymore. But here, the parser is still in a perfectly valid
-state -- it just found too many arguments. So it reports the error and keeps on
-keepin' on.
+여기 코드는 너무 많은 인수를 만나면 오류를 *보고*하지만, 오류를 *던지지*는 않습니다. 던지는 것은 파서가 혼란스러운 상태에 있고 문법에서 어디에 있는지 더 이상 모를 때 패닉 모드로 들어가는 방법입니다. 하지만 여기서, 파서는 여전히 완벽하게 유효한 상태입니다. 단지 너무 많은 인수를 찾았을 뿐입니다. 그래서 오류를 보고하고 계속 진행합니다.
 
-### Interpreting function calls
+### 함수 호출 해석
 
-We don't have any functions we can call, so it seems weird to start implementing
-calls first, but we'll worry about that when we get there. First, our
-interpreter needs a new import.
+호출할 수 있는 함수가 없으므로, 먼저 호출을 구현하는 것이 이상하게 보이지만, 거기에 도달하면 그것에 대해 걱정할 것입니다. 먼저, 인터프리터에 새로운 가져오기가 필요합니다.
 
 ^code import-array-list (1 after)
 
-As always, interpretation starts with a new visit method for our new call
-expression node.
+언제나처럼, 해석은 새로운 호출 표현식 노드에 대한 새로운 방문 메소드로 시작됩니다.
 
 ^code visit-call
 
-First, we evaluate the expression for the callee. Typically, this expression is
-just an identifier that looks up the function by its name, but it could be
-anything. Then we evaluate each of the argument expressions in order and store
-the resulting values in a list.
+먼저, 피호출자에 대한 표현식을 평가합니다. 일반적으로, 이 표현식은 이름으로 함수를 조회하는 식별자일 뿐이지만, 무엇이든 될 수 있습니다. 그런 다음 각 인수 표현식을 순서대로 평가하고 결과 값을 목록에 저장합니다.
 
 <aside name="in-order">
 
-This is another one of those subtle semantic choices. Since argument expressions
-may have side effects, the order they are evaluated could be user visible. Even
-so, some languages like Scheme and C don't specify an order. This gives
-compilers freedom to reorder them for efficiency, but means users may be
-unpleasantly surprised if arguments aren't evaluated in the order they expect.
+이것은 또 다른 미묘한 의미론적 선택입니다. 인수 표현식에 부작용이 있을 수 있으므로, 평가되는 순서가 사용자에게 보일 수 있습니다. 그럼에도 불구하고, 스킴 및 C와 같은 일부 언어는 순서를 지정하지 않습니다. 이것은 컴파일러에게 효율성을 위해 순서를 변경할 자유를 주지만, 사용자가 예상하는 순서대로 인수가 평가되지 않으면 불쾌하게 놀랄 수 있음을 의미합니다.
 
 </aside>
 
-Once we've got the callee and the arguments ready, all that remains is to
-perform the call. We do that by casting the callee to a <span
-name="callable">LoxCallable</span> and then invoking a `call()` method on it.
-The Java representation of any Lox object that can be called like a function
-will implement this interface. That includes user-defined functions, naturally,
-but also class objects since classes are "called" to construct new instances.
-We'll also use it for one more purpose shortly.
+피호출자와 인수가 준비되면, 남은 것은 호출을 수행하는 것뿐입니다. 피호출자를 <span
+name="callable">LoxCallable</span>로 캐스팅한 다음, `call()` 메소드를 호출하여 그렇게 합니다. 함수처럼 호출할 수 있는 모든 Lox 객체의 자바 표현은 이 인터페이스를 구현할 것입니다. 여기에는 당연히 사용자 정의 함수가 포함되지만, 클래스는 새로운 인스턴스를 생성하기 위해 "호출"되므로 클래스 객체도 포함됩니다. 또한 곧 다른 목적으로도 사용할 것입니다.
 
 <aside name="callable">
 
-I stuck "Lox" before the name to distinguish it from the Java standard library's
-own Callable interface. Alas, all the good simple names are already taken.
+자바 표준 라이브러리의 자체 Callable 인터페이스와 구별하기 위해 이름 앞에 "Lox"를 붙였습니다. 아아, 모든 좋은 간단한 이름은 이미 사용 중입니다.
 
 </aside>
 
-There isn't too much to this new interface.
+이 새로운 인터페이스에는 별로 할 일이 없습니다.
 
 ^code callable
 
-We pass in the interpreter in case the class implementing `call()` needs it. We
-also give it the list of evaluated argument values. The implementer's job is
-then to return the value that the call expression produces.
+`call()`을 구현하는 클래스가 필요할 경우를 대비하여 인터프리터를 전달합니다. 또한 평가된 인수 값 목록을 제공합니다. 구현자의 임무는 호출 표현식이 생성하는 값을 반환하는 것입니다.
 
-### Call type errors
+### 호출 타입 오류
 
-Before we get to implementing LoxCallable, we need to make the visit method a
-little more robust. It currently ignores a couple of failure modes that we can't
-pretend won't occur. First, what happens if the callee isn't actually something
-you can call? What if you try to do this:
+LoxCallable을 구현하기 전에, 방문 메소드를 조금 더 견고하게 만들어야 합니다. 현재 발생하지 않을 것이라고 가정할 수 없는 몇 가지 실패 모드를 무시합니다. 먼저, 피호출자가 실제로 호출할 수 있는 것이 아니면 어떻게 될까요? 다음과 같이 하려고 하면 어떻게 될까요:
 
 ```lox
 "totally not a function"();
 ```
 
-Strings aren't callable in Lox. The runtime representation of a Lox string is a
-Java string, so when we cast that to LoxCallable, the JVM will throw a
-ClassCastException. We don't want our interpreter to vomit out some nasty Java
-stack trace and die. Instead, we need to check the type ourselves first.
+Lox에서 문자열은 호출할 수 없습니다. Lox 문자열의 런타임 표현은 자바 문자열이므로, LoxCallable로 캐스팅하면 JVM이 ClassCastException을 던질 것입니다. 인터프리터가 어떤 불쾌한 자바 스택 추적을 토해내고 죽는 것을 원하지 않습니다. 대신, 먼저 유형을 직접 확인해야 합니다.
 
 ^code check-is-callable (2 before, 1 after)
 
-We still throw an exception, but now we're throwing our own exception type, one
-that the interpreter knows to catch and report gracefully.
+여전히 예외를 던지지만, 이제는 인터프리터가 잡고 정상적으로 보고할 수 있는 우리 자신의 예외 유형을 던지고 있습니다.
 
-### Checking arity
+### 인자 수 확인
 
-The other problem relates to the function's **arity**. Arity is the fancy term
-for the number of arguments a function or operation expects. Unary operators
-have arity one, binary operators two, etc. With functions, the arity is
-determined by the number of parameters it declares.
+다른 문제는 함수의 **인자 수**와 관련이 있습니다. 인자 수는 함수나 연산이 기대하는 인수 수를 나타내는 멋진 용어입니다. 단항 연산자는 인자 수가 1이고, 이항 연산자는 2입니다. 함수의 경우, 인자 수는 선언하는 매개변수 수에 의해 결정됩니다.
 
 ```lox
 fun add(a, b, c) {
@@ -271,179 +166,97 @@ fun add(a, b, c) {
 }
 ```
 
-This function defines three parameters, `a`, `b`, and `c`, so its arity is
-three and it expects three arguments. So what if you try to call it like this:
+이 함수는 `a`, `b`, `c`라는 세 개의 매개변수를 정의하므로, 인자 수는 3이고 세 개의 인수를 기대합니다. 그렇다면 다음과 같이 호출하려고 하면 어떻게 될까요:
 
 ```lox
-add(1, 2, 3, 4); // Too many.
-add(1, 2);       // Too few.
+add(1, 2, 3, 4); // 너무 많음.
+add(1, 2);       // 너무 적음.
 ```
 
-Different languages take different approaches to this problem. Of course, most
-statically typed languages check this at compile time and refuse to compile the
-code if the argument count doesn't match the function's arity. JavaScript
-discards any extra arguments you pass. If you don't pass enough, it fills in the
-missing parameters with the magic sort-of-like-null-but-not-really value
-`undefined`. Python is stricter. It raises a runtime error if the argument list
-is too short or too long.
+다른 언어는 이 문제에 대해 다른 접근 방식을 취합니다. 물론, 대부분의 정적으로 타입이 지정된 언어는 컴파일 타임에 이것을 확인하고 인수 수가 함수의 인자 수와 일치하지 않으면 코드 컴파일을 거부합니다. 자바스크립트는 전달하는 모든 추가 인수를 버립니다. 충분히 전달하지 않으면, 누락된 매개변수를 마법 같은, null과 비슷하지만 실제로는 아닌 값 `undefined`로 채웁니다. 파이썬은 더 엄격합니다. 인수 목록이 너무 짧거나 길면 런타임 오류를 발생시킵니다.
 
-I think the latter is a better approach. Passing the wrong number of arguments
-is almost always a bug, and it's a mistake I do make in practice. Given that,
-the sooner the implementation draws my attention to it, the better. So for Lox,
-we'll take Python's approach. Before invoking the callable, we check to see if
-the argument list's length matches the callable's arity.
+저는 후자가 더 나은 접근 방식이라고 생각합니다. 잘못된 수의 인수를 전달하는 것은 거의 항상 버그이며, 실제로 제가 저지르는 실수입니다. 그것을 감안할 때, 구현이 제 주의를 빨리 끌수록 좋습니다. 그래서 Lox의 경우, 파이썬의 접근 방식을 취할 것입니다. 호출 가능 객체를 호출하기 전에, 인수 목록의 길이가 호출 가능 객체의 인자 수와 일치하는지 확인합니다.
 
 ^code check-arity (1 before, 1 after)
 
-That requires a new method on the LoxCallable interface to ask it its arity.
+그것은 LoxCallable 인터페이스에 인자 수를 묻는 새로운 메소드가 필요합니다.
 
 ^code callable-arity (1 before, 1 after)
 
-We *could* push the arity checking into the concrete implementation of `call()`.
-But, since we'll have multiple classes implementing LoxCallable, that would end
-up with redundant validation spread across a few classes. Hoisting it up into
-the visit method lets us do it in one place.
+인자 수 확인을 `call()`의 구체적인 구현에 넣을 *수도* 있습니다. 하지만, LoxCallable을 구현하는 여러 클래스가 있을 것이므로, 몇 개의 클래스에 걸쳐 중복된 유효성 검사가 발생할 것입니다. 그것을 방문 메소드로 올리면 한 곳에서 할 수 있습니다.
 
-## Native Functions
+## 네이티브 함수
 
-We can theoretically call functions, but we have no functions to call yet.
-Before we get to user-defined functions, now is a good time to introduce a vital
-but often overlooked facet of language implementations -- <span
-name="native">**native functions**</span>. These are functions that the
-interpreter exposes to user code but that are implemented in the host language
-(in our case Java), not the language being implemented (Lox).
+이론적으로는 함수를 호출할 수 있지만, 아직 호출할 함수가 없습니다. 사용자 정의 함수에 도달하기 전에, 지금은 언어 구현의 중요하지만 종종 간과되는 측면인 <span
+name="native">**네이티브 함수**</span>를 소개하기에 좋은 시기입니다. 이것들은 인터프리터가 사용자 코드에 노출하지만, 구현되는 언어(Lox)가 아닌 호스트 언어(이 경우 자바)로 구현되는 함수입니다.
 
-Sometimes these are called **primitives**, **external functions**, or **foreign
-functions**. Since these functions can be called while the user's program is
-running, they form part of the implementation's runtime. A lot of programming
-language books gloss over these because they aren't conceptually interesting.
-They're mostly grunt work.
+때로는 이것들을 **기본 요소**, **외부 함수** 또는 **외부 함수**라고 합니다. 이러한 함수는 사용자 프로그램이 실행되는 동안 호출될 수 있으므로, 구현의 런타임의 일부를 형성합니다. 많은 프로그래밍 언어 책은 개념적으로 흥미롭지 않기 때문에 이것들을 간과합니다. 그것들은 대부분 힘든 일입니다.
 
 <aside name="native">
 
-Curiously, two names for these functions -- "native" and "foreign" -- are
-antonyms. Maybe it depends on the perspective of the person choosing the term.
-If you think of yourself as "living" within the runtime's implementation (in our
-case, Java) then functions written in that are "native". But if you have the
-mindset of a *user* of your language, then the runtime is implemented in some
-other "foreign" language.
+흥미롭게도, 이러한 함수에 대한 두 가지 이름, 즉 "네이티브"와 "외부"는 반의어입니다. 아마도 용어를 선택하는 사람의 관점에 따라 다를 것입니다. 런타임의 구현(이 경우 자바) 내에서 "살고 있다"고 생각하면, 그것으로 작성된 함수는 "네이티브"입니다. 하지만 언어의 *사용자*의 사고방식을 가지고 있다면, 런타임은 다른 "외부" 언어로 구현됩니다.
 
-Or it may be that "native" refers to the machine code language of the underlying
-hardware. In Java, "native" methods are ones implemented in C or C++ and
-compiled to native machine code.
+또는 "네이티브"가 기본 하드웨어의 기계어 언어를 지칭할 수도 있습니다. 자바에서, "네이티브" 메소드는 C 또는 C++로 구현되고 네이티브 기계어로 컴파일된 것입니다.
 
-<img src="image/functions/foreign.png" class="above" alt="All a matter of perspective." />
+<img src="image/functions/foreign.png" class="above" alt="모두 관점의 문제입니다." />
 
 </aside>
 
-But when it comes to making your language actually good at doing useful stuff,
-the native functions your implementation provides are key. They provide access
-to the fundamental services that all programs are defined in terms of. If you
-don't provide native functions to access the file system, a user's going to have
-a hell of a time writing a program that reads and <span
-name="print">displays</span> a file.
+하지만 언어를 실제로 유용한 일을 하는 데 좋게 만드는 데 있어서, 구현이 제공하는 네이티브 함수는 핵심입니다. 그것들은 모든 프로그램이 정의되는 기본 서비스에 대한 액세스를 제공합니다. 파일 시스템에 액세스하는 네이티브 함수를 제공하지 않으면, 사용자는 파일을 읽고 <span
+name="print">표시</span>하는 프로그램을 작성하는 데 어려움을 겪을 것입니다.
 
 <aside name="print">
 
-A classic native function almost every language provides is one to print text to
-stdout. In Lox, I made `print` a built-in statement so that we could get stuff
-on screen in the chapters before this one.
+거의 모든 언어가 제공하는 고전적인 네이티브 함수는 stdout에 텍스트를 인쇄하는 것입니다. Lox에서는, 이 장 이전의 장에서 화면에 무언가를 표시할 수 있도록 `print`를 내장 문으로 만들었습니다.
 
-Once we have functions, we could simplify the language by tearing out the old
-print syntax and replacing it with a native function. But that would mean that
-examples early in the book wouldn't run on the interpreter from later chapters
-and vice versa. So, for the book, I'll leave it alone.
+함수가 있으면, 오래된 인쇄 구문을 찢어내고 네이티브 함수로 교체하여 언어를 단순화할 수 있습니다. 하지만 그것은 책의 초기 예제가 나중 장의 인터프리터에서 실행되지 않고 그 반대도 마찬가지라는 것을 의미합니다. 그래서, 책에서는, 그대로 둘 것입니다.
 
-If you're building an interpreter for your *own* language, though, you may want
-to consider it.
+*자신*의 언어에 대한 인터프리터를 구축하는 경우, 그것을 고려하고 싶을 수 있습니다.
 
 </aside>
 
-Many languages also allow users to provide their own native functions. The
-mechanism for doing so is called a **foreign function interface** (**FFI**),
-**native extension**, **native interface**, or something along those lines.
-These are nice because they free the language implementer from providing access
-to every single capability the underlying platform supports. We won't define an
-FFI for jlox, but we will add one native function to give you an idea of what it
-looks like.
+많은 언어는 또한 사용자가 자신의 네이티브 함수를 제공할 수 있도록 합니다. 그렇게 하는 메커니즘은 **외부 함수 인터페이스**(**FFI**), **네이티브 확장**, **네이티브 인터페이스** 또는 그와 유사한 것입니다. 이것들은 언어 구현자가 기본 플랫폼이 지원하는 모든 단일 기능에 대한 액세스를 제공하는 것에서 자유롭게 해주기 때문에 좋습니다. jlox에 대한 FFI를 정의하지는 않겠지만, 그것이 어떤 모습인지에 대한 아이디어를 제공하기 위해 하나의 네이티브 함수를 추가할 것입니다.
 
-### Telling time
+### 시간 알리기
 
-When we get to [Part III][] and start working on a much more efficient
-implementation of Lox, we're going to care deeply about performance. Performance
-work requires measurement, and that in turn means **benchmarks**. These are
-programs that measure the time it takes to exercise some corner of the
-interpreter.
+[3부][]에 도달하고 Lox의 훨씬 더 효율적인 구현 작업을 시작할 때, 우리는 성능에 깊이 관심을 가질 것입니다. 성능 작업에는 측정이 필요하며, 이는 차례로 **벤치마크**를 의미합니다. 이것들은 인터프리터의 어떤 구석을 실행하는 데 걸리는 시간을 측정하는 프로그램입니다.
 
-We could measure the time it takes to start up the interpreter, run the
-benchmark, and exit, but that adds a lot of overhead -- JVM startup time, OS
-shenanigans, etc. That stuff does matter, of course, but if you're just trying
-to validate an optimization to some piece of the interpreter, you don't want
-that overhead obscuring your results.
+인터프리터를 시작하고, 벤치마크를 실행하고, 종료하는 데 걸리는 시간을 측정할 수 있지만, 그것은 많은 오버헤드를 추가합니다. JVM 시작 시간, OS 속임수 등입니다. 물론, 그 문제는 중요하지만, 인터프리터의 어떤 부분에 대한 최적화를 검증하려고 할 때, 해당 오버헤드가 결과를 가리는 것을 원하지 않을 것입니다.
 
-A nicer solution is to have the benchmark script itself measure the time elapsed
-between two points in the code. To do that, a Lox program needs to be able to
-tell time. There's no way to do that now -- you can't implement a useful clock
-"from scratch" without access to the underlying clock on the computer.
+더 좋은 해결책은 벤치마크 스크립트 자체가 코드의 두 지점 사이의 경과 시간을 측정하도록 하는 것입니다. 그렇게 하려면, Lox 프로그램이 시간을 알 수 있어야 합니다. 지금은 그렇게 할 방법이 없습니다. 컴퓨터의 기본 시계에 액세스하지 않고는 유용한 시계를 "처음부터" 구현할 수 없습니다.
 
-So we'll add `clock()`, a native function that returns the number of seconds
-that have passed since some fixed point in time. The difference between two
-successive invocations tells you how much time elapsed between the two calls.
-This function is defined in the global scope, so let's ensure the interpreter
-has access to that.
+그래서 우리는 `clock()`을 추가할 것입니다. 특정 시점 이후 경과된 초 수를 반환하는 네이티브 함수입니다. 두 번의 연속적인 호출 사이의 차이는 두 호출 사이에 경과된 시간을 알려줍니다. 이 함수는 전역 범위에 정의되어 있으므로, 인터프리터가 그것에 액세스할 수 있도록 해야 합니다.
 
 ^code global-environment (2 before, 2 after)
 
-The `environment` field in the interpreter changes as we enter and exit local
-scopes. It tracks the *current* environment. This new `globals` field holds a
-fixed reference to the outermost global environment.
+인터프리터의 `environment` 필드는 지역 범위에 들어가고 나갈 때 변경됩니다. *현재* 환경을 추적합니다. 이 새로운 `globals` 필드는 가장 바깥쪽 전역 환경에 대한 고정된 참조를 보유합니다.
 
-When we instantiate an Interpreter, we stuff the native function in that global
-scope.
+Interpreter를 인스턴스화할 때, 네이티브 함수를 해당 전역 범위에 넣습니다.
 
 ^code interpreter-constructor (2 before, 1 after)
 
-This defines a <span name="lisp-1">variable</span> named "clock". Its value is a
-Java anonymous class that implements LoxCallable. The `clock()` function takes
-no arguments, so its arity is zero. The implementation of `call()` calls the
-corresponding Java function and converts the result to a double value in
-seconds.
+이것은 "clock"이라는 이름의 <span name="lisp-1">변수</span>를 정의합니다. 그 값은 LoxCallable을 구현하는 자바 익명 클래스입니다. `clock()` 함수는 인수를 받지 않으므로, 인자 수는 0입니다. `call()`의 구현은 해당 자바 함수를 호출하고 결과를 초 단위의 double 값으로 변환합니다.
 
 <aside name="lisp-1">
 
-In Lox, functions and variables occupy the same namespace. In Common Lisp, the
-two live in their own worlds. A function and variable with the same name don't
-collide. If you call the name, it looks up the function. If you refer to it, it
-looks up the variable. This does require jumping through some hoops when you do
-want to refer to a function as a first-class value.
+Lox에서는 함수와 변수가 동일한 네임스페이스를 차지합니다. Common Lisp에서는, 두 가지가 자체 세계에 있습니다. 동일한 이름의 함수와 변수는 충돌하지 않습니다. 이름을 호출하면, 함수를 조회합니다. 참조하면, 변수를 조회합니다. 이것은 함수를 일급 값으로 참조하고 싶을 때 몇 가지 장애물을 뛰어넘어야 합니다.
 
-Richard P. Gabriel and Kent Pitman coined the terms "Lisp-1" to refer to
-languages like Scheme that put functions and variables in the same namespace,
-and "Lisp-2" for languages like Common Lisp that partition them. Despite being
-totally opaque, those names have since stuck. Lox is a Lisp-1.
+Richard P. Gabriel과 Kent Pitman은 스킴과 같이 함수와 변수를 동일한 네임스페이스에 넣는 언어를 지칭하기 위해 "Lisp-1"이라는 용어를 만들었고, Common Lisp와 같이 그것들을 분할하는 언어에 대해 "Lisp-2"라는 용어를 만들었습니다. 완전히 불투명함에도 불구하고, 해당 이름은 그 이후로 붙었습니다. Lox는 Lisp-1입니다.
 
 </aside>
 
-If we wanted to add other native functions -- reading input from the user,
-working with files, etc. -- we could add them each as their own anonymous class
-that implements LoxCallable. But for the book, this one is really all we need.
+다른 네이티브 함수(사용자로부터 입력 읽기, 파일 작업 등)를 추가하고 싶다면, 각각을 LoxCallable을 구현하는 자체 익명 클래스로 추가할 수 있습니다. 하지만 책에서는, 이것 하나만으로도 정말 충분합니다.
 
-Let's get ourselves out of the function-defining business and let our users
-take over...
+함수 정의 사업에서 벗어나 사용자가 대신하도록 합시다...
 
-## Function Declarations
+## 함수 선언
 
-We finally get to add a new production to the `declaration` rule we introduced
-back when we added variables. Function declarations, like variables, bind a new
-<span name="name">name</span>. That means they are allowed only in places where
-a declaration is permitted.
+마지막으로 변수를 추가했을 때 도입한 `declaration` 규칙에 새로운 생성 규칙을 추가합니다. 함수 선언은 변수와 마찬가지로 새로운 <span
+name="name">이름</span>을 바인딩합니다. 즉, 선언이 허용되는 곳에서만 허용됩니다.
 
 <aside name="name">
 
-A named function declaration isn't really a single primitive operation. It's
-syntactic sugar for two distinct steps: (1) creating a new function object, and
-(2) binding a new variable to it. If Lox had syntax for anonymous functions, we
-wouldn't need function declaration statements. You could just do:
+명명된 함수 선언은 실제로 단일 기본 작업이 아닙니다. 두 가지 별개의 단계에 대한 구문 설탕입니다: (1) 새로운 함수 객체를 생성하고, (2) 새로운 변수를 그것에 바인딩합니다. Lox에 익명 함수에 대한 구문이 있었다면, 함수 선언 문이 필요하지 않았을 것입니다. 그냥 다음과 같이 할 수 있습니다:
 
 ```lox
 var add = fun (a, b) {
@@ -451,8 +264,7 @@ var add = fun (a, b) {
 };
 ```
 
-However, since named functions are the common case, I went ahead and gave Lox
-nice syntax for them.
+그러나, 명명된 함수가 일반적인 경우이므로, Lox에 그것들을 위한 멋진 구문을 제공했습니다.
 
 </aside>
 
@@ -462,136 +274,95 @@ declaration    → funDecl
                | statement ;
 ```
 
-The updated `declaration` rule references this new rule:
+업데이트된 `declaration` 규칙은 이 새로운 규칙을 참조합니다:
 
 ```ebnf
 funDecl        → "fun" function ;
 function       → IDENTIFIER "(" parameters? ")" block ;
 ```
 
-The main `funDecl` rule uses a separate helper rule `function`. A function
-*declaration statement* is the `fun` keyword followed by the actual function-y
-stuff. When we get to classes, we'll reuse that `function` rule for declaring
-methods. Those look similar to function declarations, but aren't preceded by
-<span name="fun">`fun`</span>.
+주 `funDecl` 규칙은 별도의 도우미 규칙 `function`을 사용합니다. 함수 *선언 문*은 `fun` 키워드 뒤에 실제 함수 같은 것이 오는 것입니다. 클래스에 도달하면, 클래스 내에서 메소드를 선언하기 위해 해당 `function` 규칙을 재사용할 것입니다. 그것들은 함수 선언과 비슷하게 보이지만, <span name="fun">`fun`</span>이 앞에 오지 않습니다.
 
 <aside name="fun">
 
-Methods are too classy to have fun.
+메소드는 재미를 느끼기에는 너무 품위가 있습니다.
 
 </aside>
 
-The function itself is a name followed by the parenthesized parameter list and
-the body. The body is always a braced block, using the same grammar rule that
-block statements use. The parameter list uses this rule:
+함수 자체는 이름 뒤에 괄호로 묶인 매개변수 목록과 본문이 옵니다. 본문은 항상 중괄호로 묶인 블록이며, 블록 문이 사용하는 것과 동일한 문법 규칙을 사용합니다. 매개변수 목록은 이 규칙을 사용합니다:
 
 ```ebnf
 parameters     → IDENTIFIER ( "," IDENTIFIER )* ;
 ```
 
-It's like the earlier `arguments` rule, except that each parameter is an
-identifier, not an expression. That's a lot of new syntax for the parser to chew
-through, but the resulting AST <span name="fun-ast">node</span> isn't too bad.
+이전 `arguments` 규칙과 같지만, 각 매개변수는 표현식이 아닌 식별자입니다. 그것은 파서가 씹어 먹을 새로운 구문이 많지만, 결과 AST <span name="fun-ast">노드</span>는 그리 나쁘지 않습니다.
 
 ^code function-ast (1 before, 1 after)
 
 <aside name="fun-ast">
 
-The generated code for the new node is in [Appendix II][appendix-fun].
+새 노드에 대한 생성된 코드는 [부록 II][appendix-fun]에 있습니다.
 
 [appendix-fun]: appendix-ii.html#function-statement
 
 </aside>
 
-A function node has a name, a list of parameters (their names), and then the
-body. We store the body as the list of statements contained inside the curly
-braces.
+함수 노드에는 이름, 매개변수 목록(이름), 그리고 본문이 있습니다. 본문을 중괄호 안에 포함된 문 목록으로 저장합니다.
 
-Over in the parser, we weave in the new declaration.
+파서에서, 새로운 선언을 짜 넣습니다.
 
 ^code match-fun (1 before, 1 after)
 
-Like other statements, a function is recognized by the leading keyword. When we
-encounter `fun`, we call `function`. That corresponds to the `function` grammar
-rule since we already matched and consumed the `fun` keyword. We'll build the
-method up a piece at a time, starting with this:
+다른 문과 마찬가지로, 함수는 선행 키워드로 인식됩니다. `fun`을 만나면, `function`을 호출합니다. `fun` 키워드를 이미 일치시키고 소비했기 때문에, 그것은 `function` 문법 규칙에 해당합니다. 메소드를 한 번에 한 조각씩 만들 것입니다. 이것부터 시작하겠습니다:
 
 ^code parse-function
 
-Right now, it only consumes the identifier token for the function's name. You
-might be wondering about that funny little `kind` parameter. Just like we reuse
-the grammar rule, we'll reuse the `function()` method later to parse methods
-inside classes. When we do that, we'll pass in "method" for `kind` so that the
-error messages are specific to the kind of declaration being parsed.
+지금은 함수의 이름에 대한 식별자 토큰만 소비합니다. 그 재미있는 작은 `kind` 매개변수에 대해 궁금해할 수 있습니다. 문법 규칙을 재사용하는 것처럼, 나중에 클래스 내에서 메소드를 구문 분석하기 위해 `function()` 메소드를 재사용할 것입니다. 그렇게 할 때, 오류 메시지가 구문 분석되는 선언 종류에 따라 구체적이 되도록 `kind`에 "method"를 전달할 것입니다.
 
-Next, we parse the parameter list and the pair of parentheses wrapped around it.
+다음으로, 매개변수 목록과 그것을 감싸는 괄호 쌍을 구문 분석합니다.
 
 ^code parse-parameters (1 before, 1 after)
 
-This is like the code for handling arguments in a call, except not split out
-into a helper method. The outer `if` statement handles the zero parameter case,
-and the inner `while` loop parses parameters as long as we find commas to
-separate them. The result is the list of tokens for each parameter's name.
+이것은 호출의 인수를 처리하는 코드와 같지만, 도우미 메소드로 분리되지 않았습니다. 외부 `if` 문은 0 매개변수 경우를 처리하고, 내부 `while` 루프는 각 표현식 뒤에 쉼표를 찾을 때마다 매개변수를 구문 분석합니다. 결과는 각 매개변수 이름에 대한 토큰 목록입니다.
 
-Just like we do with arguments to function calls, we validate at parse time
-that you don't exceed the maximum number of parameters a function is allowed to
-have.
+함수 호출의 인수와 마찬가지로, 함수가 가질 수 있는 최대 매개변수 수를 초과하지 않는지 구문 분석 타임에 확인합니다.
 
-Finally, we parse the body and wrap it all up in a function node.
+마지막으로, 본문을 구문 분석하고 함수 노드로 래핑합니다.
 
 ^code parse-body (1 before, 1 after)
 
-Note that we consume the `{` at the beginning of the body here before calling
-`block()`. That's because `block()` assumes the brace token has already been
-matched. Consuming it here lets us report a more precise error message if the
-`{` isn't found since we know it's in the context of a function declaration.
+`block()`을 호출하기 전에 여기서 본문 시작 부분의 `{`를 소비한다는 점에 유의하십시오. `block()`은 중괄호 토큰이 이미 일치했다고 가정하기 때문입니다. 여기서 소비하면 `{`가 발견되지 않으면 함수 선언의 컨텍스트에 있다는 것을 알기 때문에 더 정확한 오류 메시지를 보고할 수 있습니다.
 
-## Function Objects
+## 함수 객체
 
-We've got some syntax parsed so usually we're ready to interpret, but first we
-need to think about how to represent a Lox function in Java. We need to keep
-track of the parameters so that we can bind them to argument values when the
-function is called. And, of course, we need to keep the code for the body of the
-function so that we can execute it.
+구문이 구문 분석되었으므로, 보통 해석할 준비가 되었지만, 먼저 Lox 함수를 자바로 어떻게 나타낼지 생각해야 합니다. 함수가 호출될 때 인수 값에 바인딩할 수 있도록 매개변수를 추적해야 합니다. 그리고, 물론, 실행할 수 있도록 함수 본문에 대한 코드를 유지해야 합니다.
 
-That's basically what the Stmt.Function class is. Could we just use that?
-Almost, but not quite. We also need a class that implements LoxCallable so that
-we can call it. We don't want the runtime phase of the interpreter to bleed into
-the front end's syntax classes so we don't want Stmt.Function itself to
-implement that. Instead, we wrap it in a new class.
+기본적으로 Stmt.Function 클래스가 그렇습니다. 그것을 그냥 사용할 수 있을까요? 거의 그렇지만, 완전히는 아닙니다. 또한 호출할 수 있도록 LoxCallable을 구현하는 클래스가 필요합니다. 인터프리터의 런타임 단계가 프런트 엔드의 구문 클래스에 스며드는 것을 원하지 않으므로, Stmt.Function 자체가 그것을 구현하는 것을 원하지 않습니다. 대신, 새로운 클래스로 래핑합니다.
 
 ^code lox-function
 
-We implement the `call()` of LoxCallable like so:
+LoxCallable의 `call()`을 다음과 같이 구현합니다:
 
 ^code function-call
 
-This handful of lines of code is one of the most fundamental, powerful pieces of
-our interpreter. As we saw in [the chapter on statements and <span
-name="env">state</span>][statements], managing name environments is a core part
-of a language implementation. Functions are deeply tied to that.
+이 몇 줄의 코드는 인터프리터의 가장 기본적이고 강력한 부분 중 하나입니다. [문과 <span
+name="env">상태</span>에 대한 장][statements]에서 보았듯이, 이름 환경을 관리하는 것은 언어 구현의 핵심 부분입니다. 함수는 그것과 깊이 관련되어 있습니다.
 
 [statements]: statements-and-state.html
 
 <aside name="env">
 
-We'll dig even deeper into environments in the [next chapter][].
+[다음 장][next chapter]에서 환경에 대해 더 깊이 파고들 것입니다.
 
 [next chapter]: resolving-and-binding.html
 
 </aside>
 
-Parameters are core to functions, especially the fact that a function
-*encapsulates* its parameters -- no other code outside of the function can see
-them. This means each function gets its own environment where it stores those
-variables.
+매개변수는 함수의 핵심이며, 특히 함수가 매개변수를 *캡슐화*한다는 사실, 즉 함수 외부의 다른 코드는 그것들을 볼 수 없다는 것입니다. 이것은 각 함수가 해당 변수를 저장하는 자체 환경을 갖는다는 것을 의미합니다.
 
-Further, this environment must be created dynamically. Each function *call* gets
-its own environment. Otherwise, recursion would break. If there are multiple
-calls to the same function in play at the same time, each needs its *own*
-environment, even though they are all calls to the same function.
+또한, 이 환경은 동적으로 생성되어야 합니다. 각 함수 *호출*은 자체 환경을 갖습니다. 그렇지 않으면, 재귀가 깨질 것입니다. 동시에 여러 개의 동일한 함수 호출이 진행 중인 경우, 모두 동일한 함수에 대한 호출이더라도 각각은 *자체* 환경이 필요합니다.
 
-For example, here's a convoluted way to count to three:
+예를 들어, 3까지 세는 복잡한 방법은 다음과 같습니다:
 
 ```lox
 fun count(n) {
@@ -602,21 +373,13 @@ fun count(n) {
 count(3);
 ```
 
-Imagine we pause the interpreter right at the point where it's about to print 1
-in the innermost nested call. The outer calls to print 2 and 3 haven't printed
-their values yet, so there must be environments somewhere in memory that still
-store the fact that `n` is bound to 3 in one context, 2 in another, and 1 in the
-innermost, like:
+가장 안쪽 중첩된 호출에서 1을 인쇄하기 직전에 인터프리터를 일시 중지한다고 상상해 보십시오. 2와 3을 인쇄하는 외부 호출은 아직 값을 인쇄하지 않았으므로, 한 컨텍스트에서는 `n`이 3에, 다른 컨텍스트에서는 2에, 가장 안쪽에서는 1에 바인딩되어 있다는 사실을 여전히 저장하는 환경이 메모리 어딘가에 있어야 합니다. 다음과 같이:
 
-<img src="image/functions/recursion.png" alt="A separate environment for each recursive call." />
+<img src="image/functions/recursion.png" alt="각 재귀 호출에 대한 별도의 환경입니다." />
 
-That's why we create a new environment at each *call*, not at the function
-*declaration*. The `call()` method we saw earlier does that. At the beginning of
-the call, it creates a new environment. Then it walks the parameter and argument
-lists in lockstep. For each pair, it creates a new variable with the parameter's
-name and binds it to the argument's value.
+이것이 함수 *선언*이 아닌 각 *호출*에서 새로운 환경을 만드는 이유입니다. 이전에 본 `call()` 메소드가 그것을 합니다. 호출 시작 부분에서, 새로운 환경을 만듭니다. 그런 다음 매개변수와 인수 목록을 나란히 걷습니다. 각 쌍에 대해, 매개변수의 이름으로 새로운 변수를 만들고 인수의 값에 바인딩합니다.
 
-So, for a program like this:
+그래서, 다음과 같은 프로그램의 경우:
 
 ```lox
 fun add(a, b, c) {
@@ -626,44 +389,27 @@ fun add(a, b, c) {
 add(1, 2, 3);
 ```
 
-At the point of the call to `add()`, the interpreter creates something like
-this:
+`add()` 호출 시점에서, 인터프리터는 다음과 같은 것을 만듭니다:
 
-<img src="image/functions/binding.png" alt="Binding arguments to their parameters." />
+<img src="image/functions/binding.png" alt="인수를 매개변수에 바인딩합니다." />
 
-Then `call()` tells the interpreter to execute the body of the function in this
-new function-local environment. Up until now, the current environment was the
-environment where the function was being called. Now, we teleport from there
-inside the new parameter space we've created for the function.
+그런 다음 `call()`은 인터프리터에게 이 새로운 함수 로컬 환경에서 함수 본문을 실행하도록 지시합니다. 지금까지, 현재 환경은 함수가 호출되는 환경이었습니다. 이제, 함수를 위해 만든 새로운 매개변수 공간 내부로 순간 이동합니다.
 
-This is all that's required to pass data into the function. By using different
-environments when we execute the body, calls to the same function with the
-same code can produce different results.
+이것이 함수에 데이터를 전달하는 데 필요한 전부입니다. 함수 본문을 실행할 때 다른 환경을 사용함으로써, 동일한 코드의 동일한 함수에 대한 호출이 다른 결과를 생성할 수 있습니다.
 
-Once the body of the function has finished executing, `executeBlock()` discards
-that function-local environment and restores the previous one that was active
-back at the callsite. Finally, `call()` returns `null`, which returns `nil` to
-the caller. (We'll add return values later.)
+함수 본문 실행이 끝나면, `executeBlock()`은 해당 함수 로컬 환경을 버리고 호출 사이트에서 활성이었던 이전 환경을 복원합니다. 마지막으로, `call()`은 `null`을 반환하며, 이는 호출자에게 `nil`을 반환합니다. (나중에 반환 값을 추가할 것입니다.)
 
-Mechanically, the code is pretty simple. Walk a couple of lists. Bind some new
-variables. Call a method. But this is where the crystalline *code* of the
-function declaration becomes a living, breathing *invocation*. This is one of my
-favorite snippets in this entire book. Feel free to take a moment to meditate on
-it if you're so inclined.
+기계적으로, 코드는 꽤 간단합니다. 몇 개의 목록을 걷습니다. 몇 개의 새로운 변수를 바인딩합니다. 메소드를 호출합니다. 하지만 이것이 함수의 결정적인 *코드*가 살아 숨 쉬는 *호출*이 되는 곳입니다. 이것은 이 책 전체에서 제가 가장 좋아하는 스니펫 중 하나입니다. 원한다면 잠시 명상하는 시간을 가지십시오.
 
-Done? OK. Note when we bind the parameters, we assume the parameter and argument
-lists have the same length. This is safe because `visitCallExpr()` checks the
-arity before calling `call()`. It relies on the function reporting its arity to
-do that.
+끝났나요? 좋아요. 매개변수를 바인딩할 때, 매개변수와 인수 목록의 길이가 같다고 가정한다는 점에 유의하십시오. `visitCallExpr()`가 `call()`을 호출하기 전에 인자 수를 확인하기 때문에 안전합니다. 그것을 하기 위해 함수가 인자 수를 보고하는 것에 의존합니다.
 
 ^code function-arity
 
-That's most of our object representation. While we're in here, we may as well
-implement `toString()`.
+그것이 우리 객체 표현의 대부분입니다. 여기에 있는 동안, `toString()`을 구현하는 것이 좋습니다.
 
 ^code function-to-string
 
-This gives nicer output if a user decides to print a function value.
+사용자가 함수 값을 인쇄하기로 결정하면 더 좋은 출력을 제공합니다.
 
 ```lox
 fun add(a, b) {
@@ -673,25 +419,17 @@ fun add(a, b) {
 print add; // "<fn add>".
 ```
 
-### Interpreting function declarations
+### 함수 선언 해석
 
-We'll come back and refine LoxFunction soon, but that's enough to get started.
-Now we can visit a function declaration.
+곧 LoxFunction을 다시 방문하여 개선할 것이지만, 시작하기에는 충분합니다. 이제 함수 선언을 방문할 수 있습니다.
 
 ^code visit-function
 
-This is similar to how we interpret other literal expressions. We take a
-function *syntax node* -- a compile-time representation of the function -- and
-convert it to its runtime representation. Here, that's a LoxFunction that wraps
-the syntax node.
+이것은 다른 리터럴 표현식을 해석하는 방식과 유사합니다. 함수 *구문 노드*, 즉 함수의 컴파일 타임 표현을 가져와 런타임 표현으로 변환합니다. 여기서, 그것은 구문 노드를 래핑하는 LoxFunction입니다.
 
-Function declarations are different from other literal nodes in that the
-declaration *also* binds the resulting object to a new variable. So, after
-creating the LoxFunction, we create a new binding in the current environment and
-store a reference to it there.
+함수 선언은 선언이 *또한* 결과 객체를 새로운 변수에 바인딩한다는 점에서 다른 리터럴 노드와 다릅니다. 그래서, LoxFunction을 생성한 후, 현재 환경에 새로운 바인딩을 만들고 거기에 대한 참조를 저장합니다.
 
-With that, we can define and call our own functions all within Lox. Give it a
-try:
+그것으로, Lox 내에서 우리 자신의 함수를 정의하고 호출할 수 있습니다. 시도해 보십시오:
 
 ```lox
 fun sayHi(first, last) {
@@ -701,22 +439,15 @@ fun sayHi(first, last) {
 sayHi("Dear", "Reader");
 ```
 
-I don't know about you, but that looks like an honest-to-God programming
-language to me.
+당신은 어떤지 모르겠지만, 저에게는 정직한 프로그래밍 언어처럼 보입니다.
 
-## Return Statements
+## Return 문
 
-We can get data into functions by passing parameters, but we've got no way to
-get results back <span name="hotel">*out*</span>. If Lox were an
-expression-oriented language like Ruby or Scheme, the body would be an
-expression whose value is implicitly the function's result. But in Lox, the body
-of a function is a list of statements which don't produce values, so we need
-dedicated syntax for emitting a result. In other words, `return` statements. I'm
-sure you can guess the grammar already.
+매개변수를 전달하여 함수에 데이터를 넣을 수 있지만, 결과를 다시 <span name="hotel">*꺼낼*</span> 방법이 없습니다. Lox가 루비나 스킴과 같은 표현식 지향 언어였다면, 본문은 값이 암시적으로 함수의 결과인 표현식일 것입니다. 하지만 Lox에서는, 함수 본문은 값을 생성하지 않는 문 목록이므로, 결과를 내보내기 위한 전용 구문이 필요합니다. 즉, `return` 문입니다. 이미 문법을 추측할 수 있을 것입니다.
 
 <aside name="hotel">
 
-The Hotel California of data.
+데이터의 호텔 캘리포니아.
 
 </aside>
 
@@ -732,16 +463,9 @@ statement      → exprStmt
 returnStmt     → "return" expression? ";" ;
 ```
 
-We've got one more -- the final, in fact -- production under the venerable
-`statement` rule. A `return` statement is the `return` keyword followed by an
-optional expression and terminated with a semicolon.
+유서 깊은 `statement` 규칙 아래에 하나 더, 사실 마지막 생성 규칙이 있습니다. `return` 문은 `return` 키워드 뒤에 선택적 표현식이 오고 세미콜론으로 끝납니다.
 
-The return value is optional to support exiting early from a function that
-doesn't return a useful value. In statically typed languages, "void" functions
-don't return a value and non-void ones do. Since Lox is dynamically typed, there
-are no true void functions. The compiler has no way of preventing you from
-taking the result value of a call to a function that doesn't contain a `return`
-statement.
+반환 값은 유용한 값을 반환하지 않는 함수에서 조기 종료를 지원하기 위해 선택 사항입니다. 정적으로 타입이 지정된 언어에서는, "void" 함수는 값을 반환하지 않고, 비-void 함수는 반환합니다. Lox는 동적으로 타입이 지정되므로, 진정한 void 함수는 없습니다. 컴파일러는 `return` 문을 포함하지 않는 함수 호출의 결과 값을 가져오는 것을 막을 방법이 없습니다.
 
 ```lox
 fun procedure() {
@@ -752,53 +476,39 @@ var result = procedure();
 print result; // ?
 ```
 
-This means every Lox function must return *something*, even if it contains no
-`return` statements at all. We use `nil` for this, which is why LoxFunction's
-implementation of `call()` returns `null` at the end. In that same vein, if you
-omit the value in a `return` statement, we simply treat it as equivalent to:
+이것은 모든 Lox 함수가 `return` 문을 전혀 포함하지 않더라도 *무언가*를 반환해야 함을 의미합니다. 이를 위해 `nil`을 사용하며, 이것이 LoxFunction의 `call()` 구현이 끝에 `null`을 반환하는 이유입니다. 같은 맥락에서, `return` 문에서 값을 생략하면, 단순히 다음과 동일하게 취급합니다:
 
 ```lox
 return nil;
 ```
 
-Over in our AST generator, we add a <span name="return-ast">new node</span>.
+AST 생성기에서, <span name="return-ast">새로운 노드</span>를 추가합니다.
 
 ^code return-ast (1 before, 1 after)
 
 <aside name="return-ast">
 
-The generated code for the new node is in [Appendix II][appendix-return].
+새 노드에 대한 생성된 코드는 [부록 II][appendix-return]에 있습니다.
 
 [appendix-return]: appendix-ii.html#return-statement
 
 </aside>
 
-It keeps the `return` keyword token so we can use its location for error
-reporting, and the value being returned, if any. We parse it like other
-statements, first by recognizing the initial keyword.
+오류 보고를 위해 위치를 사용할 수 있도록 `return` 키워드 토큰과 반환되는 값(있는 경우)을 유지합니다. 다른 문과 마찬가지로, 먼저 초기 키워드를 인식하여 구문 분석합니다.
 
 ^code match-return (1 before, 1 after)
 
-That branches out to:
+다음으로 분기합니다:
 
 ^code parse-return-statement
 
-After snagging the previously consumed `return` keyword, we look for a value
-expression. Since many different tokens can potentially start an expression,
-it's hard to tell if a return value is *present*. Instead, we check if it's
-*absent*. Since a semicolon can't begin an expression, if the next token is
-that, we know there must not be a value.
+이전에 소비한 `return` 키워드를 잡은 후, 값 표현식을 찾습니다. 많은 다른 토큰이 잠재적으로 표현식을 시작할 수 있기 때문에, 반환 값이 *있는지* 여부를 알기 어렵습니다. 대신, *없는*지 확인합니다. 세미콜론은 표현식을 시작할 수 없으므로, 다음 토큰이 그것이면, 값이 없어야 한다는 것을 압니다.
 
-### Returning from calls
+### 호출에서 반환
 
-Interpreting a `return` statement is tricky. You can return from anywhere within
-the body of a function, even deeply nested inside other statements. When the
-return is executed, the interpreter needs to jump all the way out of whatever
-context it's currently in and cause the function call to complete, like some
-kind of jacked up control flow construct.
+`return` 문을 해석하는 것은 까다롭습니다. 함수 본문 내 어디에서든, 심지어 다른 문 내에 깊이 중첩되어 있어도 반환할 수 있습니다. 반환이 실행될 때, 인터프리터는 현재 있는 모든 컨텍스트에서 완전히 빠져나와 함수 호출이 완료되도록 해야 합니다. 마치 강화된 제어 흐름 구성과 같습니다.
 
-For example, say we're running this program and we're about to execute the
-`return` statement:
+예를 들어, 이 프로그램을 실행 중이고 `return` 문을 실행하려고 한다고 가정해 봅시다:
 
 ```lox
 fun count(n) {
@@ -812,7 +522,7 @@ fun count(n) {
 count(1);
 ```
 
-The Java call stack currently looks roughly like this:
+자바 호출 스택은 현재 대략 다음과 같습니다:
 
 ```text
 Interpreter.visitReturnStmt()
@@ -825,50 +535,31 @@ LoxFunction.call()
 Interpreter.visitCallExpr()
 ```
 
-We need to get from the top of the stack all the way back to `call()`. I don't
-know about you, but to me that sounds like exceptions. When we execute a
-`return` statement, we'll use an exception to unwind the interpreter past the
-visit methods of all of the containing statements back to the code that began
-executing the body.
+스택 맨 위에서 `call()`까지 다시 가야 합니다. 당신은 어떤지 모르겠지만, 저에게는 예외처럼 들립니다. `return` 문을 실행할 때, 예외를 사용하여 인터프리터를 모든 포함하는 문의 방문 메소드를 지나 본문 실행을 시작한 코드로 다시 풀 것입니다.
 
-The visit method for our new AST node looks like this:
+새로운 AST 노드에 대한 방문 메소드는 다음과 같습니다:
 
 ^code visit-return
 
-If we have a return value, we evaluate it, otherwise, we use `nil`. Then we take
-that value and wrap it in a custom exception class and throw it.
+반환 값이 있으면, 평가하고, 그렇지 않으면 `nil`을 사용합니다. 그런 다음 해당 값을 가져와 사용자 정의 예외 클래스로 래핑하고 던집니다.
 
 ^code return-exception
 
-This class wraps the return value with the accoutrements Java requires for a
-runtime exception class. The weird super constructor call with those `null` and
-`false` arguments disables some JVM machinery that we don't need. Since we're
-using our exception class for <span name="exception">control flow</span> and not
-actual error handling, we don't need overhead like stack traces.
+이 클래스는 반환 값을 자바가 런타임 예외 클래스에 필요한 부속물로 래핑합니다. 해당 `null` 및 `false` 인수가 있는 이상한 슈퍼 생성자 호출은 필요하지 않은 일부 JVM 기계를 비활성화합니다. 예외 클래스를 실제 오류 처리가 아닌 <span name="exception">제어 흐름</span>에 사용하고 있으므로, 스택 추적과 같은 오버헤드가 필요하지 않습니다.
 
 <aside name="exception">
 
-For the record, I'm not generally a fan of using exceptions for control flow.
-But inside a heavily recursive tree-walk interpreter, it's the way to go. Since
-our own syntax tree evaluation is so heavily tied to the Java call stack, we're
-pressed to do some heavyweight call stack manipulation occasionally, and
-exceptions are a handy tool for that.
+참고로, 저는 일반적으로 제어 흐름에 예외를 사용하는 것을 좋아하지 않습니다. 하지만 심하게 재귀적인 트리 워크 인터프리터 내에서는, 그것이 갈 길입니다. 우리 자신의 구문 트리 평가가 자바 호출 스택과 너무 밀접하게 관련되어 있기 때문에, 때때로 무거운 호출 스택 조작을 해야 하며, 예외는 그것을 위한 편리한 도구입니다.
 
 </aside>
 
-We want this to unwind all the way to where the function call began, the
-`call()` method in LoxFunction.
+이것이 함수 호출이 시작된 곳, 즉 LoxFunction의 `call()` 메소드까지 완전히 풀리기를 원합니다.
 
 ^code catch-return (3 before, 1 after)
 
-We wrap the call to `executeBlock()` in a try-catch block. When it catches a
-return exception, it pulls out the value and makes that the return value from
-`call()`. If it never catches one of these exceptions, it means the function
-reached the end of its body without hitting a `return` statement. In that case,
-it implicitly returns `nil`.
+`executeBlock()` 호출을 try-catch 블록으로 래핑합니다. 반환 예외를 잡으면, 값을 꺼내 `call()`의 반환 값으로 만듭니다. 이러한 예외 중 하나를 잡지 못하면, 함수가 `return` 문을 만나지 않고 본문 끝에 도달했음을 의미합니다. 그 경우, 암시적으로 `nil`을 반환합니다.
 
-Let's try it out. We finally have enough power to support this classic
-example -- a recursive function to calculate Fibonacci numbers:
+시도해 봅시다. 마침내 이 고전적인 예제를 지원할 만큼 충분한 힘을 갖게 되었습니다. 피보나치 수를 계산하는 재귀 함수입니다:
 
 <span name="slow"></span>
 
@@ -883,43 +574,27 @@ for (var i = 0; i < 20; i = i + 1) {
 }
 ```
 
-This tiny program exercises almost every language feature we have spent the past
-several chapters implementing -- expressions, arithmetic, branching, looping,
-variables, functions, function calls, parameter binding, and returns.
+이 작은 프로그램은 지난 몇 장 동안 구현한 거의 모든 언어 기능을 사용합니다. 표현식, 산술, 분기, 반복, 변수, 함수, 함수 호출, 매개변수 바인딩 및 반환입니다.
 
 <aside name="slow">
 
-You might notice this is pretty slow. Obviously, recursion isn't the most
-efficient way to calculate Fibonacci numbers, but as a microbenchmark, it does
-a good job of stress testing how fast our interpreter implements function calls.
+이것이 꽤 느리다는 것을 알 수 있습니다. 분명히, 재귀는 피보나치 수를 계산하는 가장 효율적인 방법은 아니지만, 마이크로벤치마크로서, 인터프리터가 함수 호출을 얼마나 빨리 구현하는지 스트레스 테스트하는 데 좋은 역할을 합니다.
 
-As you can see, the answer is "not very fast". That's OK. Our C interpreter will
-be faster.
+보시다시피, 대답은 "별로 빠르지 않다"입니다. 괜찮습니다. 우리 C 인터프리터는 더 빠를 것입니다.
 
 </aside>
 
-## Local Functions and Closures
+## 지역 함수 및 클로저
 
-Our functions are pretty full featured, but there is one hole to patch. In fact,
-it's a big enough gap that we'll spend most of the [next chapter][] sealing it
-up, but we can get started here.
+우리 함수는 꽤 완전한 기능을 갖추고 있지만, 패치해야 할 구멍이 하나 있습니다. 사실, [다음 장][]의 대부분을 그것을 봉인하는 데 보낼 만큼 큰 간격이지만, 여기서 시작할 수 있습니다.
 
-LoxFunction's implementation of `call()` creates a new environment where it
-binds the function's parameters. When I showed you that code, I glossed over one
-important point: What is the *parent* of that environment?
+LoxFunction의 `call()` 구현은 함수의 매개변수를 바인딩하는 새로운 환경을 만듭니다. 해당 코드를 보여드렸을 때, 한 가지 중요한 점을 간과했습니다: 해당 환경의 *부모*는 무엇입니까?
 
-Right now, it is always `globals`, the top-level global environment. That way,
-if an identifier isn't defined inside the function body itself, the interpreter
-can look outside the function in the global scope to find it. In the Fibonacci
-example, that's how the interpreter is able to look up the recursive call to
-`fib` inside the function's own body -- `fib` is a global variable.
+지금은 항상 `globals`, 즉 최상위 전역 환경입니다. 그렇게 하면, 식별자가 함수 본문 자체 내에서 정의되지 않은 경우, 인터프리터는 함수 외부의 전역 범위에서 그것을 찾을 수 있습니다. 피보나치 예제에서, 인터프리터가 함수 자체 본문 내에서 `fib`에 대한 재귀 호출을 조회할 수 있는 방법입니다. `fib`는 전역 변수입니다.
 
-But recall that in Lox, function declarations are allowed *anywhere* a name can
-be bound. That includes the top level of a Lox script, but also the inside of
-blocks or other functions. Lox supports **local functions** that are defined
-inside another function, or nested inside a block.
+하지만 Lox에서는, 함수 선언이 이름이 바인딩될 수 있는 *어디에서나* 허용된다는 것을 기억하십시오. 여기에는 Lox 스크립트의 최상위 수준뿐만 아니라, 블록이나 다른 함수 내부도 포함됩니다. Lox는 다른 함수 내에 정의되거나 블록 내에 중첩된 **지역 함수**를 지원합니다.
 
-Consider this classic example:
+이 고전적인 예제를 고려하십시오:
 
 ```lox
 fun makeCounter() {
@@ -937,108 +612,63 @@ counter(); // "1".
 counter(); // "2".
 ```
 
-Here, `count()` uses `i`, which is declared outside of itself in the containing
-function `makeCounter()`. `makeCounter()` returns a reference to the `count()`
-function and then its own body finishes executing completely.
+여기서, `count()`는 포함하는 함수 `makeCounter()`에서 자신 외부에서 선언된 `i`를 사용합니다. `makeCounter()`는 `count()` 함수에 대한 참조를 반환한 다음, 자체 본문 실행을 완전히 마칩니다.
 
-Meanwhile, the top-level code invokes the returned `count()` function. That
-executes the body of `count()`, which assigns to and reads `i`, even though the
-function where `i` was defined has already exited.
+한편, 최상위 코드는 반환된 `count()` 함수를 호출합니다. 그것은 `count()`의 본문을 실행하며, `i`가 정의된 함수가 이미 종료되었음에도 불구하고 `i`에 할당하고 읽습니다.
 
-If you've never encountered a language with nested functions before, this might
-seem crazy, but users do expect it to work. Alas, if you run it now, you get an
-undefined variable error in the call to `counter()` when the body of `count()`
-tries to look up `i`. That's because the environment chain in effect looks like
-this:
+중첩된 함수가 있는 언어를 접해 본 적이 없다면, 이것이 미친 것처럼 보일 수 있지만, 사용자는 그것이 작동하기를 기대합니다. 아아, 지금 실행하면, `count()`의 본문이 `i`를 조회하려고 할 때 `counter()` 호출에서 정의되지 않은 변수 오류가 발생합니다. 그것은 현재 환경 체인이 다음과 같기 때문입니다:
 
-<img src="image/functions/global.png" alt="The environment chain from count()'s body to the global scope." />
+<img src="image/functions/global.png" alt="count()의 본문에서 전역 범위까지의 환경 체인입니다." />
 
-When we call `count()` (through the reference to it stored in `counter`), we
-create a new empty environment for the function body. The parent of that is the
-global environment. We lost the environment for `makeCounter()` where `i` is
-bound.
+`count()`를 호출할 때(그것에 대한 참조가 `counter`에 저장되어 있음), 함수 본문에 대한 새로운 빈 환경을 만듭니다. 해당 환경의 부모는 전역 환경입니다. `i`가 바인딩된 `makeCounter()`에 대한 환경을 잃었습니다.
 
-Let's go back in time a bit. Here's what the environment chain looked like right
-when we declared `count()` inside the body of `makeCounter()`:
+시간을 조금 거슬러 올라가 봅시다. `makeCounter()`의 본문 내에서 `count()`를 선언했을 때 환경 체인은 다음과 같았습니다:
 
-<img src="image/functions/body.png" alt="The environment chain inside the body of makeCounter()." />
+<img src="image/functions/body.png" alt="makeCounter()의 본문 내의 환경 체인입니다." />
 
-So at the point where the function is declared, we can see `i`. But when we
-return from `makeCounter()` and exit its body, the interpreter discards that
-environment. Since the interpreter doesn't keep the environment surrounding
-`count()` around, it's up to the function object itself to hang on to it.
+그래서 함수가 선언된 시점에서, `i`를 볼 수 있습니다. 하지만 `makeCounter()`에서 반환하고 본문을 종료하면, 인터프리터는 해당 환경을 버립니다. 인터프리터가 `count()`를 둘러싼 환경을 유지하지 않기 때문에, 그것을 유지하는 것은 함수 객체 자체에 달려 있습니다.
 
-This data structure is called a <span name="closure">**closure**</span> because
-it "closes over" and holds on to the surrounding variables where the function is
-declared. Closures have been around since the early Lisp days, and language
-hackers have come up with all manner of ways to implement them. For jlox, we'll
-do the simplest thing that works. In LoxFunction, we add a field to store an
-environment.
+이 데이터 구조는 함수가 선언된 주변 변수를 "닫고" 유지하기 때문에 <span name="closure">**클로저**</span>라고 합니다. 클로저는 초기 리스프 시절부터 있었으며, 언어 해커들은 그것들을 구현하는 온갖 방법을 고안했습니다. jlox의 경우, 작동하는 가장 간단한 것을 할 것입니다. LoxFunction에서, 환경을 저장하기 위한 필드를 추가합니다.
 
 <aside name="closure">
 
-"Closure" is yet another term coined by Peter J. Landin. I assume before he came
-along that computer scientists communicated with each other using only primitive
-grunts and pawing hand gestures.
+"클로저"는 Peter J. Landin이 만든 또 다른 용어입니다. 그가 오기 전에 컴퓨터 과학자들이 원시적인 투덜거림과 손짓으로만 서로 소통했다고 가정합니다.
 
 </aside>
 
 ^code closure-field (1 before, 1 after)
 
-We initialize that in the constructor.
+생성자에서 초기화합니다.
 
 ^code closure-constructor (1 after)
 
-When we create a LoxFunction, we capture the current environment.
+LoxFunction을 만들 때, 현재 환경을 캡처합니다.
 
 ^code visit-closure (1 before, 1 after)
 
-This is the environment that is active when the function is *declared* not when
-it's *called*, which is what we want. It represents the lexical scope
-surrounding the function declaration. Finally, when we call the function, we use
-that environment as the call's parent instead of going straight to `globals`.
+이것은 함수가 *호출*될 때가 아니라 *선언*될 때 활성인 환경이며, 이것이 우리가 원하는 것입니다. 함수 선언을 둘러싼 어휘 범위를 나타냅니다. 마지막으로, 함수를 호출할 때, `globals`로 바로 가는 대신 해당 환경을 호출의 부모로 사용합니다.
 
 ^code call-closure (1 before, 1 after)
 
-This creates an environment chain that goes from the function's body out through
-the environments where the function is declared, all the way out to the global
-scope. The runtime environment chain matches the textual nesting of the source
-code like we want. The end result when we call that function looks like this:
+이것은 함수 본문에서 함수가 선언된 환경을 통해, 전역 범위까지 이어지는 환경 체인을 만듭니다. 런타임 환경 체인은 우리가 원하는 대로 소스 코드의 텍스트 중첩과 일치합니다. 해당 함수를 호출할 때 최종 결과는 다음과 같습니다:
 
-<img src="image/functions/closure.png" alt="The environment chain with the closure." />
+<img src="image/functions/closure.png" alt="클로저가 있는 환경 체인입니다." />
 
-Now, as you can see, the interpreter can still find `i` when it needs to because
-it's in the middle of the environment chain. Try running that `makeCounter()`
-example now. It works!
+이제, 보시다시피, 인터프리터는 환경 체인의 중간에 있기 때문에 필요할 때 `i`를 여전히 찾을 수 있습니다. 지금 `makeCounter()` 예제를 실행해 보십시오. 작동합니다!
 
-Functions let us abstract over, reuse, and compose code. Lox is much more
-powerful than the rudimentary arithmetic calculator it used to be. Alas, in our
-rush to cram closures in, we have let a tiny bit of dynamic scoping leak into
-the interpreter. In the [next chapter][], we will explore deeper into lexical
-scope and close that hole.
+함수를 사용하면 코드를 추상화하고, 재사용하고, 구성할 수 있습니다. Lox는 예전의 초보적인 산술 계산기보다 훨씬 강력합니다. 아아, 클로저를 서둘러 넣는 바람에, 인터프리터에 약간의 동적 범위가 누출되었습니다. [다음 장][]에서는 어휘 범위를 더 깊이 탐색하고 해당 구멍을 막을 것입니다.
 
 [next chapter]: resolving-and-binding.html
 
 <div class="challenges">
 
-## Challenges
+## 도전 과제
 
-1.  Our interpreter carefully checks that the number of arguments passed to a
-    function matches the number of parameters it expects. Since this check is
-    done at runtime on every call, it has a performance cost. Smalltalk
-    implementations don't have that problem. Why not?
+1.  우리 인터프리터는 함수에 전달된 인수 수가 기대하는 매개변수 수와 일치하는지 신중하게 확인합니다. 이 확인은 모든 호출에서 런타임에 수행되므로, 성능 비용이 있습니다. 스몰토크 구현에는 그 문제가 없습니다. 왜 그럴까요?
 
-1.  Lox's function declaration syntax performs two independent operations. It
-    creates a function and also binds it to a name. This improves usability for
-    the common case where you do want to associate a name with the function.
-    But in functional-styled code, you often want to create a function to
-    immediately pass it to some other function or return it. In that case, it
-    doesn't need a name.
+1.  Lox의 함수 선언 구문은 두 가지 독립적인 작업을 수행합니다. 함수를 생성하고 이름에 바인딩합니다. 이것은 함수에 이름을 연결하려는 일반적인 경우에 사용성을 향상시킵니다. 하지만 함수형 스타일 코드에서는, 종종 다른 함수에 즉시 전달하거나 반환하기 위해 함수를 생성하고 싶어합니다. 그 경우, 이름이 필요하지 않습니다.
 
-    Languages that encourage a functional style usually support **anonymous
-    functions** or **lambdas** -- an expression syntax that creates a function
-    without binding it to a name. Add anonymous function syntax to Lox so that
-    this works:
+    함수형 스타일을 장려하는 언어는 일반적으로 **익명 함수** 또는 **람다**, 즉 이름에 바인딩하지 않고 함수를 생성하는 표현식 구문을 지원합니다. Lox에 익명 함수 구문을 추가하여 이것이 작동하도록 하십시오:
 
     ```lox
     fun thrice(fn) {
@@ -1055,14 +685,13 @@ scope and close that hole.
     // "3".
     ```
 
-    How do you handle the tricky case of an anonymous function expression
-    occurring in an expression statement:
+    표현식 문에서 익명 함수 표현식이 발생하는 까다로운 경우는 어떻게 처리합니까:
 
     ```lox
     fun () {};
     ```
 
-1.  Is this program valid?
+1.  이 프로그램은 유효합니까?
 
     ```lox
     fun scope(a) {
@@ -1070,8 +699,6 @@ scope and close that hole.
     }
     ```
 
-    In other words, are a function's parameters in the *same* scope as its local
-    variables, or in an outer scope? What does Lox do? What about other
-    languages you are familiar with? What do you think a language *should* do?
+    즉, 함수의 매개변수는 로컬 변수와 *동일한* 범위에 있습니까, 아니면 외부 범위에 있습니까? Lox는 어떻게 합니까? 익숙한 다른 언어는 어떻습니까? 언어가 *어떻게* 해야 한다고 생각하십니까?
 
 </div>

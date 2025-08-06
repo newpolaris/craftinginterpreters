@@ -1,486 +1,328 @@
-> "Ah? A small aversion to menial labor?" The doctor cocked an eyebrow.
-> "Understandable, but misplaced. One should treasure those hum-drum
-> tasks that keep the body occupied but leave the mind and heart unfettered."
+> "아? 잡일에 대한 작은 혐오감?" 의사는 눈썹을 치켜 올렸다.
+> "이해할 수 있지만, 잘못된 생각입니다. 몸을 바쁘게 하지만 마음과 심장을 자유롭게 하는 단조로운 일들을 소중히 여겨야 합니다."
 >
-> <cite>Tad Williams, <em>The Dragonbone Chair</em></cite>
+> <cite>태드 윌리엄스, <em>드래곤본 체어</em></cite>
 
-Our little VM can represent three types of values right now: numbers, Booleans,
-and `nil`. Those types have two important things in common: they're immutable
-and they're small. Numbers are the largest, and they still fit into two 64-bit
-words. That's a small enough price that we can afford to pay it for all values,
-even Booleans and nils which don't need that much space.
+우리 작은 VM은 지금 숫자, 불리언, `nil` 세 가지 유형의 값을 나타낼 수 있습니다. 이 유형들은 두 가지 중요한 공통점을 가지고 있습니다: 불변이며 작다는 것입니다. 숫자가 가장 크지만, 여전히 64비트 워드 두 개에 들어갑니다. 이는 모든 값에 대해 지불할 수 있을 만큼 작은 대가이며, 그렇게 많은 공간이 필요하지 않은 불리언과 nil에도 마찬가지입니다.
 
-Strings, unfortunately, are not so petite. There's no maximum length for a
-string. Even if we were to artificially cap it at some contrived limit like
-<span name="pascal">255</span> characters, that's still too much memory to spend
-on every single value.
+불행히도 문자열은 그렇게 작지 않습니다. 문자열의 최대 길이는 없습니다. <span name="pascal">255</span> 문자와 같은 인위적인 한계를 설정하더라도, 모든 단일 값에 대해 소비하기에는 너무 많은 메모리입니다.
 
 <aside name="pascal">
 
-UCSD Pascal, one of the first implementations of Pascal, had this exact limit.
-Instead of using a terminating null byte to indicate the end of the string like
-C, Pascal strings started with a length value. Since UCSD used only a single
-byte to store the length, strings couldn't be any longer than 255 characters.
+UCSD 파스칼, 파스칼의 첫 번째 구현 중 하나인 UCSD 파스칼은 바로 이 한계를 가지고 있었습니다. C처럼 문자열의 끝을 나타내기 위해 종료 널 바이트를 사용하는 대신, 파스칼 문자열은 길이 값으로 시작했습니다. UCSD는 길이를 저장하는 데 단일 바이트만 사용했기 때문에 문자열은 255자를 넘을 수 없었습니다.
 
-<img src="image/strings/pstring.png" alt="The Pascal string 'hello' with a length byte of 5 preceding it." />
+<img src="image/strings/pstring.png" alt="앞에 길이 바이트 5가 있는 파스칼 문자열 'hello'입니다." />
 
 </aside>
 
-We need a way to support values whose sizes vary, sometimes greatly. This is
-exactly what dynamic allocation on the heap is designed for. We can allocate as
-many bytes as we need. We get back a pointer that we'll use to keep track of the
-value as it flows through the VM.
+크기가 다양하고 때로는 매우 큰 값을 지원하는 방법이 필요합니다. 이것이 바로 힙에서의 동적 할당이 설계된 목적입니다. 필요한 만큼의 바이트를 할당할 수 있습니다. VM을 통해 값이 흐를 때 값을 추적하는 데 사용할 포인터를 다시 받습니다.
 
-## Values and Objects
+## 값과 객체
 
-Using the heap for larger, variable-sized values and the stack for smaller,
-atomic ones leads to a two-level representation. Every Lox value that you can
-store in a variable or return from an expression will be a Value. For small,
-fixed-size types like numbers, the payload is stored directly inside the Value
-struct itself.
+더 크고 가변적인 크기의 값에는 힙을 사용하고 더 작고 원자적인 값에는 스택을 사용하면 2단계 표현이 됩니다. 변수에 저장하거나 표현식에서 반환할 수 있는 모든 Lox 값은 Value가 됩니다. 숫자와 같은 작고 고정된 크기의 유형의 경우 페이로드는 Value 구조체 자체 내에 직접 저장됩니다.
 
-If the object is larger, its data lives on the heap. Then the Value's payload is
-a *pointer* to that blob of memory. We'll eventually have a handful of
-heap-allocated types in clox: strings, instances, functions, you get the idea.
-Each type has its own unique data, but there is also state they all share that
-[our future garbage collector][gc] will use to manage their memory.
+객체가 더 크면 데이터는 힙에 있습니다. 그러면 Value의 페이로드는 해당 메모리 덩어리에 대한 *포인터*입니다. 결국 clox에는 문자열, 인스턴스, 함수 등 몇 가지 힙 할당 유형이 있게 될 것입니다. 각 유형에는 고유한 데이터가 있지만, [미래의 가비지 수집기][gc]가 메모리를 관리하는 데 사용할 모든 유형이 공유하는 상태도 있습니다.
 
-<img src="image/strings/value.png" class="wide" alt="Field layout of number and obj values." />
+<img src="image/strings/value.png" class="wide" alt="숫자 및 obj 값의 필드 레이아웃입니다." />
 
 [gc]: garbage-collection.html
 
-We'll call this common representation <span name="short">"Obj"</span>. Each Lox
-value whose state lives on the heap is an Obj. We can thus use a single new
-ValueType case to refer to all heap-allocated types.
+이 공통 표현을 <span name="short">"Obj"</span>라고 부를 것입니다. 상태가 힙에 있는 모든 Lox 값은 Obj입니다. 따라서 모든 힙 할당 유형을 참조하기 위해 단일 새 ValueType 케이스를 사용할 수 있습니다.
 
 <aside name="short">
 
-"Obj" is short for "object", natch.
+"Obj"는 당연히 "object"의 줄임말입니다.
 
 </aside>
 
 ^code val-obj (1 before, 1 after)
 
-When a Value's type is `VAL_OBJ`, the payload is a pointer to the heap memory,
-so we add another case to the union for that.
+Value의 유형이 `VAL_OBJ`일 때 페이로드는 힙 메모리에 대한 포인터이므로 유니온에 해당 케이스를 하나 더 추가합니다.
 
 ^code union-object (1 before, 1 after)
 
-As we did with the other value types, we crank out a couple of helpful macros
-for working with Obj values.
+다른 값 유형과 마찬가지로 Obj 값을 사용하기 위한 몇 가지 유용한 매크로를 만듭니다.
 
 ^code is-obj (1 before, 2 after)
 
-This evaluates to `true` if the given Value is an Obj. If so, we can use this:
+주어진 Value가 Obj이면 `true`로 평가됩니다. 그렇다면 이것을 사용할 수 있습니다:
 
 ^code as-obj (2 before, 1 after)
 
-It extracts the Obj pointer from the value. We can also go the other way.
+값에서 Obj 포인터를 추출합니다. 반대 방향으로도 갈 수 있습니다.
 
 ^code obj-val (1 before, 2 after)
 
-This takes a bare Obj pointer and wraps it in a full Value.
+이것은 맨 Obj 포인터를 가져와 전체 Value로 래핑합니다.
 
-## Struct Inheritance
+## 구조체 상속
 
-Every heap-allocated value is an Obj, but <span name="objs">Objs</span> are
-not all the same. For strings, we need the array of characters. When we get to
-instances, they will need their data fields. A function object will need its
-chunk of bytecode. How do we handle different payloads and sizes? We can't use
-another union like we did for Value since the sizes are all over the place.
+모든 힙 할당 값은 Obj이지만, <span name="objs">Obj</span>는 모두 같지 않습니다. 문자열의 경우 문자 배열이 필요합니다. 인스턴스에 도달하면 데이터 필드가 필요합니다. 함수 객체에는 바이트코드 청크가 필요합니다. 다른 페이로드와 크기를 어떻게 처리할까요? 크기가 모두 다르기 때문에 Value처럼 다른 유니온을 사용할 수 없습니다.
 
 <aside name="objs">
 
-No, I don't know how to pronounce "objs" either. Feels like there should be a
-vowel in there somewhere.
+아니요, 저도 "objs"를 어떻게 발음하는지 모릅니다. 어딘가에 모음이 있어야 할 것 같습니다.
 
 </aside>
 
-Instead, we'll use another technique. It's been around for ages, to the point
-that the C specification carves out specific support for it, but I don't know
-that it has a canonical name. It's an example of [*type punning*][pun], but that
-term is too broad. In the absence of any better ideas, I'll call it **struct
-inheritance**, because it relies on structs and roughly follows how
-single-inheritance of state works in object-oriented languages.
+대신 다른 기술을 사용할 것입니다. 오랫동안 사용되어 왔으며 C 사양이 특정 지원을 명시할 정도이지만, 표준 이름이 있는지는 모르겠습니다. [*타입 퍼닝*][pun]의 예이지만, 그 용어는 너무 광범위합니다. 더 좋은 아이디어가 없으면 **구조체 상속**이라고 부르겠습니다. 구조체에 의존하고 객체 지향 언어에서 상태의 단일 상속이 작동하는 방식을 대략적으로 따르기 때문입니다.
 
 [pun]: https://en.wikipedia.org/wiki/Type_punning
 
-Like a tagged union, each Obj starts with a tag field that identifies what kind
-of object it is -- string, instance, etc. Following that are the payload fields.
-Instead of a union with cases for each type, each type is its own separate
-struct. The tricky part is how to treat these structs uniformly since C has no
-concept of inheritance or polymorphism. I'll explain that soon, but first lets
-get the preliminary stuff out of the way.
+태그가 지정된 유니온과 마찬가지로 각 Obj는 문자열, 인스턴스 등 어떤 종류의 객체인지 식별하는 태그 필드로 시작합니다. 그 뒤에는 페이로드 필드가 있습니다. 각 유형에 대한 케이스가 있는 유니온 대신 각 유형은 자체 별도 구조체입니다. 까다로운 부분은 C에는 상속이나 다형성 개념이 없기 때문에 이러한 구조체를 균일하게 처리하는 방법입니다. 곧 설명하겠지만, 먼저 예비적인 것들을 처리하겠습니다.
 
-The name "Obj" itself refers to a struct that contains the state shared across
-all object types. It's sort of like the "base class" for objects. Because of
-some cyclic dependencies between values and objects, we forward-declare it in
-the "value" module.
+"Obj"라는 이름 자체는 모든 객체 유형에서 공유되는 상태를 포함하는 구조체를 나타냅니다. 객체의 "기본 클래스"와 같습니다. 값과 객체 간의 일부 순환 종속성 때문에 "value" 모듈에서 이를 전방 선언합니다.
 
 ^code forward-declare-obj (2 before, 1 after)
 
-And the actual definition is in a new module.
+그리고 실제 정의는 새 모듈에 있습니다.
 
 ^code object-h
 
-Right now, it contains only the type tag. Shortly, we'll add some other
-bookkeeping information for memory management. The type enum is this:
+지금은 유형 태그만 포함합니다. 곧 메모리 관리를 위한 다른 부기 정보를 추가할 것입니다. 유형 열거형은 다음과 같습니다:
 
 ^code obj-type (1 before, 2 after)
 
-Obviously, that will be more useful in later chapters after we add more
-heap-allocated types. Since we'll be accessing these tag types frequently, it's
-worth making a little macro that extracts the object type tag from a given
-Value.
+분명히, 나중에 더 많은 힙 할당 유형을 추가한 후에 더 유용할 것입니다. 이러한 태그 유형에 자주 액세스할 것이므로 주어진 Value에서 객체 유형 태그를 추출하는 작은 매크로를 만드는 것이 좋습니다.
 
 ^code obj-type-macro (1 before, 2 after)
 
-That's our foundation.
+이것이 우리의 기초입니다.
 
-Now, let's build strings on top of it. The payload for strings is defined in a
-separate struct. Again, we need to forward-declare it.
+이제 그 위에 문자열을 구축해 보겠습니다. 문자열의 페이로드는 별도의 구조체에 정의됩니다. 다시 말하지만, 이를 전방 선언해야 합니다.
 
 ^code forward-declare-obj-string (1 before, 2 after)
 
-The definition lives alongside Obj.
+정의는 Obj와 함께 있습니다.
 
 ^code obj-string (1 before, 2 after)
 
-A string object contains an array of characters. Those are stored in a separate,
-heap-allocated array so that we set aside only as much room as needed for each
-string. We also store the number of bytes in the array. This isn't strictly
-necessary but lets us tell how much memory is allocated for the string without
-walking the character array to find the null terminator.
+문자열 객체에는 문자 배열이 포함됩니다. 각 문자열에 필요한 만큼의 공간만 확보하기 위해 별도의 힙 할당 배열에 저장됩니다. 배열의 바이트 수도 저장합니다. 이것은 엄격하게 필요하지는 않지만, 널 종료 문자를 찾기 위해 문자 배열을 탐색하지 않고도 문자열에 할당된 메모리 양을 알 수 있게 해줍니다.
 
-Because ObjString is an Obj, it also needs the state all Objs share. It
-accomplishes that by having its first field be an Obj. C specifies that struct
-fields are arranged in memory in the order that they are declared. Also, when
-you nest structs, the inner struct's fields are expanded right in place. So the
-memory for Obj and for ObjString looks like this:
+ObjString은 Obj이므로 모든 Obj가 공유하는 상태도 필요합니다. 첫 번째 필드를 Obj로 하여 이를 달성합니다. C는 구조체 필드가 선언된 순서대로 메모리에 배열되도록 지정합니다. 또한 구조체를 중첩하면 내부 구조체의 필드가 바로 그 자리에 확장됩니다. 따라서 Obj와 ObjString의 메모리는 다음과 같습니다:
 
-<img src="image/strings/obj.png" alt="The memory layout for the fields in Obj and ObjString." />
+<img src="image/strings/obj.png" alt="Obj와 ObjString의 필드에 대한 메모리 레이아웃입니다." />
 
-Note how the first bytes of ObjString exactly line up with Obj. This is not a
-coincidence -- C <span name="spec">mandates</span> it. This is designed to
-enable a clever pattern: You can take a pointer to a struct and safely convert
-it to a pointer to its first field and back.
+ObjString의 첫 번째 바이트가 Obj와 정확히 어떻게 정렬되는지 주목하세요. 이것은 우연이 아닙니다. C는 이를 <span name="spec">의무화</span>합니다. 이것은 영리한 패턴을 가능하게 하도록 설계되었습니다. 구조체에 대한 포인터를 가져와 첫 번째 필드에 대한 포인터로 안전하게 변환하고 다시 되돌릴 수 있습니다.
 
 <aside name="spec">
 
-The key part of the spec is:
+사양의 핵심 부분은 다음과 같습니다:
 
 > &sect; 6.7.2.1 13
 >
-> Within a structure object, the non-bit-field members and the units in which
-> bit-fields reside have addresses that increase in the order in which they
-> are declared. A pointer to a structure object, suitably converted, points to
-> its initial member (or if that member is a bit-field, then to the unit in
-> which it resides), and vice versa. There may be unnamed padding within a
-> structure object, but not at its beginning.
+> 구조체 객체 내에서 비트 필드가 아닌 멤버와 비트 필드가 있는 단위는 선언된 순서대로 주소가 증가합니다. 구조체 객체에 대한 포인터는 적절하게 변환되어 초기 멤버를 가리키며(또는 해당 멤버가 비트 필드인 경우 해당 단위가 있는 단위를 가리킴) 그 반대의 경우도 마찬가지입니다. 구조체 객체 내에는 이름 없는 패딩이 있을 수 있지만 시작 부분에는 없습니다.
 
 </aside>
 
-Given an `ObjString*`, you can safely cast it to `Obj*` and then access the
-`type` field from it. Every ObjString "is" an Obj in the OOP sense of "is". When
-we later add other object types, each struct will have an Obj as its first
-field. Any code that wants to work with all objects can treat them as base
-`Obj*` and ignore any other fields that may happen to follow.
+`ObjString*`가 주어지면 `Obj*`로 안전하게 캐스팅한 다음 `type` 필드에 액세스할 수 있습니다. 모든 ObjString은 OOP 의미에서 "is" Obj입니다. 나중에 다른 객체 유형을 추가할 때 각 구조체는 첫 번째 필드로 Obj를 갖게 됩니다. 모든 객체와 함께 작동하려는 모든 코드는 이를 기본 `Obj*`로 처리하고 뒤따를 수 있는 다른 필드는 무시할 수 있습니다.
 
-You can go in the other direction too. Given an `Obj*`, you can "downcast" it to
-an `ObjString*`. Of course, you need to ensure that the `Obj*` pointer you have
-does point to the `obj` field of an actual ObjString. Otherwise, you are
-unsafely reinterpreting random bits of memory. To detect that such a cast is
-safe, we add another macro.
+다른 방향으로도 갈 수 있습니다. `Obj*`가 주어지면 `ObjString*`로 "다운캐스트"할 수 있습니다. 물론, 가지고 있는 `Obj*` 포인터가 실제 ObjString의 `obj` 필드를 가리키는지 확인해야 합니다. 그렇지 않으면 임의의 메모리 비트를 안전하지 않게 재해석하는 것입니다. 이러한 캐스트가 안전한지 감지하기 위해 다른 매크로를 추가합니다.
 
 ^code is-string (1 before, 2 after)
 
-It takes a Value, not a raw `Obj*` because most code in the VM works with
-Values. It relies on this inline function:
+VM의 대부분의 코드는 Value와 함께 작동하기 때문에 원시 `Obj*`가 아닌 Value를 사용합니다. 이 인라인 함수에 의존합니다:
 
 ^code is-obj-type (2 before, 2 after)
 
-Pop quiz: Why not just put the body of this function right in the macro? What's
-different about this one compared to the others? Right, it's because the body
-uses `value` twice. A macro is expanded by inserting the argument *expression*
-every place the parameter name appears in the body. If a macro uses a parameter
-more than once, that expression gets evaluated multiple times.
+깜짝 퀴즈: 왜 이 함수의 본문을 매크로에 바로 넣지 않을까요? 이 매크로는 다른 매크로와 무엇이 다른가요? 맞습니다. 본문이 `value`를 두 번 사용하기 때문입니다. 매크로는 매개변수 이름이 본문에 나타나는 모든 곳에 인수 *표현식*을 삽입하여 확장됩니다. 매크로가 매개변수를 두 번 이상 사용하면 해당 표현식이 여러 번 평가됩니다.
 
-That's bad if the expression has side effects. If we put the body of
-`isObjType()` into the macro definition and then you did, say,
+표현식에 부작용이 있으면 좋지 않습니다. `isObjType()`의 본문을 매크로 정의에 넣고 다음과 같이 하면:
 
 ```c
 IS_STRING(POP())
 ```
 
-then it would pop two values off the stack! Using a function fixes that.
+그러면 스택에서 두 개의 값을 팝합니다! 함수를 사용하면 이 문제가 해결됩니다.
 
-As long as we ensure that we set the type tag correctly whenever we create an
-Obj of some type, this macro will tell us when it's safe to cast a value to a
-specific object type. We can do that using these:
+어떤 유형의 Obj를 생성할 때마다 유형 태그를 올바르게 설정하도록 하면 이 매크로는 값을 특정 객체 유형으로 캐스팅하는 것이 안전한 시기를 알려줍니다. 다음을 사용하여 그렇게 할 수 있습니다:
 
 ^code as-string (1 before, 2 after)
 
-These two macros take a Value that is expected to contain a pointer to a valid
-ObjString on the heap. The first one returns the `ObjString*` pointer. The
-second one steps through that to return the character array itself, since that's
-often what we'll end up needing.
+이 두 매크로는 힙에 유효한 ObjString에 대한 포인터를 포함할 것으로 예상되는 Value를 사용합니다. 첫 번째는 `ObjString*` 포인터를 반환합니다. 두 번째는 종종 필요한 문자 배열 자체를 반환하기 위해 이를 통과합니다.
 
-## Strings
+## 문자열
 
-OK, our VM can now represent string values. It's time to add strings to the
-language itself. As usual, we begin in the front end. The lexer already
-tokenizes string literals, so it's the parser's turn.
+좋습니다, 이제 VM은 문자열 값을 나타낼 수 있습니다. 이제 언어 자체에 문자열을 추가할 차례입니다. 평소와 같이 프런트엔드에서 시작합니다. 렉서는 이미 문자열 리터럴을 토큰화했으므로 이제 파서 차례입니다.
 
 ^code table-string (1 before, 1 after)
 
-When the parser hits a string token, it calls this parse function:
+파서가 문자열 토큰을 만나면 이 파스 함수를 호출합니다:
 
 ^code parse-string
 
-This takes the string's characters <span name="escape">directly</span> from the
-lexeme. The `+ 1` and `- 2` parts trim the leading and trailing quotation marks.
-It then creates a string object, wraps it in a Value, and stuffs it into the
-constant table.
+이것은 어휘소에서 문자열의 문자를 <span name="escape">직접</span> 가져옵니다. `+ 1`과 `- 2` 부분은 앞뒤 따옴표를 잘라냅니다. 그런 다음 문자열 객체를 만들고 Value로 래핑하여 상수 테이블에 넣습니다.
 
 <aside name="escape">
 
-If Lox supported string escape sequences like `\n`, we'd translate those here.
-Since it doesn't, we can take the characters as they are.
+Lox가 `
+`과 같은 문자열 이스케이프 시퀀스를 지원했다면 여기서 변환했을 것입니다. 그렇지 않으므로 문자를 있는 그대로 가져올 수 있습니다.
 
 </aside>
 
-To create the string, we use `copyString()`, which is declared in `object.h`.
+문자열을 만들기 위해 `object.h`에 선언된 `copyString()`을 사용합니다.
 
 ^code copy-string-h (2 before, 1 after)
 
-The compiler module needs to include that.
+컴파일러 모듈에 이를 포함해야 합니다.
 
 ^code compiler-include-object (2 before, 1 after)
 
-Our "object" module gets an implementation file where we define the new
-function.
+"object" 모듈은 새 함수를 정의하는 구현 파일을 얻습니다.
 
 ^code object-c
 
-First, we allocate a new array on the heap, just big enough for the string's
-characters and the trailing <span name="terminator">terminator</span>, using
-this low-level macro that allocates an array with a given element type and
-count:
+먼저, 주어진 요소 유형과 개수로 배열을 할당하는 이 저수준 매크로를 사용하여 문자열의 문자와 후행 <span name="terminator">종료자</span>에 딱 맞는 크기의 새 배열을 힙에 할당합니다:
 
 ^code allocate (2 before, 1 after)
 
-Once we have the array, we copy over the characters from the lexeme and
-terminate it.
+배열을 확보하면 어휘소에서 문자를 복사하고 종료합니다.
 
 <aside name="terminator" class="bottom">
 
-We need to terminate the string ourselves because the lexeme points at a range
-of characters inside the monolithic source string and isn't terminated.
+어휘소는 모놀리식 소스 문자열 내의 문자 범위를 가리키고 종료되지 않으므로 문자열을 직접 종료해야 합니다.
 
-Since ObjString stores the length explicitly, we *could* leave the character
-array unterminated, but slapping a terminator on the end costs us only a byte
-and lets us pass the character array to C standard library functions that expect
-a terminated string.
+ObjString은 길이를 명시적으로 저장하므로 문자 배열을 종료하지 않은 채로 둘 수도 있지만, 끝에 종료자를 붙이는 것은 1바이트만 소요되며 종료된 문자열을 예상하는 C 표준 라이브러리 함수에 문자 배열을 전달할 수 있게 해줍니다.
 
 </aside>
 
-You might wonder why the ObjString can't just point back to the original
-characters in the source string. Some ObjStrings will be created dynamically at
-runtime as a result of string operations like concatenation. Those strings
-obviously need to dynamically allocate memory for the characters, which means
-the string needs to *free* that memory when it's no longer needed.
+ObjString이 왜 원래 소스 문자열의 문자를 다시 가리킬 수 없는지 궁금할 것입니다. 일부 ObjString은 연결과 같은 문자열 작업의 결과로 런타임에 동적으로 생성됩니다. 이러한 문자열은 분명히 문자에 대한 메모리를 동적으로 할당해야 하며, 이는 문자열이 더 이상 필요하지 않을 때 해당 메모리를 *해제*해야 함을 의미합니다.
 
-If we had an ObjString for a string literal, and tried to free its character
-array that pointed into the original source code string, bad things would
-happen. So, for literals, we preemptively copy the characters over to the heap.
-This way, every ObjString reliably owns its character array and can free it.
+문자열 리터럴에 대한 ObjString이 있고 원래 소스 코드 문자열을 가리키는 문자 배열을 해제하려고 하면 나쁜 일이 발생합니다. 따라서 리터럴의 경우 문자를 힙으로 미리 복사합니다. 이렇게 하면 모든 ObjString이 안정적으로 문자 배열을 소유하고 해제할 수 있습니다.
 
-The real work of creating a string object happens in this function:
+문자열 객체를 만드는 실제 작업은 이 함수에서 발생합니다:
 
 ^code allocate-string (2 before)
 
-It creates a new ObjString on the heap and then initializes its fields. It's
-sort of like a constructor in an OOP language. As such, it first calls the "base
-class" constructor to initialize the Obj state, using a new macro.
+힙에 새 ObjString을 만들고 필드를 초기화합니다. OOP 언어의 생성자와 같습니다. 따라서 먼저 새 매크로를 사용하여 "기본 클래스" 생성자를 호출하여 Obj 상태를 초기화합니다.
 
 ^code allocate-obj (1 before, 2 after)
 
-<span name="factored">Like</span> the previous macro, this exists mainly to
-avoid the need to redundantly cast a `void*` back to the desired type. The
-actual functionality is here:
+<span name="factored">이전</span> 매크로와 마찬가지로, 이 매크로는 `void*`를 원하는 유형으로 중복 캐스팅할 필요를 피하기 위해 주로 존재합니다. 실제 기능은 다음과 같습니다:
 
 <aside name="factored">
 
-I admit this chapter has a sea of helper functions and macros to wade through. I
-try to keep the code nicely factored, but that leads to a scattering of tiny
-functions. They will pay off when we reuse them later.
+이 장에는 수많은 도우미 함수와 매크로가 있다는 것을 인정합니다. 코드를 잘 분해하려고 노력하지만, 그러면 작은 함수가 흩어지게 됩니다. 나중에 재사용할 때 그만한 가치가 있을 것입니다.
 
 </aside>
 
 ^code allocate-object (2 before, 2 after)
 
-It allocates an object of the given size on the heap. Note that the size is
-*not* just the size of Obj itself. The caller passes in the number of bytes so
-that there is room for the extra payload fields needed by the specific object
-type being created.
+힙에 주어진 크기의 객체를 할당합니다. 크기는 Obj 자체의 크기만이 *아닙니다*. 호출자는 생성되는 특정 객체 유형에 필요한 추가 페이로드 필드를 위한 공간이 있도록 바이트 수를 전달합니다.
 
-Then it initializes the Obj state -- right now, that's just the type tag. This
-function returns to `allocateString()`, which finishes initializing the ObjString
-fields. <span name="viola">*Voilà*</span>, we can compile and execute string
-literals.
+그런 다음 Obj 상태를 초기화합니다. 지금은 유형 태그뿐입니다. 이 함수는 `allocateString()`으로 돌아가 ObjString 필드 초기화를 마칩니다. <span name="viola">*자*</span>, 문자열 리터럴을 컴파일하고 실행할 수 있습니다.
 
 <aside name="viola">
 
-<img src="image/strings/viola.png" class="above" alt="A viola." />
+<img src="image/strings/viola.png" class="above" alt="비올라." />
 
-Don't get "voilà" confused with "viola". One means "there it is" and the other
-is a string instrument, the middle child between a violin and a cello. Yes, I
-did spend two hours drawing a viola just to mention that.
+"voilà"를 "viola"와 혼동하지 마세요. 하나는 "거기 있다"는 뜻이고 다른 하나는 바이올린과 첼로 사이의 중간 자식인 현악기입니다. 네, 그것을 언급하기 위해 비올라를 그리는 데 2시간을 보냈습니다.
 
 </aside>
 
-## Operations on Strings
+## 문자열 연산
 
-Our fancy strings are there, but they don't do much of anything yet. A good
-first step is to make the existing print code not barf on the new value type.
+우리의 멋진 문자열은 있지만 아직 아무것도 하지 않습니다. 좋은 첫 번째 단계는 기존 인쇄 코드가 새 값 유형에서 토하지 않도록 하는 것입니다.
 
 ^code call-print-object (1 before, 1 after)
 
-If the value is a heap-allocated object, it defers to a helper function over in
-the "object" module.
+값이 힙 할당 객체인 경우 "object" 모듈의 도우미 함수에 위임합니다.
 
 ^code print-object-h (1 before, 2 after)
 
-The implementation looks like this:
+구현은 다음과 같습니다:
 
 ^code print-object
 
-We have only a single object type now, but this function will sprout additional
-switch cases in later chapters. For string objects, it simply <span
-name="term-2">prints</span> the character array as a C string.
+지금은 단일 객체 유형만 있지만 이 함수는 나중에 추가 스위치 케이스를 생성할 것입니다. 문자열 객체의 경우 C 문자열로 문자 배열을 <span name="term-2">인쇄</span>하기만 하면 됩니다.
 
 <aside name="term-2">
 
-I told you terminating the string would come in handy.
+문자열을 종료하는 것이 유용할 것이라고 말했습니다.
 
 </aside>
 
-The equality operators also need to gracefully handle strings. Consider:
+동등 연산자도 문자열을 정상적으로 처리해야 합니다. 다음을 고려하십시오:
 
 ```lox
 "string" == "string"
 ```
 
-These are two separate string literals. The compiler will make two separate
-calls to `copyString()`, create two distinct ObjString objects and store them as
-two constants in the chunk. They are different objects in the heap. But our
-users (and thus we) expect strings to have value equality. The above expression
-should evaluate to `true`. That requires a little special support.
+이것들은 두 개의 별도 문자열 리터럴입니다. 컴파일러는 `copyString()`을 두 번 별도로 호출하고, 두 개의 고유한 ObjString 객체를 만들고, 청크의 상수 테이블에 두 개의 상수로 저장합니다. 힙에 있는 다른 객체입니다. 하지만 우리 사용자(따라서 우리)는 문자열이 값 동등성을 갖기를 기대합니다. 위 표현식은 `true`로 평가되어야 합니다. 약간의 특별한 지원이 필요합니다.
 
 ^code strings-equal (1 before, 1 after)
 
-If the two values are both strings, then they are equal if their character
-arrays contain the same characters, regardless of whether they are two separate
-objects or the exact same one. This does mean that string equality is slower
-than equality on other types since it has to walk the whole string. We'll revise
-that [later][hash], but this gives us the right semantics for now.
+두 값이 모두 문자열인 경우, 두 개의 별도 객체이든 정확히 동일한 객체이든 상관없이 문자 배열에 동일한 문자가 포함되어 있으면 동일합니다. 이는 전체 문자열을 탐색해야 하므로 문자열 동등성이 다른 유형의 동등성보다 느리다는 것을 의미합니다. [나중에][hash] 수정하겠지만, 지금은 올바른 의미 체계를 제공합니다.
 
 [hash]: hash-tables.html
 
-Finally, in order to use `memcmp()` and the new stuff in the "object" module, we
-need a couple of includes. Here:
+마지막으로, `memcmp()`와 "object" 모듈의 새로운 기능을 사용하려면 몇 가지 포함이 필요합니다. 여기:
 
 ^code value-include-string (1 before, 2 after)
 
-And here:
+그리고 여기:
 
 ^code value-include-object (2 before, 1 after)
 
-### Concatenation
+### 연결
 
-Full-grown languages provide lots of operations for working with strings --
-access to individual characters, the string's length, changing case, splitting,
-joining, searching, etc. When you implement your language, you'll likely want
-all that. But for this book, we keep things *very* minimal.
+성숙한 언어는 문자열 작업을 위한 많은 연산을 제공합니다. 개별 문자에 대한 액세스, 문자열 길이, 대소문자 변경, 분할, 결합, 검색 등입니다. 언어를 구현할 때 이 모든 것을 원할 것입니다. 하지만 이 책에서는 *매우* 최소한으로 유지합니다.
 
-The only interesting operation we support on strings is `+`. If you use that
-operator on two string objects, it produces a new string that's a concatenation
-of the two operands. Since Lox is dynamically typed, we can't tell which
-behavior is needed at compile time because we don't know the types of the
-operands until runtime. Thus, the `OP_ADD` instruction dynamically inspects the
-operands and chooses the right operation.
+문자열에서 지원하는 유일한 흥미로운 연산은 `+`입니다. 두 문자열 객체에 해당 연산자를 사용하면 두 피연산자를 연결한 새 문자열이 생성됩니다. Lox는 동적으로 유형이 지정되므로 런타임까지 피연산자의 유형을 알 수 없기 때문에 컴파일 타임에 어떤 동작이 필요한지 알 수 없습니다. 따라서 `OP_ADD` 명령어는 피연산자를 동적으로 검사하고 올바른 연산을 선택합니다.
 
 ^code add-strings (1 before, 1 after)
 
-If both operands are strings, it concatenates. If they're both numbers, it adds
-them. Any other <span name="convert">combination</span> of operand types is a
-runtime error.
+두 피연산자가 모두 문자열이면 연결합니다. 둘 다 숫자이면 더합니다. 다른 <span name="convert">조합</span>의 피연산자 유형은 런타임 오류입니다.
 
 <aside name="convert" class="bottom">
 
-This is more conservative than most languages. In other languages, if one
-operand is a string, the other can be any type and it will be implicitly
-converted to a string before concatenating the two.
+이것은 대부분의 언어보다 보수적입니다. 다른 언어에서는 한 피연산자가 문자열이면 다른 피연산자는 모든 유형이 될 수 있으며 두 개를 연결하기 전에 암시적으로 문자열로 변환됩니다.
 
-I think that's a fine feature, but would require writing tedious "convert to
-string" code for each type, so I left it out of Lox.
+저는 그것이 좋은 기능이라고 생각하지만, 각 유형에 대해 지루한 "문자열로 변환" 코드를 작성해야 하므로 Lox에서는 제외했습니다.
 
 </aside>
 
-To concatenate strings, we define a new function.
+문자열을 연결하기 위해 새 함수를 정의합니다.
 
 ^code concatenate
 
-It's pretty verbose, as C code that works with strings tends to be. First, we
-calculate the length of the result string based on the lengths of the operands.
-We allocate a character array for the result and then copy the two halves in. As
-always, we carefully ensure the string is terminated.
+문자열로 작업하는 C 코드가 그렇듯이 매우 장황합니다. 먼저 피연산자의 길이를 기반으로 결과 문자열의 길이를 계산합니다. 결과에 대한 문자 배열을 할당한 다음 두 부분을 복사합니다. 항상 그렇듯이 문자열이 종료되었는지 신중하게 확인합니다.
 
-In order to call `memcpy()`, the VM needs an include.
+`memcpy()`를 호출하려면 VM에 포함이 필요합니다.
 
 ^code vm-include-string (1 before, 2 after)
 
-Finally, we produce an ObjString to contain those characters. This time we use a
-new function, `takeString()`.
+마지막으로 해당 문자를 포함할 ObjString을 생성합니다. 이번에는 새 함수 `takeString()`을 사용합니다.
 
 ^code take-string-h (2 before, 1 after)
 
-The implementation looks like this:
+구현은 다음과 같습니다:
 
 ^code take-string
 
-The previous `copyString()` function assumes it *cannot* take ownership of the
-characters you pass in. Instead, it conservatively creates a copy of the
-characters on the heap that the ObjString can own. That's the right thing for
-string literals where the passed-in characters are in the middle of the source
-string.
+이전 `copyString()` 함수는 전달하는 문자의 소유권을 가질 수 *없다*고 가정합니다. 대신, ObjString이 소유할 수 있는 힙에 문자의 복사본을 보수적으로 만듭니다. 전달된 문자가 소스 문자열의 중간에 있는 문자열 리터럴에 대해 올바른 것입니다.
 
-But, for concatenation, we've already dynamically allocated a character array on
-the heap. Making another copy of that would be redundant (and would mean
-`concatenate()` has to remember to free its copy). Instead, this function claims
-ownership of the string you give it.
+하지만 연결의 경우 이미 힙에 문자 배열을 동적으로 할당했습니다. 그것의 또 다른 복사본을 만드는 것은 중복될 것입니다(그리고 `concatenate()`가 복사본을 해제하는 것을 기억해야 함을 의미함). 대신 이 함수는 제공하는 문자열의 소유권을 주장합니다.
 
-As usual, stitching this functionality together requires a couple of includes.
+평소와 같이 이 기능을 함께 연결하려면 몇 가지 포함이 필요합니다.
 
 ^code vm-include-object-memory (1 before, 1 after)
 
-## Freeing Objects
+## 객체 해제
 
-Behold this innocuous-seeming expression:
+이 무해해 보이는 표현식을 보십시오:
 
 ```lox
 "st" + "ri" + "ng"
 ```
 
-When the compiler chews through this, it allocates an ObjString for each of
-those three string literals and stores them in the chunk's constant table and
-generates this <span name="stack">bytecode</span>:
+컴파일러가 이것을 처리할 때, 세 개의 문자열 리터럴 각각에 대해 ObjString을 할당하고 청크의 상수 테이블에 저장하고 이 <span name="stack">바이트코드</span>를 생성합니다:
 
 <aside name="stack">
 
-Here's what the stack looks like after each instruction:
+각 명령어 후 스택은 다음과 같습니다:
 
-<img src="image/strings/stack.png" alt="The state of the stack at each instruction." />
+<img src="image/strings/stack.png" alt="각 명령어에서의 스택 상태입니다." />
 
 </aside>
 
@@ -493,296 +335,164 @@ Here's what the stack looks like after each instruction:
 0008    OP_RETURN
 ```
 
-The first two instructions push `"st"` and `"ri"` onto the stack. Then the
-`OP_ADD` pops those and concatenates them. That dynamically allocates a new
-`"stri"` string on the heap. The VM pushes that and then pushes the `"ng"`
-constant. The last `OP_ADD` pops `"stri"` and `"ng"`, concatenates them, and
-pushes the result: `"string"`. Great, that's what we expect.
+처음 두 명령어는 `"st"`와 `"ri"`를 스택에 푸시합니다. 그런 다음 `OP_ADD`는 그것들을 팝하고 연결합니다. 그러면 힙에 새로운 `"stri"` 문자열이 동적으로 할당됩니다. VM은 그것을 푸시한 다음 `"ng"` 상수를 푸시합니다. 마지막 `OP_ADD`는 `"stri"`와 `"ng"`를 팝하고 연결하여 결과를 푸시합니다: `"string"`. 좋습니다, 예상했던 것입니다.
 
-But, wait. What happened to that `"stri"` string? We dynamically allocated it,
-then the VM discarded it after concatenating it with `"ng"`. We popped it from
-the stack and no longer have a reference to it, but we never freed its memory.
-We've got ourselves a classic memory leak.
+하지만 잠깐만요. 그 `"stri"` 문자열은 어떻게 되었나요? 동적으로 할당한 다음, VM은 `"ng"`와 연결한 후 버렸습니다. 스택에서 팝했고 더 이상 참조가 없지만 메모리를 해제하지 않았습니다. 고전적인 메모리 누수가 발생했습니다.
 
-Of course, it's perfectly fine for the *Lox program* to forget about
-intermediate strings and not worry about freeing them. Lox automatically manages
-memory on the user's behalf. The responsibility to manage memory doesn't
-*disappear*. Instead, it falls on our shoulders as VM implementers.
+물론, *Lox 프로그램*이 중간 문자열을 잊어버리고 해제하는 것에 대해 걱정하지 않는 것은 완벽하게 괜찮습니다. Lox는 사용자를 대신하여 메모리를 자동으로 관리합니다. 메모리를 관리할 책임이 *사라지는* 것은 아닙니다. 대신, VM 구현자인 우리 어깨에 떨어집니다.
 
-The full <span name="borrowed">solution</span> is a [garbage collector][gc] that
-reclaims unused memory while the program is running. We've got some other stuff
-to get in place before we're ready to tackle that project. Until then, we are
-living on borrowed time. The longer we wait to add the collector, the harder it
-is to do.
+완전한 <span name="borrowed">해결책</span>은 프로그램이 실행되는 동안 사용되지 않는 메모리를 회수하는 [가비지 수집기][gc]입니다. 해당 프로젝트를 처리할 준비가 되기 전에 준비해야 할 다른 것들이 있습니다. 그때까지 우리는 빌린 시간으로 살고 있습니다. 수집기를 추가하는 것을 오래 기다릴수록 하기가 더 어려워집니다.
 
 <aside name="borrowed">
 
-I've seen a number of people implement large swathes of their language before
-trying to start on the GC. For the kind of toy programs you typically run while
-a language is being developed, you actually don't run out of memory before
-reaching the end of the program, so this gets you surprisingly far.
+GC를 시작하기 전에 언어의 많은 부분을 구현하는 사람들을 많이 보았습니다. 언어가 개발되는 동안 일반적으로 실행하는 장난감 프로그램의 경우, 프로그램이 끝나기 전에 실제로 메모리가 부족하지 않으므로 이것은 놀라울 정도로 멀리 갈 수 있습니다.
 
-But that underestimates how *hard* it is to add a garbage collector later. The
-collector *must* ensure it can find every bit of memory that *is* still being
-used so that it doesn't collect live data. There are hundreds of places a
-language implementation can squirrel away a reference to some object. If you
-don't find all of them, you get nightmarish bugs.
+하지만 나중에 가비지 수집기를 추가하는 것이 얼마나 *어려운지* 과소평가합니다. 수집기는 *여전히* 사용 중인 모든 메모리 비트를 찾을 수 있도록 보장해야 라이브 데이터를 수집하지 않습니다. 언어 구현이 일부 객체에 대한 참조를 숨길 수 있는 수백 곳이 있습니다. 모든 것을 찾지 못하면 악몽 같은 버그가 발생합니다.
 
-I've seen language implementations die because it was too hard to get the GC in
-later. If your language needs GC, get it working as soon as you can. It's a
-crosscutting concern that touches the entire codebase.
+나중에 GC를 넣기가 너무 어려워서 언어 구현이 죽는 것을 보았습니다. 언어에 GC가 필요하면 가능한 한 빨리 작동하도록 하십시오. 전체 코드베이스에 영향을 미치는 교차 절단 문제입니다.
 
 </aside>
 
-Today, we should at least do the bare minimum: avoid *leaking* memory by making
-sure the VM can still find every allocated object even if the Lox program itself
-no longer references them. There are many sophisticated techniques that advanced
-memory managers use to allocate and track memory for objects. We're going to
-take the simplest practical approach.
+오늘, 우리는 적어도 최소한의 것을 해야 합니다: Lox 프로그램 자체가 더 이상 참조하지 않더라도 VM이 할당된 모든 객체를 여전히 찾을 수 있도록 하여 메모리 *누수*를 피하십시오. 고급 메모리 관리자가 객체에 대한 메모리를 할당하고 추적하는 데 사용하는 많은 정교한 기술이 있습니다. 우리는 가장 간단한 실용적인 접근 방식을 취할 것입니다.
 
-We'll create a linked list that stores every Obj. The VM can traverse that
-list to find every single object that has been allocated on the heap, whether or
-not the user's program or the VM's stack still has a reference to it.
+모든 Obj를 저장하는 연결 리스트를 만들 것입니다. VM은 해당 리스트를 순회하여 사용자 프로그램이나 VM의 스택이 더 이상 참조하지 않더라도 힙에 할당된 모든 단일 객체를 찾을 수 있습니다.
 
-We could define a separate linked list node struct but then we'd have to
-allocate those too. Instead, we'll use an **intrusive list** -- the Obj struct
-itself will be the linked list node. Each Obj gets a pointer to the next Obj in
-the chain.
+별도의 연결 리스트 노드 구조체를 정의할 수도 있지만, 그러면 그것들도 할당해야 합니다. 대신, **침입 목록**을 사용할 것입니다. Obj 구조체 자체가 연결 리스트 노드가 될 것입니다. 각 Obj는 체인의 다음 Obj에 대한 포인터를 얻습니다.
 
 ^code next-field (2 before, 1 after)
 
-The VM stores a pointer to the head of the list.
+VM은 목록의 헤드에 대한 포인터를 저장합니다.
 
 ^code objects-root (1 before, 1 after)
 
-When we first initialize the VM, there are no allocated objects.
+VM을 처음 초기화할 때 할당된 객체가 없습니다.
 
 ^code init-objects-root (1 before, 1 after)
 
-Every time we allocate an Obj, we insert it in the list.
+Obj를 할당할 때마다 목록에 삽입합니다.
 
 ^code add-to-list (1 before, 1 after)
 
-Since this is a singly linked list, the easiest place to insert it is as the
-head. That way, we don't need to also store a pointer to the tail and keep it
-updated.
+이것은 단일 연결 리스트이므로 가장 쉽게 삽입할 수 있는 곳은 헤드입니다. 이렇게 하면 꼬리에 대한 포인터를 저장하고 업데이트할 필요가 없습니다.
 
-The "object" module is directly using the global `vm` variable from the "vm"
-module, so we need to expose that externally.
+"object" 모듈은 "vm" 모듈의 전역 `vm` 변수를 직접 사용하므로 외부에서 노출해야 합니다.
 
 ^code extern-vm (2 before, 1 after)
 
-Eventually, the garbage collector will free memory while the VM is still
-running. But, even then, there will usually be unused objects still lingering in
-memory when the user's program completes. The VM should free those too.
+결국, 가비지 수집기는 VM이 아직 실행 중인 동안 메모리를 해제합니다. 하지만 그때에도 사용자 프로그램이 완료될 때 사용되지 않는 객체가 메모리에 남아 있는 경우가 많습니다. VM은 그것들도 해제해야 합니다.
 
-There's no sophisticated logic for that. Once the program is done, we can free
-*every* object. We can and should implement that now.
+그에 대한 정교한 논리는 없습니다. 프로그램이 끝나면 *모든* 객체를 해제할 수 있습니다. 지금 그것을 구현할 수 있고 해야 합니다.
 
 ^code call-free-objects (1 before, 1 after)
 
-That empty function we defined [way back when][vm] finally does something! It
-calls this:
+[vm]에서 정의한 빈 함수가 드디어 무언가를 합니다! 이것을 호출합니다:
 
 [vm]: a-virtual-machine.html#an-instruction-execution-machine
 
 ^code free-objects-h (1 before, 2 after)
 
-Here's how we free the objects:
+객체를 해제하는 방법은 다음과 같습니다:
 
 ^code free-objects
 
-This is a CS 101 textbook implementation of walking a linked list and freeing
-its nodes. For each node, we call:
+이것은 연결 리스트를 탐색하고 노드를 해제하는 CS 101 교과서 구현입니다. 각 노드에 대해 다음을 호출합니다:
 
 ^code free-object
 
-We aren't only freeing the Obj itself. Since some object types also allocate
-other memory that they own, we also need a little type-specific code to handle
-each object type's special needs. Here, that means we free the character array
-and then free the ObjString. Those both use one last memory management macro.
+Obj 자체만 해제하는 것이 아닙니다. 일부 객체 유형은 소유한 다른 메모리도 할당하므로 각 객체 유형의 특별한 요구 사항을 처리하기 위한 약간의 유형별 코드도 필요합니다. 여기서는 문자 배열을 해제한 다음 ObjString을 해제하는 것을 의미합니다. 둘 다 마지막 메모리 관리 매크로 하나를 사용합니다.
 
 ^code free (1 before, 2 after)
 
-It's a tiny <span name="free">wrapper</span> around `reallocate()` that
-"resizes" an allocation down to zero bytes.
+할당을 0바이트로 "크기 조정"하는 `reallocate()`에 대한 작은 <span name="free">래퍼</span>입니다.
 
 <aside name="free">
 
-Using `reallocate()` to free memory might seem pointless. Why not just call
-`free()`? Later, this will help the VM track how much memory is still being
-used. If all allocation and freeing goes through `reallocate()`, it's easy to
-keep a running count of the number of bytes of allocated memory.
+메모리를 해제하기 위해 `reallocate()`를 사용하는 것은 무의미해 보일 수 있습니다. 왜 그냥 `free()`를 호출하지 않을까요? 나중에 이것은 VM이 여전히 사용 중인 메모리 양을 추적하는 데 도움이 될 것입니다. 모든 할당 및 해제가 `reallocate()`를 통해 이루어지면 할당된 메모리의 바이트 수를 계속 계산하기 쉽습니다.
 
 </aside>
 
-As usual, we need an include to wire everything together.
+평소와 같이 모든 것을 함께 연결하려면 포함이 필요합니다.
 
 ^code memory-include-object (1 before, 2 after)
 
-Then in the implementation file:
+그런 다음 구현 파일에서:
 
 ^code memory-include-vm (1 before, 2 after)
 
-With this, our VM no longer leaks memory. Like a good C program, it cleans up
-its mess before exiting. But it doesn't free any objects while the VM is
-running. Later, when it's possible to write longer-running Lox programs, the VM
-will eat more and more memory as it goes, not relinquishing a single byte until
-the entire program is done.
+이것으로 우리 VM은 더 이상 메모리를 누수하지 않습니다. 좋은 C 프로그램처럼 종료하기 전에 뒷정리를 합니다. 하지만 VM이 실행되는 동안에는 어떤 객체도 해제하지 않습니다. 나중에 더 오래 실행되는 Lox 프로그램을 작성할 수 있게 되면 VM은 전체 프로그램이 끝날 때까지 단일 바이트도 포기하지 않고 점점 더 많은 메모리를 소비할 것입니다.
 
-We won't address that until we've added [a real garbage collector][gc], but this
-is a big step. We now have the infrastructure to support a variety of different
-kinds of dynamically allocated objects. And we've used that to add strings to
-clox, one of the most used types in most programming languages. Strings in turn
-enable us to build another fundamental data type, especially in dynamic
-languages: the venerable [hash table][]. But that's for the next chapter...
+[실제 가비지 수집기][gc]를 추가할 때까지는 이 문제를 해결하지 않겠지만, 이것은 큰 진전입니다. 이제 다양한 종류의 동적으로 할당된 객체를 지원하는 인프라를 갖추었습니다. 그리고 그것을 사용하여 대부분의 프로그래밍 언어에서 가장 많이 사용되는 유형 중 하나인 문자열을 clox에 추가했습니다. 문자열은 차례로 특히 동적 언어에서 또 다른 기본 데이터 유형인 유서 깊은 [해시 테이블][]을 구축할 수 있게 해줍니다. 하지만 그것은 다음 장에서...
 
-[hash table]: hash-tables.html
+[해시 테이블]: hash-tables.html
 
 <div class="challenges">
 
-## Challenges
+## 도전 과제
 
-1.  Each string requires two separate dynamic allocations -- one for the
-    ObjString and a second for the character array. Accessing the characters
-    from a value requires two pointer indirections, which can be bad for
-    performance. A more efficient solution relies on a technique called
-    **[flexible array members][]**. Use that to store the ObjString and its
-    character array in a single contiguous allocation.
+1.  각 문자열에는 두 개의 별도 동적 할당이 필요합니다. 하나는 ObjString용이고 다른 하나는 문자 배열용입니다. 값에서 문자에 액세스하려면 두 개의 포인터 간접 참조가 필요하며 이는 성능에 좋지 않을 수 있습니다. 더 효율적인 해결책은 **[유연한 배열 멤버][]**라는 기술에 의존합니다. 이를 사용하여 ObjString과 해당 문자 배열을 단일 연속 할당에 저장하십시오.
 
-2.  When we create the ObjString for each string literal, we copy the characters
-    onto the heap. That way, when the string is later freed, we know it is safe
-    to free the characters too.
+2.  각 문자열 리터럴에 대한 ObjString을 만들 때 문자를 힙에 복사합니다. 그렇게 하면 나중에 문자열이 해제될 때 문자를 해제하는 것이 안전하다는 것을 알 수 있습니다.
 
-    This is a simpler approach but wastes some memory, which might be a problem
-    on very constrained devices. Instead, we could keep track of which
-    ObjStrings own their character array and which are "constant strings" that
-    just point back to the original source string or some other non-freeable
-    location. Add support for this.
+    이것은 더 간단한 접근 방식이지만 일부 메모리를 낭비하며, 이는 매우 제한된 장치에서 문제가 될 수 있습니다. 대신, 어떤 ObjString이 문자 배열을 소유하고 어떤 것이 원래 소스 문자열이나 다른 해제할 수 없는 위치를 다시 가리키는 "상수 문자열"인지 추적할 수 있습니다. 이에 대한 지원을 추가하십시오.
 
-3.  If Lox was your language, what would you have it do when a user tries to use
-    `+` with one string operand and the other some other type? Justify your
-    choice. What do other languages do?
+3.  Lox가 당신의 언어였다면, 사용자가 한 문자열 피연산자와 다른 유형의 다른 피연산자와 함께 `+`를 사용하려고 할 때 어떻게 하시겠습니까? 당신의 선택을 정당화하십시오. 다른 언어는 어떻게 합니까?
 
-[flexible array members]: https://en.wikipedia.org/wiki/Flexible_array_member
+[유연한 배열 멤버]: https://en.wikipedia.org/wiki/Flexible_array_member
 
 </div>
 
 <div class="design-note">
 
-## Design Note: String Encoding
+## 디자인 노트: 문자열 인코딩
 
-In this book, I try not to shy away from the gnarly problems you'll run into in
-a real language implementation. We might not always use the most *sophisticated*
-solution -- it's an intro book after all -- but I don't think it's honest to
-pretend the problem doesn't exist at all. However, I did skirt around one really
-nasty conundrum: deciding how to represent strings.
+이 책에서 저는 실제 언어 구현에서 마주하게 될 까다로운 문제를 피하지 않으려고 노력합니다. 항상 가장 *정교한* 해결책을 사용하지는 않을 수도 있습니다. 결국 입문서이니까요. 하지만 문제가 전혀 존재하지 않는 척하는 것은 정직하지 않다고 생각합니다. 그러나 저는 정말 까다로운 난제 하나를 비껴갔습니다: 문자열을 나타내는 방법을 결정하는 것입니다.
 
-There are two facets to a string encoding:
+문자열 인코딩에는 두 가지 측면이 있습니다:
 
-*   **What is a single "character" in a string?** How many different values are
-    there and what do they represent? The first widely adopted standard answer
-    to this was [ASCII][]. It gave you 127 different character values and
-    specified what they were. It was great... if you only ever cared about
-    English. While it has weird, mostly forgotten characters like "record
-    separator" and "synchronous idle", it doesn't have a single umlaut, acute,
-    or grave. It can't represent "jalapeño", "naïve", <span
-    name="gruyere">"Gruyère"</span>, or "Mötley Crüe".
+*   **문자열에서 단일 "문자"는 무엇입니까?** 얼마나 많은 다른 값이 있으며 무엇을 나타냅니까? 이에 대한 최초의 널리 채택된 표준 답변은 [ASCII][]였습니다. 127개의 다른 문자 값을 제공하고 그것이 무엇인지 지정했습니다. 영어를 신경 쓰는 경우에만 훌륭했습니다. "레코드 구분 기호" 및 "동기 유휴"와 같이 이상하고 대부분 잊혀진 문자가 있지만 움라우트, 악센트 또는 억음 악센트가 하나도 없습니다. "jalapeño", "naïve", <span name="gruyere">"Gruyère"</span> 또는 "Mötley Crüe"를 나타낼 수 없습니다.
 
     <aside name="gruyere">
 
-    It goes without saying that a language that does not let one discuss Gruyère
-    or Mötley Crüe is a language not worth using.
+    그뤼에르나 뫼틀리 크뤼에 대해 논의할 수 없는 언어는 사용할 가치가 없는 언어라는 것은 말할 필요도 없습니다.
 
     </aside>
 
-    Next came [Unicode][]. Initially, it supported 16,384 different characters
-    (**code points**), which fit nicely in 16 bits with a couple of bits to
-    spare. Later that grew and grew, and now there are well over 100,000
-    different code points including such vital instruments of human
-    communication as 💩 (Unicode Character 'PILE OF POO', `U+1F4A9`).
+    다음으로 [유니코드][]가 나왔습니다. 처음에는 16,384개의 다른 문자(**코드 포인트**)를 지원했으며, 이는 16비트에 몇 비트 여유를 두고 잘 맞았습니다. 나중에는 점점 더 커져서 지금은 💩(유니코드 문자 'PILE OF POO', `U+1F4A9`)와 같은 인간 커뮤니케이션의 중요한 도구를 포함하여 100,000개가 넘는 다른 코드 포인트가 있습니다.
 
-    Even that long list of code points is not enough to represent each possible
-    visible glyph a language might support. To handle that, Unicode also has
-    **combining characters** that modify a preceding code point. For example,
-    "a" followed by the combining character "¨" gives you "ä". (To make things
-    more confusing Unicode *also* has a single code point that looks like "ä".)
+    그 긴 코드 포인트 목록조차도 언어가 지원할 수 있는 모든 가능한 보이는 글리프를 나타내기에는 충분하지 않습니다. 이를 처리하기 위해 유니코드는 이전 코드 포인트를 수정하는 **결합 문자**도 가지고 있습니다. 예를 들어, "a" 뒤에 결합 문자 "¨"가 오면 "ä"가 됩니다. (더 혼란스럽게 만들기 위해 유니코드는 "ä"처럼 보이는 단일 코드 포인트도 *또한* 가지고 있습니다.)
 
-    If a user accesses the fourth "character" in "naïve", do they expect to get
-    back "v" or &ldquo;¨&rdquo;? The former means they are thinking of each code
-    point and its combining character as a single unit -- what Unicode calls an
-    **extended grapheme cluster** -- the latter means they are thinking in
-    individual code points. Which do your users expect?
+    사용자가 "naïve"의 네 번째 "문자"에 액세스하면 "v"를 기대할까요, 아니면 &ldquo;¨&rdquo;를 기대할까요? 전자는 각 코드 포인트와 그 결합 문자를 단일 단위로 생각하고 있다는 것을 의미합니다. 유니코드가 **확장된 서기소 클러스터**라고 부르는 것입니다. 후자는 개별 코드 포인트로 생각하고 있다는 것을 의미합니다. 사용자는 무엇을 기대할까요?
 
-*   **How is a single unit represented in memory?** Most systems using ASCII
-    gave a single byte to each character and left the high bit unused. Unicode
-    has a handful of common encodings. UTF-16 packs most code points into 16
-    bits. That was great when every code point fit in that size. When that
-    overflowed, they added *surrogate pairs* that use multiple 16-bit code units
-    to represent a single code point. UTF-32 is the next evolution of
-    UTF-16 -- it gives a full 32 bits to each and every code point.
+*   **단일 단위는 메모리에서 어떻게 표현됩니까?** ASCII를 사용하는 대부분의 시스템은 각 문자에 단일 바이트를 제공하고 상위 비트를 사용하지 않은 채로 두었습니다. 유니코드에는 몇 가지 일반적인 인코딩이 있습니다. UTF-16은 대부분의 코드 포인트를 16비트로 압축합니다. 모든 코드 포인트가 그 크기에 맞았을 때는 훌륭했습니다. 그것이 오버플로되었을 때, 그들은 단일 코드 포인트를 나타내기 위해 여러 16비트 코드 단위를 사용하는 *대리 쌍*을 추가했습니다. UTF-32는 UTF-16의 다음 진화입니다. 모든 코드 포인트에 전체 32비트를 제공합니다.
 
-    UTF-8 is more complex than either of those. It uses a variable number of
-    bytes to encode a code point. Lower-valued code points fit in fewer bytes.
-    Since each character may occupy a different number of bytes, you can't
-    directly index into the string to find a specific code point. If you want,
-    say, the 10th code point, you don't know how many bytes into the string that
-    is without walking and decoding all of the preceding ones.
+    UTF-8은 그 둘보다 더 복잡합니다. 코드 포인트를 인코딩하는 데 가변적인 수의 바이트를 사용합니다. 낮은 값의 코드 포인트는 더 적은 바이트에 맞습니다. 각 문자가 다른 수의 바이트를 차지할 수 있으므로 특정 코드 포인트를 찾기 위해 문자열에 직접 인덱싱할 수 없습니다. 예를 들어, 10번째 코드 포인트를 원하면 이전의 모든 것을 탐색하고 디코딩하지 않고는 문자열에서 몇 바이트인지 알 수 없습니다.
 
 [ascii]: https://en.wikipedia.org/wiki/ASCII
 [unicode]: https://en.wikipedia.org/wiki/Unicode
 
-Choosing a character representation and encoding involves fundamental
-trade-offs. Like many things in engineering, there's no <span
-name="python">perfect</span> solution:
+문자 표현 및 인코딩을 선택하는 것은 근본적인 절충안을 포함합니다. 엔지니어링의 많은 것들과 마찬가지로, <span name="python">완벽한</span> 해결책은 없습니다:
 
 <aside name="python">
 
-An example of how difficult this problem is comes from Python. The achingly long
-transition from Python 2 to 3 is painful mostly because of its changes around
-string encoding.
+이 문제가 얼마나 어려운지에 대한 예는 파이썬에서 나옵니다. 파이썬 2에서 3으로의 고통스럽게 긴 전환은 주로 문자열 인코딩에 대한 변경 때문입니다.
 
 </aside>
 
-*   ASCII is memory efficient and fast, but it kicks non-Latin languages to the
-    side.
+*   ASCII는 메모리 효율적이고 빠르지만 라틴어가 아닌 언어를 무시합니다.
 
-*   UTF-32 is fast and supports the whole Unicode range, but wastes a lot of
-    memory given that most code points do tend to be in the lower range of
-    values, where a full 32 bits aren't needed.
+*   UTF-32는 빠르고 전체 유니코드 범위를 지원하지만, 대부분의 코드 포인트가 낮은 값 범위에 있는 경향이 있어 전체 32비트가 필요하지 않기 때문에 많은 메모리를 낭비합니다.
 
-*   UTF-8 is memory efficient and supports the whole Unicode range, but its
-    variable-length encoding makes it slow to access arbitrary code points.
+*   UTF-8은 메모리 효율적이고 전체 유니코드 범위를 지원하지만, 가변 길이 인코딩으로 인해 임의의 코드 포인트에 액세스하는 것이 느립니다.
 
-*   UTF-16 is worse than all of them -- an ugly consequence of Unicode
-    outgrowing its earlier 16-bit range. It's less memory efficient than UTF-8
-    but is still a variable-length encoding thanks to surrogate pairs. Avoid it
-    if you can. Alas, if your language needs to run on or interoperate with the
-    browser, the JVM, or the CLR, you might be stuck with it, since those all
-    use UTF-16 for their strings and you don't want to have to convert every
-    time you pass a string to the underlying system.
+*   UTF-16은 그들 모두보다 나쁩니다. 유니코드가 이전 16비트 범위를 초과한 추악한 결과입니다. UTF-8보다 메모리 효율이 떨어지지만 대리 쌍 덕분에 여전히 가변 길이 인코딩입니다. 가능하다면 피하십시오. 아아, 언어가 브라우저, JVM 또는 CLR에서 실행되거나 상호 운용해야 하는 경우, 이들 모두 문자열에 UTF-16을 사용하고 기본 시스템에 문자열을 전달할 때마다 변환하고 싶지 않기 때문에 갇힐 수 있습니다.
 
-One option is to take the maximal approach and do the "rightest" thing. Support
-all the Unicode code points. Internally, select an encoding for each string
-based on its contents -- use ASCII if every code point fits in a byte, UTF-16 if
-there are no surrogate pairs, etc. Provide APIs to let users iterate over both
-code points and extended grapheme clusters.
+한 가지 옵션은 최대 접근 방식을 취하고 "가장 올바른" 일을 하는 것입니다. 모든 유니코드 코드 포인트를 지원합니다. 내부적으로, 내용에 따라 각 문자열에 대한 인코딩을 선택합니다. 모든 코드 포인트가 바이트에 맞으면 ASCII를 사용하고, 대리 쌍이 없으면 UTF-16을 사용하는 등입니다. 사용자가 코드 포인트와 확장된 서기소 클러스터를 모두 반복할 수 있는 API를 제공합니다.
 
-This covers all your bases but is really complex. It's a lot to implement,
-debug, and optimize. When serializing strings or interoperating with other
-systems, you have to deal with all of the encodings. Users need to understand
-the two indexing APIs and know which to use when. This is the approach that
-newer, big languages tend to take -- like Raku and Swift.
+이것은 모든 기반을 다루지만 정말 복잡합니다. 구현, 디버깅 및 최적화할 것이 많습니다. 문자열을 직렬화하거나 다른 시스템과 상호 운용할 때 모든 인코딩을 처리해야 합니다. 사용자는 두 인덱싱 API를 이해하고 언제 어떤 것을 사용해야 하는지 알아야 합니다. 이것은 라쿠와 스위프트와 같은 최신 대형 언어가 취하는 경향이 있는 접근 방식입니다.
 
-A simpler compromise is to always encode using UTF-8 and only expose an API that
-works with code points. For users that want to work with grapheme clusters, let
-them use a third-party library for that. This is less Latin-centric than ASCII
-but not much more complex. You lose fast direct indexing by code point, but you
-can usually live without that or afford to make it *O(n)* instead of *O(1)*.
+더 간단한 타협은 항상 UTF-8을 사용하여 인코딩하고 코드 포인트로만 작동하는 API를 노출하는 것입니다. 서기소 클러스터로 작업하려는 사용자의 경우 타사 라이브러리를 사용하도록 합니다. 이것은 ASCII보다 라틴 중심적이지 않지만 그다지 복잡하지 않습니다. 코드 포인트로 빠른 직접 인덱싱을 잃지만, 일반적으로 그것 없이 살거나 *O(1)* 대신 *O(n)*으로 만드는 것을 감당할 수 있습니다.
 
-If I were designing a big workhorse language for people writing large
-applications, I'd probably go with the maximal approach. For my little embedded
-scripting language [Wren][], I went with UTF-8 and code points.
+대규모 애플리케이션을 작성하는 사람들을 위한 대규모 주력 언어를 설계하고 있다면 아마도 최대 접근 방식을 선택할 것입니다. 제 작은 임베디드 스크립팅 언어 [Wren][wren]의 경우, UTF-8과 코드 포인트를 선택했습니다.
 
 [wren]: http://wren.io
 

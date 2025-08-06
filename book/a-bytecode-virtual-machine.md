@@ -1,16 +1,5 @@
-Our Java interpreter, jlox, taught us many of the fundamentals of programming
-languages, but we still have much to learn. First, if you run any interesting
-Lox programs in jlox, you'll discover it's achingly slow. The style of
-interpretation it uses -- walking the AST directly -- is good enough for *some*
-real-world uses, but leaves a lot to be desired for a general-purpose scripting
-language.
+우리의 자바 인터프리터, jlox는 프로그래밍 언어의 많은 기본 원리를 가르쳐 주었지만, 아직 배울 것이 많습니다. 먼저, jlox에서 흥미로운 Lox 프로그램을 실행해 보면, 그것이 고통스러울 정도로 느리다는 것을 발견하게 될 것입니다. 그것이 사용하는 해석 방식 -- AST를 직접 순회하는 것 -- 은 *일부* 실제 사용 사례에는 충분하지만, 범용 스크립팅 언어에는 아쉬운 점이 많습니다.
 
-Also, we implicitly rely on runtime features of the JVM itself. We take for
-granted that things like `instanceof` in Java work *somehow*. And we never for a
-second worry about memory management because the JVM's garbage collector takes
-care of it for us.
+또한, 우리는 JVM 자체의 런타임 기능에 암묵적으로 의존합니다. 우리는 자바의 `instanceof`와 같은 것들이 *어떻게든* 작동한다고 당연하게 여깁니다. 그리고 JVM의 가비지 컬렉터가 우리를 위해 메모리 관리를 처리해주기 때문에 단 한 순간도 걱정하지 않습니다.
 
-When we were focused on high-level concepts, it was fine to gloss over those.
-But now that we know our way around an interpreter, it's time to dig down to
-those lower layers and build our own virtual machine from scratch using nothing
-more than the C standard library...
+우리가 상위 수준의 개념에 집중했을 때는 그것들을 간과해도 괜찮았습니다. 하지만 이제 인터프리터에 대해 알게 되었으니, 이제는 더 낮은 계층으로 파고들어 C 표준 라이브러리 외에는 아무것도 사용하지 않고 처음부터 우리만의 가상 머신을 만들어 볼 때입니다...

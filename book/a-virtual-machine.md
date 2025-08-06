@@ -1,308 +1,196 @@
-> Magicians protect their secrets not because the secrets are large and
-> important, but because they are so small and trivial. The wonderful effects
-> created on stage are often the result of a secret so absurd that the magician
-> would be embarrassed to admit that that was how it was done.
+> 마술사들은 비밀이 크고 중요해서가 아니라, 너무 작고 사소하기 때문에 비밀을 지킨다.
+> 무대 위에서 만들어지는 멋진 효과들은 종종 마술사가 그것이 어떻게 이루어졌는지 인정하기 부끄러워할 정도로 터무니없는 비밀의 결과물이다.
 >
-> <cite>Christopher Priest, <em>The Prestige</em></cite>
+> <cite>크리스토퍼 프리스트, <em>프레스티지</em></cite>
 
-We've spent a lot of time talking about how to represent a program as a sequence
-of bytecode instructions, but it feels like learning biology using only stuffed,
-dead animals. We know what instructions are in theory, but we've never seen them
-in action, so it's hard to really understand what they *do*. It would be hard to
-write a compiler that outputs bytecode when we don't have a good understanding
-of how that bytecode behaves.
+우리는 프로그램을 바이트코드 명령어의 시퀀스로 표현하는 방법에 대해 많은 시간을 이야기했지만, 마치 박제된 죽은 동물만 사용하여 생물학을 배우는 것과 같은 느낌입니다. 우리는 이론적으로 명령어가 무엇인지 알지만, 실제로 작동하는 것을 본 적이 없기 때문에 그것들이 *무엇을 하는지* 정말로 이해하기 어렵습니다. 바이트코드가 어떻게 동작하는지 잘 이해하지 못한다면 바이트코드를 출력하는 컴파일러를 작성하기 어려울 것입니다.
 
-So, before we go and build the front end of our new interpreter, we will begin
-with the back end -- the virtual machine that executes instructions. It breathes
-life into the bytecode. Watching the instructions prance around gives us a
-clearer picture of how a compiler might translate the user's source code into a
-series of them.
+그래서, 새로운 인터프리터의 프론트엔드를 만들기 전에, 우리는 백엔드, 즉 명령어를 실행하는 가상 머신부터 시작할 것입니다. 이것은 바이트코드에 생명을 불어넣습니다. 명령어들이 뛰어다니는 것을 보면 컴파일러가 사용자의 소스 코드를 일련의 명령어로 어떻게 변환할 수 있는지 더 명확하게 알 수 있습니다.
 
-## An Instruction Execution Machine
+## 명령어 실행 머신
 
-The virtual machine is one part of our interpreter's internal architecture. You
-hand it a chunk of code -- literally a Chunk -- and it runs it. The code and
-data structures for the VM reside in a new module.
+가상 머신은 우리 인터프리터의 내부 아키텍처의 한 부분입니다. 당신이 코드 청크 -- 말 그대로 청크 -- 를 건네주면, 그것을 실행합니다. VM을 위한 코드와 데이터 구조는 새로운 모듈에 있습니다.
 
 ^code vm-h
 
-As usual, we start simple. The VM will gradually acquire a whole pile of state
-it needs to keep track of, so we define a struct now to stuff that all in.
-Currently, all we store is the chunk that it executes.
+늘 그렇듯이, 간단하게 시작합니다. VM은 점차적으로 추적해야 할 상태의 더미를 갖게 될 것이므로, 지금 그 모든 것을 담을 구조체를 정의합니다. 현재 우리가 저장하는 것은 그것이 실행하는 청크뿐입니다.
 
-Like we do with most of the data structures we create, we also define functions
-to create and tear down a VM. Here's the implementation:
+우리가 만드는 대부분의 데이터 구조와 마찬가지로, VM을 생성하고 해체하는 함수도 정의합니다. 여기 구현이 있습니다:
 
 ^code vm-c
 
-OK, calling those functions "implementations" is a stretch. We don't have any
-interesting state to initialize or free yet, so the functions are empty. Trust
-me, we'll get there.
+좋아요, 그 함수들을 "구현"이라고 부르는 것은 과장입니다. 아직 초기화하거나 해제할 흥미로운 상태가 없어서 함수들이 비어 있습니다. 저를 믿으세요, 곧 그렇게 될 겁니다.
 
-The slightly more interesting line here is that declaration of `vm`. This module
-is eventually going to have a slew of functions and it would be a chore to pass
-around a pointer to the VM to all of them. Instead, we declare a single global
-VM object. We need only one anyway, and this keeps the code in the book a little
-lighter on the page.
+여기서 약간 더 흥미로운 줄은 `vm`의 선언입니다. 이 모듈은 결국 많은 함수를 갖게 될 것이고, 그 모든 함수에 VM에 대한 포인터를 전달하는 것은 귀찮은 일이 될 것입니다. 대신, 우리는 단일 전역 VM 객체를 선언합니다. 어차피 하나만 필요하고, 이렇게 하면 책의 코드가 페이지에서 조금 더 가벼워집니다.
 
 <aside name="one">
 
-The choice to have a static VM instance is a concession for the book, but not
-necessarily a sound engineering choice for a real language implementation. If
-you're building a VM that's designed to be embedded in other host applications,
-it gives the host more flexibility if you *do* explicitly take a VM pointer
-and pass it around.
+정적 VM 인스턴스를 갖는 선택은 책을 위한 타협이지만, 실제 언어 구현을 위한 건전한 엔지니어링 선택은 아닐 수 있습니다. 다른 호스트 애플리케이션에 내장되도록 설계된 VM을 구축하는 경우, VM 포인터를 명시적으로 가져와 전달하면 호스트에 더 많은 유연성을 제공합니다.
 
-That way, the host app can control when and where memory for the VM is
-allocated, run multiple VMs in parallel, etc.
+그렇게 하면 호스트 앱은 VM을 위한 메모리가 언제 어디서 할당되는지 제어하고, 여러 VM을 병렬로 실행하는 등의 작업을 수행할 수 있습니다.
 
-What I'm doing here is a global variable, and [everything bad you've heard about
-global variables][global] is still true when programming in the large. But when
-keeping things small for a book...
+제가 여기서 하는 것은 전역 변수이며, [전역 변수에 대해 들어본 모든 나쁜 점][global]은 대규모 프로그래밍에서도 여전히 사실입니다. 하지만 책을 위해 작게 유지할 때는...
 
 [global]: http://gameprogrammingpatterns.com/singleton.html
 
 </aside>
 
-Before we start pumping fun code into our VM, let's go ahead and wire it up to
-the interpreter's main entrypoint.
+VM에 재미있는 코드를 넣기 전에, 인터프리터의 주 진입점에 연결해 보겠습니다.
 
 ^code main-init-vm (1 before, 1 after)
 
-We spin up the VM when the interpreter first starts. Then when we're about to
-exit, we wind it down.
+인터프리터가 처음 시작될 때 VM을 가동합니다. 그런 다음 종료하기 직전에 종료합니다.
 
 ^code main-free-vm (1 before, 1 after)
 
-One last ceremonial obligation:
+마지막 의례적인 의무 하나:
 
 ^code main-include-vm (1 before, 2 after)
 
-Now when you run clox, it starts up the VM before it creates that hand-authored
-chunk from the [last chapter][]. The VM is ready and waiting, so let's teach it
-to do something.
+이제 clox를 실행하면, [지난 챕터][]에서 직접 작성한 청크를 만들기 전에 VM을 시작합니다. VM은 준비되어 기다리고 있으니, 무언가를 하도록 가르쳐 봅시다.
 
 [last chapter]: chunks-of-bytecode.html#disassembling-chunks
 
-### Executing instructions
-
-The VM springs into action when we command it to interpret a chunk of bytecode.
+### 명령어 실행
+우리가 바이트코드 청크를 해석하라고 명령하면 VM이 작동하기 시작합니다.
 
 ^code main-interpret (1 before, 1 after)
 
-This function is the main entrypoint into the VM. It's declared like so:
+이 함수는 VM으로 들어가는 주 진입점입니다. 다음과 같이 선언됩니다:
 
 ^code interpret-h (1 before, 2 after)
 
-The VM runs the chunk and then responds with a value from this enum:
+VM은 청크를 실행한 다음 이 열거형의 값으로 응답합니다:
 
 ^code interpret-result (2 before, 2 after)
 
-We aren't using the result yet, but when we have a compiler that reports static
-errors and a VM that detects runtime errors, the interpreter will use this to
-know how to set the exit code of the process.
+아직 결과를 사용하고 있지는 않지만, 정적 오류를 보고하는 컴파일러와 런타임 오류를 감지하는 VM이 생기면, 인터프리터는 이것을 사용하여 프로세스의 종료 코드를 설정하는 방법을 알게 될 것입니다.
 
-We're inching towards some actual implementation.
+우리는 실제 구현에 조금씩 다가가고 있습니다.
 
 ^code interpret
 
-First, we store the chunk being executed in the VM. Then we call `run()`, an
-internal helper function that actually runs the bytecode instructions. Between
-those two parts is an intriguing line. What is this `ip` business?
+먼저, 실행 중인 청크를 VM에 저장합니다. 그런 다음 실제로 바이트코드 명령어를 실행하는 내부 헬퍼 함수인 `run()`을 호출합니다. 이 두 부분 사이에는 흥미로운 줄이 있습니다. 이 `ip`는 무엇일까요?
 
-As the VM works its way through the bytecode, it keeps track of where it is --
-the location of the instruction currently being executed. We don't use a <span
-name="local">local</span> variable inside `run()` for this because eventually
-other functions will need to access it. Instead, we store it as a field in VM.
+VM이 바이트코드를 처리하면서, 현재 위치, 즉 현재 실행 중인 명령어의 위치를 추적합니다. `run()` 내에서 <span
+name="local">지역</span> 변수를 사용하지 않는 이유는 결국 다른 함수에서 접근해야 하기 때문입니다. 대신, VM의 필드로 저장합니다.
 
 <aside name="local">
 
-If we were trying to squeeze every ounce of speed out of our bytecode
-interpreter, we would store `ip` in a local variable. It gets modified so often
-during execution that we want the C compiler to keep it in a register.
+만약 우리가 바이트코드 인터프리터에서 속도를 최대한 짜내려고 한다면, `ip`를 지역 변수에 저장할 것입니다. 실행 중에 너무 자주 수정되기 때문에 C 컴파일러가 레지스터에 보관하도록 하고 싶을 것입니다.
 
 </aside>
 
 ^code ip (2 before, 1 after)
 
-Its type is a byte pointer. We use an actual real C pointer pointing right into
-the middle of the bytecode array instead of something like an integer index
-because it's faster to dereference a pointer than look up an element in an array
-by index.
+그것의 타입은 바이트 포인터입니다. 우리는 정수 인덱스와 같은 것 대신 바이트코드 배열의 중간을 직접 가리키는 실제 C 포인터를 사용하는데, 이는 포인터를 역참조하는 것이 인덱스로 배열의 요소를 찾는 것보다 빠르기 때문입니다.
 
-The name "IP" is traditional, and -- unlike many traditional names in CS --
-actually makes sense: it's an **[instruction pointer][ip]**. Almost every
-instruction set in the <span name="ip">world</span>, real and virtual, has a
-register or variable like this.
+"IP"라는 이름은 전통적이며, CS의 많은 전통적인 이름과 달리 실제로 의미가 있습니다: **[명령어 포인터][ip]**입니다. 실제 및 가상 <span name="ip">세계</span>의 거의 모든 명령어 세트에는 이와 같은 레지스터나 변수가 있습니다.
 
 [ip]: https://en.wikipedia.org/wiki/Program_counter
 
 <aside name="ip">
 
-x86, x64, and the CLR call it "IP". 68k, PowerPC, ARM, p-code, and the JVM call
-it "PC", for **program counter**.
+x86, x64, 그리고 CLR은 "IP"라고 부릅니다. 68k, PowerPC, ARM, p-code, 그리고 JVM은 **프로그램 카운터**의 약자인 "PC"라고 부릅니다.
 
 </aside>
 
-We initialize `ip` by pointing it at the first byte of code in the chunk. We
-haven't executed that instruction yet, so `ip` points to the instruction *about
-to be executed*. This will be true during the entire time the VM is running: the
-IP always points to the next instruction, not the one currently being handled.
+우리는 `ip`를 청크의 코드 첫 바이트를 가리키도록 초기화합니다. 아직 그 명령어를 실행하지 않았으므로, `ip`는 *실행될* 명령어를 가리킵니다. 이것은 VM이 실행되는 내내 사실일 것입니다: IP는 항상 현재 처리 중인 명령어가 아닌 다음 명령어를 가리킵니다.
 
-The real fun happens in `run`().
+진정한 재미는 `run`()에서 일어납니다.
 
 ^code run
 
-This is the single most <span name="important">important</span> function in all
-of clox, by far. When the interpreter executes a user's program, it will spend
-something like 90% of its time inside `run()`. It is the beating heart of the
-VM.
+이것은 clox 전체에서 단연코 가장 <span name="important">중요한</span> 함수입니다. 인터프리터가 사용자 프로그램을 실행할 때, 시간의 90% 정도를 `run()` 안에서 보낼 것입니다. 이것은 VM의 심장입니다.
 
 <aside name="important">
 
-Or, at least, it *will* be in a few chapters when it has enough content to be
-useful. Right now, it's not exactly a wonder of software wizardry.
+아니면, 적어도, 몇 챕터 후에 유용한 내용을 충분히 갖게 되면 그렇게 될 것입니다. 지금 당장은 소프트웨어 마법의 경이로움이라고 할 수는 없습니다.
 
 </aside>
 
-Despite that dramatic intro, it's conceptually pretty simple. We have an outer
-loop that goes and goes. Each turn through that loop, we read and execute a
-single bytecode instruction.
+그 극적인 소개에도 불구하고, 개념적으로는 꽤 간단합니다. 계속해서 돌아가는 외부 루프가 있습니다. 그 루프를 돌 때마다, 우리는 단일 바이트코드 명령어를 읽고 실행합니다.
 
-To process an instruction, we first figure out what kind of instruction we're
-dealing with. The `READ_BYTE` macro reads the byte currently pointed at by `ip`
-and then <span name="next">advances</span> the instruction pointer. The first
-byte of any instruction is the opcode. Given a numeric opcode, we need to get to
-the right C code that implements that instruction's semantics. This process is
-called **decoding** or **dispatching** the instruction.
+명령어를 처리하기 위해, 먼저 어떤 종류의 명령어를 다루고 있는지 파악합니다. `READ_BYTE` 매크로는 `ip`가 현재 가리키고 있는 바이트를 읽고 명령어 포인터를 <span name="next">진행시킵니다</span>. 모든 명령어의 첫 바이트는 옵코드입니다. 숫자 옵코드가 주어지면, 그 명령어의 의미를 구현하는 올바른 C 코드로 가야 합니다. 이 과정을 명령어 **디코딩** 또는 **디스패칭**이라고 합니다.
 
 <aside name="next">
 
-Note that `ip` advances as soon as we read the opcode, before we've actually
-started executing the instruction. So, again, `ip` points to the *next*
-byte of code to be used.
+`ip`는 옵코드를 읽자마자, 실제로 명령어를 실행하기 전에 진행된다는 점에 유의하세요. 그래서 다시 말하지만, `ip`는 사용될 *다음* 코드 바이트를 가리킵니다.
 
 </aside>
 
-We do that process for every single instruction, every single time one is
-executed, so this is the most performance critical part of the entire virtual
-machine. Programming language lore is filled with <span
-name="dispatch">clever</span> techniques to do bytecode dispatch efficiently,
-going all the way back to the early days of computers.
+우리는 모든 단일 명령어에 대해, 실행될 때마다 그 과정을 수행하므로, 이것은 전체 가상 머신에서 가장 성능이 중요한 부분입니다. 프로그래밍 언어의 전설에는 컴퓨터 초기 시절로 거슬러 올라가 바이트코드 디스패치를 효율적으로 수행하는 <span
+name="dispatch">영리한</span> 기술들로 가득 차 있습니다.
 
 <aside name="dispatch">
 
-If you want to learn some of these techniques, look up "direct threaded code",
-"jump table", and "computed goto".
+이러한 기술 중 일부를 배우고 싶다면, "직접 스레드 코드", "점프 테이블", "계산된 goto"를 찾아보세요.
 
 </aside>
 
-Alas, the fastest solutions require either non-standard extensions to C, or
-handwritten assembly code. For clox, we'll keep it simple. Just like our
-disassembler, we have a single giant `switch` statement with a case for each
-opcode. The body of each case implements that opcode's behavior.
+아아, 가장 빠른 해결책은 C에 대한 비표준 확장을 사용하거나 직접 작성한 어셈블리 코드를 필요로 합니다. clox의 경우, 간단하게 유지할 것입니다. 우리의 디스어셈블러와 마찬가지로, 각 옵코드에 대한 case가 있는 거대한 `switch` 문 하나를 가지고 있습니다. 각 case의 본문은 해당 옵코드의 동작을 구현합니다.
 
-So far, we handle only a single instruction, `OP_RETURN`, and the only thing it
-does is exit the loop entirely. Eventually, that instruction will be used to
-return from the current Lox function, but we don't have functions yet, so we'll
-repurpose it temporarily to end the execution.
+지금까지는 단일 명령어인 `OP_RETURN`만 처리하며, 이것이 하는 유일한 일은 루프를 완전히 종료하는 것입니다. 결국, 그 명령어는 현재 Lox 함수에서 반환하는 데 사용될 것이지만, 아직 함수가 없으므로 실행을 종료하기 위해 일시적으로 용도를 변경할 것입니다.
 
-Let's go ahead and support our one other instruction.
+다른 하나의 명령어를 지원해 봅시다.
 
 ^code op-constant (1 before, 1 after)
 
-We don't have enough machinery in place yet to do anything useful with a
-constant. For now, we'll just print it out so we interpreter hackers can see
-what's going on inside our VM. That call to `printf()` necessitates an include.
+상수로 유용한 작업을 수행하기에는 아직 충분한 장치가 마련되어 있지 않습니다. 지금은 우리 인터프리터 해커들이 VM 내부에서 무슨 일이 일어나고 있는지 볼 수 있도록 그냥 출력할 것입니다. `printf()` 호출은 include를 필요로 합니다.
 
 ^code vm-include-stdio (1 after)
 
-We also have a new macro to define.
+정의할 새로운 매크로도 있습니다.
 
 ^code read-constant (1 before, 2 after)
 
-`READ_CONSTANT()` reads the next byte from the bytecode, treats the resulting
-number as an index, and looks up the corresponding Value in the chunk's constant
-table. In later chapters, we'll add a few more instructions with operands that
-refer to constants, so we're setting up this helper macro now.
+`READ_CONSTANT()`는 바이트코드에서 다음 바이트를 읽고, 결과 숫자를 인덱스로 취급하여 청크의 상수 테이블에서 해당 값을 찾습니다. 나중 챕터에서는 상수를 참조하는 피연산자를 가진 몇 가지 명령어를 더 추가할 것이므로, 지금 이 헬퍼 매크로를 설정하고 있습니다.
 
-Like the previous `READ_BYTE` macro, `READ_CONSTANT` is only used inside
-`run()`. To make that scoping more explicit, the macro definitions themselves
-are confined to that function. We <span name="macro">define</span> them at the
-beginning and -- because we care -- undefine them at the end.
+이전 `READ_BYTE` 매크로와 마찬가지로, `READ_CONSTANT`는 `run()` 내부에서만 사용됩니다. 그 범위를 더 명시적으로 만들기 위해, 매크로 정의 자체는 해당 함수에 국한됩니다. 우리는 처음에 그것들을 <span name="macro">정의</span>하고 -- 우리가 신경 쓰기 때문에 -- 끝에서 정의를 해제합니다.
 
 ^code undef-read-constant (1 before, 1 after)
 
 <aside name="macro">
 
-Undefining these macros explicitly might seem needlessly fastidious, but C tends
-to punish sloppy users, and the C preprocessor doubly so.
+이러한 매크로를 명시적으로 정의 해제하는 것은 불필요하게 까다로워 보일 수 있지만, C는 부주의한 사용자를 벌하는 경향이 있으며, C 전처리기는 두 배로 그렇습니다.
 
 </aside>
 
-### Execution tracing
+### 실행 추적
+지금 clox를 실행하면, 지난 챕터에서 직접 작성한 청크를 실행하고 터미널에 `1.2`를 출력합니다. 작동하는 것을 볼 수 있지만, 이는 `OP_CONSTANT` 구현에 값을 기록하는 임시 코드가 있기 때문입니다. 그 명령어가 해야 할 일을 하고 그 상수를 소비하려는 다른 작업으로 전달하게 되면, VM은 블랙박스가 될 것입니다. 이는 VM 구현자로서 우리의 삶을 더 어렵게 만듭니다.
 
-If you run clox now, it executes the chunk we hand-authored in the last chapter
-and spits out `1.2` to your terminal. We can see that it's working, but that's
-only because our implementation of `OP_CONSTANT` has temporary code to log the
-value. Once that instruction is doing what it's supposed to do and plumbing that
-constant along to other operations that want to consume it, the VM will become a
-black box. That makes our lives as VM implementers harder.
-
-To help ourselves out, now is a good time to add some diagnostic logging to the
-VM like we did with chunks themselves. In fact, we'll even reuse the same code.
-We don't want this logging enabled all the time -- it's just for us VM hackers,
-not Lox users -- so first we create a flag to hide it behind.
+스스로를 돕기 위해, 지금은 청크 자체에 했던 것처럼 VM에 진단 로깅을 추가하기에 좋은 시기입니다. 사실, 같은 코드를 재사용할 것입니다. 이 로깅이 항상 활성화되기를 원하지는 않습니다 -- 이것은 Lox 사용자가 아닌 우리 VM 해커들을 위한 것이므로 -- 먼저 그것을 숨길 플래그를 만듭니다.
 
 ^code define-debug-trace (1 before, 2 after)
 
-When this flag is defined, the VM disassembles and prints each instruction right
-before executing it. Where our previous disassembler walked an entire chunk
-once, statically, this disassembles instructions dynamically, on the fly.
+이 플래그가 정의되면, VM은 각 명령어를 실행하기 직전에 디스어셈블하고 출력합니다. 이전 디스어셈블러가 전체 청크를 한 번 정적으로 순회했던 것과 달리, 이것은 동적으로, 즉석에서 명령어를 디스어셈블합니다.
 
 ^code trace-execution (1 before, 1 after)
 
-Since `disassembleInstruction()` takes an integer byte *offset* and we store the
-current instruction reference as a direct pointer, we first do a little pointer
-math to convert `ip` back to a relative offset from the beginning of the
-bytecode. Then we disassemble the instruction that begins at that byte.
+`disassembleInstruction()`은 정수 바이트 *오프셋*을 받고 우리는 현재 명령어 참조를 직접 포인터로 저장하므로, 먼저 약간의 포인터 연산을 수행하여 `ip`를 바이트코드 시작 부분으로부터의 상대 오프셋으로 다시 변환합니다. 그런 다음 해당 바이트에서 시작하는 명령어를 디스어셈블합니다.
 
-As ever, we need to bring in the declaration of the function before we can call
-it.
+언제나처럼, 함수를 호출하기 전에 함수의 선언을 가져와야 합니다.
 
 ^code vm-include-debug (1 before, 1 after)
 
-I know this code isn't super impressive so far -- it's literally a switch
-statement wrapped in a `for` loop but, believe it or not, this is one of the two
-major components of our VM. With this, we can imperatively execute instructions.
-Its simplicity is a virtue -- the less work it does, the faster it can do it.
-Contrast this with all of the complexity and overhead we had in jlox with the
-Visitor pattern for walking the AST.
+이 코드가 지금까지 그다지 인상적이지 않다는 것을 압니다 -- 말 그대로 `for` 루프로 감싸인 switch 문이지만, 믿거나 말거나, 이것은 우리 VM의 두 가지 주요 구성 요소 중 하나입니다. 이것으로, 우리는 명령적으로 명령어를 실행할 수 있습니다. 그 단순함은 미덕입니다 -- 하는 일이 적을수록 더 빨리 할 수 있습니다. 이것을 jlox에서 AST를 순회하기 위해 사용했던 방문자 패턴의 모든 복잡성과 오버헤드와 대조해 보십시오.
 
-## A Value Stack Manipulator
-
-In addition to imperative side effects, Lox has expressions that produce,
-modify, and consume values. Thus, our compiled bytecode needs a way to shuttle
-values around between the different instructions that need them. For example:
+## 값 스택 조작기
+명령적 부수 효과 외에도, Lox는 값을 생성, 수정 및 소비하는 표현식을 가지고 있습니다. 따라서, 컴파일된 바이트코드는 값을 필요로 하는 다른 명령어들 사이에서 값을 전달할 방법이 필요합니다. 예를 들어:
 
 ```lox
 print 3 - 2;
 ```
 
-We obviously need instructions for the constants 3 and 2, the `print` statement,
-and the subtraction. But how does the subtraction instruction know that 3 is
-the <span name="word">minuend</span> and 2 is the subtrahend? How does the print
-instruction know to print the result of that?
+분명히 상수 3과 2, `print` 문, 그리고 뺄셈을 위한 명령어가 필요합니다. 하지만 뺄셈 명령어는 3이 <span name="word">피감수</span>이고 2가 감수라는 것을 어떻게 알까요? print 명령어는 그 결과를 출력해야 한다는 것을 어떻게 알까요?
 
 <aside name="word">
 
-Yes, I did have to look up "subtrahend" and "minuend" in a dictionary. But
-aren't they delightful words? "Minuend" sounds like a kind of Elizabethan dance
-and "subtrahend" might be some sort of underground Paleolithic monument.
+네, 사전에서 "감수"와 "피감수"를 찾아봐야 했습니다. 하지만 정말 멋진 단어 아닌가요? "피감수"는 엘리자베스 시대의 춤 종류처럼 들리고 "감수"는 구석기 시대의 지하 기념물 같은 것일지도 모릅니다.
 
 </aside>
 
-To put a finer point on it, look at this thing right here:
+더 자세히 설명하기 위해, 바로 여기 이것을 보세요:
 
 ```lox
 fun echo(n) {
@@ -313,137 +201,79 @@ fun echo(n) {
 print echo(echo(1) + echo(2)) + echo(echo(4) + echo(5));
 ```
 
-I wrapped each subexpression in a call to `echo()` that prints and returns its
-argument. That side effect means we can see the exact order of operations.
+각 하위 표현식을 인수를 출력하고 반환하는 `echo()` 호출로 감쌌습니다. 그 부수 효과는 우리가 정확한 연산 순서를 볼 수 있다는 것을 의미합니다.
 
-Don't worry about the VM for a minute. Think about just the semantics of Lox
-itself. The operands to an arithmetic operator obviously need to be evaluated
-before we can perform the operation itself. (It's pretty hard to add `a + b` if
-you don't know what `a` and `b` are.) Also, when we implemented expressions in
-jlox, we <span name="undefined">decided</span> that the left operand must be
-evaluated before the right.
+잠시 VM에 대해 걱정하지 마세요. Lox 자체의 의미론에 대해서만 생각해 보세요. 산술 연산자의 피연산자는 연산 자체를 수행하기 전에 분명히 평가되어야 합니다. (`a`와 `b`가 무엇인지 모르면 `a + b`를 더하기가 꽤 어렵습니다.) 또한, jlox에서 표현식을 구현할 때, 우리는 왼쪽 피연산자가 오른쪽보다 먼저 평가되어야 한다고 <span name="undefined">결정했습니다</span>.
 
 <aside name="undefined">
 
-We could have left evaluation order unspecified and let each implementation
-decide. That leaves the door open for optimizing compilers to reorder arithmetic
-expressions for efficiency, even in cases where the operands have visible side
-effects. C and Scheme leave evaluation order unspecified. Java specifies
-left-to-right evaluation like we do for Lox.
+평가 순서를 명시하지 않고 각 구현이 결정하도록 할 수도 있었습니다. 이는 최적화 컴파일러가 피연산자에 가시적인 부수 효과가 있는 경우에도 효율성을 위해 산술 표현식의 순서를 변경할 수 있는 여지를 남깁니다. C와 Scheme은 평가 순서를 명시하지 않습니다. Java는 Lox와 마찬가지로 왼쪽에서 오른쪽으로의 평가를 지정합니다.
 
-I think nailing down stuff like this is generally better for users. When
-expressions are not evaluated in the order users intuit -- possibly in different
-orders across different implementations! -- it can be a burning hellscape of
-pain to figure out what's going on.
+이런 것들을 명확히 하는 것이 일반적으로 사용자에게 더 좋다고 생각합니다. 표현식이 사용자가 직관적으로 생각하는 순서대로 평가되지 않을 때 -- 아마도 다른 구현에서는 다른 순서로! -- 무슨 일이 일어나고 있는지 파악하는 것은 고통의 지옥이 될 수 있습니다.
 
 </aside>
 
-Here is the syntax tree for the `print` statement:
+다음은 `print` 문의 구문 트리입니다:
 
-<img src="image/a-virtual-machine/ast.png" alt="The AST for the example
-statement, with numbers marking the order that the nodes are evaluated." />
+<img src="image/a-virtual-machine/ast.png" alt="예제 문의 AST, 노드가 평가되는 순서를 나타내는 숫자가 있음." />
 
-Given left-to-right evaluation, and the way the expressions are nested, any
-correct Lox implementation *must* print these numbers in this order:
+왼쪽에서 오른쪽으로의 평가와 표현식이 중첩된 방식을 감안할 때, 모든 올바른 Lox 구현은 *반드시* 이 숫자들을 이 순서대로 출력해야 합니다:
 
 ```text
-1  // from echo(1)
-2  // from echo(2)
-3  // from echo(1 + 2)
-4  // from echo(4)
-5  // from echo(5)
-9  // from echo(4 + 5)
-12 // from print 3 + 9
+1  // echo(1)에서
+2  // echo(2)에서
+3  // echo(1 + 2)에서
+4  // echo(4)에서
+5  // echo(5)에서
+9  // echo(4 + 5)에서
+12 // print 3 + 9에서
 ```
 
-Our old jlox interpreter accomplishes this by recursively traversing the AST. It
-does a postorder traversal. First it recurses down the left operand branch,
-then the right operand, then finally it evaluates the node itself.
+우리의 오래된 jlox 인터프리터는 AST를 재귀적으로 순회하여 이를 달성합니다. 후위 순회를 수행합니다. 먼저 왼쪽 피연산자 분기로 재귀적으로 내려가고, 그 다음 오른쪽 피연산자, 마지막으로 노드 자체를 평가합니다.
 
-After evaluating the left operand, jlox needs to store that result somewhere
-temporarily while it's busy traversing down through the right operand tree. We
-use a local variable in Java for that. Our recursive tree-walk interpreter
-creates a unique Java call frame for each node being evaluated, so we could have
-as many of these local variables as we needed.
+왼쪽 피연산자를 평가한 후, jlox는 오른쪽 피연산자 트리를 순회하는 동안 그 결과를 어딘가에 임시로 저장해야 합니다. 이를 위해 Java에서 지역 변수를 사용합니다. 우리의 재귀적 트리 순회 인터프리터는 평가되는 각 노드에 대해 고유한 Java 호출 프레임을 생성하므로, 필요한 만큼 이러한 지역 변수를 가질 수 있었습니다.
 
-In clox, our `run()` function is not recursive -- the nested expression tree is
-flattened out into a linear series of instructions. We don't have the luxury of
-using C local variables, so how and where should we store these temporary
-values? You can probably <span name="guess">guess</span> already, but I want to
-really drill into this because it's an aspect of programming that we take for
-granted, but we rarely learn *why* computers are architected this way.
+clox에서, 우리의 `run()` 함수는 재귀적이지 않습니다 -- 중첩된 표현식 트리는 선형적인 명령어 시리즈로 평탄화됩니다. 우리는 C 지역 변수를 사용하는 사치를 누릴 수 없으므로, 이러한 임시 값들을 어떻게 그리고 어디에 저장해야 할까요? 아마 이미 <span name="guess">추측</span>할 수 있겠지만, 이것은 우리가 당연하게 여기지만 컴퓨터가 왜 이런 방식으로 설계되었는지 거의 배우지 않는 프로그래밍의 한 측면이기 때문에 정말로 깊이 파고들고 싶습니다.
 
 <aside name="guess">
 
-Hint: it's in the name of this section, and it's how Java and C manage recursive
-calls to functions.
+힌트: 이 섹션의 이름에 있고, Java와 C가 함수의 재귀 호출을 관리하는 방식입니다.
 
 </aside>
 
-Let's do a weird exercise. We'll walk through the execution of the above program
-a step at a time:
+이상한 연습을 해봅시다. 위 프로그램의 실행을 한 단계씩 따라가 보겠습니다:
 
-<img src="image/a-virtual-machine/bars.png" alt="The series of instructions with
-bars showing which numbers need to be preserved across which instructions." />
+<img src="image/a-virtual-machine/bars.png" alt="어떤 명령어를 가로질러 어떤 숫자를 보존해야 하는지를 보여주는 막대가 있는 명령어 시리즈." />
 
-On the left are the steps of code. On the right are the values we're tracking.
-Each bar represents a number. It starts when the value is first produced --
-either a constant or the result of an addition. The length of the bar tracks
-when a previously produced value needs to be kept around, and it ends when that
-value finally gets consumed by an operation.
+왼쪽에는 코드 단계가 있습니다. 오른쪽에는 우리가 추적하는 값들이 있습니다. 각 막대는 숫자를 나타냅니다. 값이 처음 생성될 때 시작됩니다 -- 상수이거나 덧셈의 결과입니다. 막대의 길이는 이전에 생성된 값을 유지해야 할 때를 추적하고, 그 값이 마침내 연산에 의해 소비될 때 끝납니다.
 
-As you step through, you see values appear and then later get eaten. The
-longest-lived ones are the values produced from the left-hand side of an
-addition. Those stick around while we work through the right-hand operand
-expression.
+단계를 진행하면서, 값들이 나타났다가 나중에 사라지는 것을 볼 수 있습니다. 가장 오래 살아남는 것들은 덧셈의 왼쪽에서 생성된 값들입니다. 그것들은 우리가 오른쪽 피연산자 표현식을 처리하는 동안 남아 있습니다.
 
-In the above diagram, I gave each unique number its own visual column. Let's be
-a little more parsimonious. Once a number is consumed, we allow its column to be
-reused for another later value. In other words, we take all of those gaps
-up there and fill them in, pushing in numbers from the right:
+위 다이어그램에서, 각 고유한 숫자에 고유한 시각적 열을 부여했습니다. 좀 더 인색해져 봅시다. 숫자가 소비되면, 그 열을 나중의 다른 값을 위해 재사용하도록 허용합니다. 즉, 저 위의 모든 간격을 가져와 채우고, 오른쪽에서 숫자를 밀어 넣습니다:
 
-<img src="image/a-virtual-machine/bars-stacked.png" alt="Like the previous
-diagram, but with number bars pushed to the left, forming a stack." />
+<img src="image/a-virtual-machine/bars-stacked.png" alt="이전 다이어그램과 같지만, 숫자 막대가 왼쪽으로 밀려 스택을 형성함." />
 
-There's some interesting stuff going on here. When we shift everything over,
-each number still manages to stay in a single column for its entire life. Also,
-there are no gaps left. In other words, whenever a number appears earlier than
-another, then it will live at least as long as that second one. The first number
-to appear is the last to be consumed. Hmm... last-in, first-out... why, that's a
-<span name="pancakes">stack</span>!
+여기서 흥미로운 일이 벌어지고 있습니다. 모든 것을 옮기면, 각 숫자는 평생 동안 단일 열에 머물러 있습니다. 또한, 남은 간격이 없습니다. 즉, 어떤 숫자가 다른 숫자보다 먼저 나타나면, 그 두 번째 숫자만큼은 오래 살아남을 것입니다. 가장 먼저 나타난 숫자가 가장 마지막에 소비됩니다. 흠... 후입선출... 왜, 그건 <span name="pancakes">스택</span>이군요!
 
 <aside name="pancakes">
 
-This is also a stack:
+이것도 스택입니다:
 
-<img src="image/a-virtual-machine/pancakes.png" alt="A stack... of pancakes." />
+<img src="image/a-virtual-machine/pancakes.png" alt="팬케이크... 스택." />
 
 </aside>
 
-In the second diagram, each time we introduce a number, we push it onto the
-stack from the right. When numbers are consumed, they are always popped off from
-rightmost to left.
+두 번째 다이어그램에서, 숫자를 도입할 때마다 오른쪽에서 스택에 푸시합니다. 숫자가 소비될 때, 항상 가장 오른쪽에서 왼쪽으로 팝됩니다.
 
-Since the temporary values we need to track naturally have stack-like behavior,
-our VM will use a stack to manage them. When an instruction "produces" a value,
-it pushes it onto the stack. When it needs to consume one or more values, it
-gets them by popping them off the stack.
+우리가 추적해야 하는 임시 값들은 자연스럽게 스택과 같은 동작을 하므로, 우리 VM은 그것들을 관리하기 위해 스택을 사용할 것입니다. 명령어가 값을 "생성"할 때, 스택에 푸시합니다. 하나 이상의 값을 소비해야 할 때, 스택에서 팝하여 가져옵니다.
 
-### The VM's Stack
+### VM의 스택
 
-Maybe this doesn't seem like a revelation, but I *love* stack-based VMs. When
-you first see a magic trick, it feels like something actually magical. But then
-you learn how it works -- usually some mechanical gimmick or misdirection -- and
-the sense of wonder evaporates. There are a <span name="wonder">couple</span> of
-ideas in computer science where even after I pulled them apart and learned all
-the ins and outs, some of the initial sparkle remained. Stack-based VMs are one
-of those.
+이것이 계시처럼 보이지 않을 수도 있지만, 저는 스택 기반 VM을 *사랑합니다*. 마술을 처음 볼 때, 정말 마법 같은 느낌이 듭니다. 하지만 그것이 어떻게 작동하는지 배우면 -- 보통 어떤 기계적인 장치나 속임수 -- 경이감은 사라집니다. 컴퓨터 과학에는 제가 그것들을 분해하고 모든 것을 배운 후에도 초기 반짝임이 남아있는 <span name="wonder">몇 가지</span> 아이디어가 있습니다. 스택 기반 VM이 그 중 하나입니다.
 
 <aside name="wonder">
 
-Heaps -- [the data structure][heap], not [the memory management thing][heap mem]
--- are another. And Vaughan Pratt's top-down operator precedence parsing scheme,
-which we'll learn about [in due time][pratt].
+힙 -- [데이터 구조][heap]이지, [메모리 관리][heap mem]가 아닙니다 -- 도 또 다른 것입니다. 그리고 본 프랫의 하향식 연산자 우선순위 파싱 방식도 있는데, [때가 되면][pratt] 배울 것입니다.
 
 [heap]: https://en.wikipedia.org/wiki/Heap_(data_structure)
 [heap mem]: https://en.wikipedia.org/wiki/Memory_management#HEAP
@@ -451,273 +281,185 @@ which we'll learn about [in due time][pratt].
 
 </aside>
 
-As you'll see in this chapter, executing instructions in a stack-based VM is
-dead <span name="cheat">simple</span>. In later chapters, you'll also discover
-that compiling a source language to a stack-based instruction set is a piece of
-cake. And yet, this architecture is fast enough to be used by production
-language implementations. It almost feels like cheating at the programming
-language game.
+이 챕터에서 보게 되겠지만, 스택 기반 VM에서 명령어를 실행하는 것은 정말 <span name="cheat">간단합니다</span>. 나중 챕터에서는 소스 언어를 스택 기반 명령어 세트로 컴파일하는 것이 식은 죽 먹기라는 것도 발견하게 될 것입니다. 그럼에도 불구하고, 이 아키텍처는 프로덕션 언어 구현에서 사용될 만큼 충분히 빠릅니다. 마치 프로그래밍 언어 게임에서 속임수를 쓰는 것 같은 느낌이 듭니다.
 
 <aside name="cheat">
 
-To take a bit of the sheen off: stack-based interpreters aren't a silver bullet.
-They're often *adequate*, but modern implementations of the JVM, the CLR, and
-JavaScript all use sophisticated [just-in-time compilation][jit] pipelines to
-generate *much* faster native code on the fly.
+광택을 약간 벗겨내자면: 스택 기반 인터프리터가 만병통치약은 아닙니다. 종종 *적절하지만*, JVM, CLR, JavaScript의 현대적인 구현은 모두 정교한 [JIT(Just-In-Time) 컴파일][jit] 파이프라인을 사용하여 즉석에서 *훨씬* 빠른 네이티브 코드를 생성합니다.
 
 [jit]: https://en.wikipedia.org/wiki/Just-in-time_compilation
 
 </aside>
 
-Alrighty, it's codin' time! Here's the stack:
+자, 코딩 시간입니다! 여기 스택이 있습니다:
 
 ^code vm-stack (3 before, 1 after)
 
-We implement the stack semantics ourselves on top of a raw C array. The bottom
-of the stack -- the first value pushed and the last to be popped -- is at
-element zero in the array, and later pushed values follow it. If we push the
-letters of "crepe" -- my favorite stackable breakfast item -- onto the stack, in
-order, the resulting C array looks like this:
+우리는 원시 C 배열 위에 직접 스택 의미론을 구현합니다. 스택의 맨 아래 -- 처음 푸시되고 마지막에 팝되는 값 -- 는 배열의 0번 요소에 있으며, 나중에 푸시된 값들이 그 뒤를 따릅니다. 만약 우리가 "crepe" -- 제가 가장 좋아하는 쌓을 수 있는 아침 식사 항목 -- 의 글자들을 순서대로 스택에 푸시하면, 결과 C 배열은 다음과 같습니다:
 
-<img src="image/a-virtual-machine/array.png" alt="An array containing the
-letters in 'crepe' in order starting at element 0." />
+<img src="image/a-virtual-machine/array.png" alt="0번 요소부터 순서대로 'crepe'의 글자를 포함하는 배열." />
 
-Since the stack grows and shrinks as values are pushed and popped, we need to
-track where the top of the stack is in the array. As with `ip`, we use a direct
-pointer instead of an integer index since it's faster to dereference the pointer
-than calculate the offset from the index each time we need it.
+값이 푸시되고 팝됨에 따라 스택이 커지고 작아지므로, 배열에서 스택의 맨 위가 어디인지 추적해야 합니다. `ip`와 마찬가지로, 포인터를 역참조하는 것이 매번 필요할 때마다 인덱스에서 오프셋을 계산하는 것보다 빠르기 때문에 정수 인덱스 대신 직접 포인터를 사용합니다.
 
-The pointer points at the array element just *past* the element containing the
-top value on the stack. That seems a little odd, but almost every implementation
-does this. It means we can indicate that the stack is empty by pointing at
-element zero in the array.
+포인터는 스택의 맨 위 값을 포함하는 요소 바로 *뒤*의 배열 요소를 가리킵니다. 약간 이상하게 보일 수 있지만, 거의 모든 구현이 이렇게 합니다. 이는 배열의 0번 요소를 가리켜 스택이 비어 있음을 나타낼 수 있다는 것을 의미합니다.
 
-<img src="image/a-virtual-machine/stack-empty.png" alt="An empty array with
-stackTop pointing at the first element." />
+<img src="image/a-virtual-machine/stack-empty.png" alt="stackTop이 첫 번째 요소를 가리키는 빈 배열." />
 
-If we pointed to the top element, then for an empty stack we'd need to point at
-element -1. That's <span name="defined">undefined</span> in C. As we push values
-onto the stack...
+만약 우리가 맨 위 요소를 가리켰다면, 빈 스택의 경우 -1번 요소를 가리켜야 할 것입니다. 그것은 C에서 <span name="defined">정의되지 않았습니다</span>. 스택에 값을 푸시하면서...
 
 <aside name="defined">
 
-What about when the stack is *full*, you ask, Clever Reader? The C standard is
-one step ahead of you. It *is* allowed and well-specified to have an array
-pointer that points just past the end of an array.
+스택이 *가득 찼을* 때는 어떨까요, 똑똑한 독자 여러분? C 표준은 여러분보다 한 발 앞서 있습니다. 배열의 끝 바로 뒤를 가리키는 배열 포인터를 갖는 것은 허용되고 잘 명시되어 있습니다.
 
 </aside>
 
-<img src="image/a-virtual-machine/stack-c.png" alt="An array with 'c' at element
-zero." />
+<img src="image/a-virtual-machine/stack-c.png" alt="0번 요소에 'c'가 있는 배열." />
 
-...`stackTop` always points just past the last item.
+...`stackTop`은 항상 마지막 항목 바로 뒤를 가리킵니다.
 
-<img src="image/a-virtual-machine/stack-crepe.png" alt="An array with 'c', 'r',
-'e', 'p', and 'e' in the first five elements." />
+<img src="image/a-virtual-machine/stack-crepe.png" alt="처음 다섯 요소에 'c', 'r', 'e', 'p', 'e'가 있는 배열." />
 
-I remember it like this: `stackTop` points to where the next value to be pushed
-will go. The maximum number of values we can store on the stack (for now, at
-least) is:
+저는 이렇게 기억합니다: `stackTop`은 다음에 푸시될 값이 갈 곳을 가리킵니다. 스택에 저장할 수 있는 최대 값의 수(적어도 지금은)는 다음과 같습니다:
 
 ^code stack-max (1 before, 2 after)
 
-Giving our VM a fixed stack size means it's possible for some sequence of
-instructions to push too many values and run out of stack space -- the classic
-"stack overflow". We could grow the stack dynamically as needed, but for now
-we'll keep it simple. Since VM uses Value, we need to include its declaration.
+VM에 고정된 스택 크기를 부여한다는 것은 일부 명령어 시퀀스가 너무 많은 값을 푸시하여 스택 공간이 부족해질 수 있다는 것을 의미합니다 -- 고전적인 "스택 오버플로"입니다. 필요에 따라 스택을 동적으로 늘릴 수 있지만, 지금은 간단하게 유지하겠습니다. VM은 Value를 사용하므로, 그 선언을 포함해야 합니다.
 
 ^code vm-include-value (1 before, 2 after)
 
-Now that VM has some interesting state, we get to initialize it.
+이제 VM에 흥미로운 상태가 생겼으니, 초기화해 봅시다.
 
 ^code call-reset-stack (1 before, 1 after)
 
-That uses this helper function:
+이 헬퍼 함수를 사용합니다:
 
 ^code reset-stack
 
-Since the stack array is declared directly inline in the VM struct, we don't
-need to allocate it. We don't even need to clear the unused cells in the
-array -- we simply won't access them until after values have been stored in
-them. The only initialization we need is to set `stackTop` to point to the
-beginning of the array to indicate that the stack is empty.
+스택 배열은 VM 구조체에 직접 인라인으로 선언되므로, 할당할 필요가 없습니다. 배열의 사용되지 않는 셀을 지울 필요조차 없습니다 -- 값이 저장된 후에야 접근할 것이기 때문입니다. 필요한 유일한 초기화는 `stackTop`이 배열의 시작을 가리키도록 설정하여 스택이 비어 있음을 나타내는 것입니다.
 
-The stack protocol supports two operations:
+스택 프로토콜은 두 가지 연산을 지원합니다:
 
 ^code push-pop (1 before, 2 after)
 
-You can push a new value onto the top of the stack, and you can pop the most
-recently pushed value back off. Here's the first function:
+새로운 값을 스택의 맨 위에 푸시할 수 있고, 가장 최근에 푸시된 값을 다시 팝할 수 있습니다. 여기 첫 번째 함수가 있습니다:
 
 ^code push
 
-If you're rusty on your C pointer syntax and operations, this is a good warm-up.
-The first line stores `value` in the array element at the top of the stack.
-Remember, `stackTop` points just *past* the last used element, at the next
-available one. This stores the value in that slot. Then we increment the pointer
-itself to point to the next unused slot in the array now that the previous slot
-is occupied.
+C 포인터 구문과 연산에 익숙하지 않다면, 이것은 좋은 워밍업입니다. 첫 번째 줄은 `value`를 스택의 맨 위에 있는 배열 요소에 저장합니다. 기억하세요, `stackTop`은 마지막으로 사용된 요소 바로 *뒤*, 다음 사용 가능한 요소를 가리킵니다. 이것은 그 슬롯에 값을 저장합니다. 그런 다음 이전 슬롯이 차지되었으므로 포인터 자체를 증가시켜 배열의 다음 사용되지 않는 슬롯을 가리키도록 합니다.
 
-Popping is the mirror image.
+팝핑은 거울 이미지입니다.
 
 ^code pop
 
-First, we move the stack pointer *back* to get to the most recent used slot in
-the array. Then we look up the value at that index and return it. We don't need
-to explicitly "remove" it from the array -- moving `stackTop` down is enough to
-mark that slot as no longer in use.
+먼저, 스택 포인터를 *뒤로* 이동하여 배열에서 가장 최근에 사용된 슬롯으로 갑니다. 그런 다음 해당 인덱스의 값을 찾아 반환합니다. 배열에서 명시적으로 "제거"할 필요는 없습니다 -- `stackTop`을 아래로 이동하는 것만으로도 해당 슬롯이 더 이상 사용되지 않음을 표시하기에 충분합니다.
 
-### Stack tracing
+### 스택 추적
+작동하는 스택이 있지만, 작동하는 것을 *보기*는 어렵습니다. 더 복잡한 명령어를 구현하고 더 큰 코드 조각을 컴파일하고 실행하기 시작하면, 그 배열에 많은 값이 채워지게 될 것입니다. 스택에 대한 가시성이 있다면 VM 해커로서의 우리의 삶이 더 쉬워질 것입니다.
 
-We have a working stack, but it's hard to *see* that it's working. When we start
-implementing more complex instructions and compiling and running larger pieces
-of code, we'll end up with a lot of values crammed into that array. It would
-make our lives as VM hackers easier if we had some visibility into the stack.
-
-To that end, whenever we're tracing execution, we'll also show the current
-contents of the stack before we interpret each instruction.
+이를 위해, 실행을 추적할 때마다 각 명령어를 해석하기 전에 스택의 현재 내용도 보여줄 것입니다.
 
 ^code trace-stack (1 before, 1 after)
 
-We loop, printing each value in the array, starting at the first (bottom of the
-stack) and ending when we reach the top. This lets us observe the effect of each
-instruction on the stack. The output is pretty verbose, but it's useful when
-we're surgically extracting a nasty bug from the bowels of the interpreter.
+우리는 루프를 돌며, 배열의 각 값을 출력합니다. 첫 번째(스택의 맨 아래)에서 시작하여 맨 위에 도달할 때 끝납니다. 이를 통해 각 명령어가 스택에 미치는 영향을 관찰할 수 있습니다. 출력은 꽤 장황하지만, 인터프리터의 깊은 곳에서 지독한 버그를 외과적으로 추출할 때 유용합니다.
 
-Stack in hand, let's revisit our two instructions. First up:
+스택을 손에 들고, 두 가지 명령어를 다시 살펴봅시다. 먼저:
 
 ^code push-constant (2 before, 1 after)
 
-In the last chapter, I was hand-wavey about how the `OP_CONSTANT` instruction
-"loads" a constant. Now that we have a stack you know what it means to actually
-produce a value: it gets pushed onto the stack.
+지난 챕터에서, 저는 `OP_CONSTANT` 명령어가 상수를 "로드"하는 방법에 대해 대충 설명했습니다. 이제 스택이 있으므로 실제로 값을 생성한다는 것이 무엇을 의미하는지 알게 되었습니다: 스택에 푸시됩니다.
 
 ^code print-return (1 before, 1 after)
 
-Then we make `OP_RETURN` pop the stack and print the top value before exiting.
-When we add support for real functions to clox, we'll change this code. But, for
-now, it gives us a way to get the VM executing simple instruction sequences and
-displaying the result.
+그런 다음 `OP_RETURN`이 스택을 팝하고 종료하기 전에 맨 위 값을 출력하도록 만듭니다. clox에 실제 함수 지원을 추가할 때, 이 코드를 변경할 것입니다. 하지만 지금은 VM이 간단한 명령어 시퀀스를 실행하고 결과를 표시하는 방법을 제공합니다.
 
-## An Arithmetic Calculator
+## 산술 계산기
+우리 VM의 심장과 영혼은 이제 제자리에 있습니다. 바이트코드 루프는 명령어를 디스패치하고 실행합니다. 값이 흐르면서 스택이 커지고 작아집니다. 두 반쪽이 작동하지만, 지금까지 우리가 가진 두 가지 기본적인 명령어만으로는 그것들이 얼마나 영리하게 상호 작용하는지 느끼기 어렵습니다. 그러니 우리 인터프리터에게 산수를 가르쳐 봅시다.
 
-The heart and soul of our VM are in place now. The bytecode loop dispatches and
-executes instructions. The stack grows and shrinks as values flow through it.
-The two halves work, but it's hard to get a feel for how cleverly they interact
-with only the two rudimentary instructions we have so far. So let's teach our
-interpreter to do arithmetic.
-
-We'll start with the simplest arithmetic operation, unary negation.
+가장 간단한 산술 연산인 단항 부정부터 시작하겠습니다.
 
 ```lox
 var a = 1.2;
 print -a; // -1.2.
 ```
 
-The prefix `-` operator takes one operand, the value to negate. It produces a
-single result. We aren't fussing with a parser yet, but we can add the
-bytecode instruction that the above syntax will compile to.
+접두사 `-` 연산자는 하나의 피연산자, 즉 부정할 값을 받습니다. 단일 결과를 생성합니다. 아직 파서에 신경 쓰지 않고 있지만, 위 구문이 컴파일될 바이트코드 명령어를 추가할 수 있습니다.
 
 ^code negate-op (1 before, 1 after)
 
-We execute it like so:
+다음과 같이 실행합니다:
 
 ^code op-negate (1 before, 1 after)
 
-The instruction needs a value to operate on, which it gets by popping from the
-stack. It negates that, then pushes the result back on for later instructions to
-use. Doesn't get much easier than that. We can disassemble it too.
+명령어는 연산할 값이 필요하며, 스택에서 팝하여 가져옵니다. 그것을 부정한 다음, 나중 명령어가 사용할 수 있도록 결과를 다시 푸시합니다. 이보다 더 쉬울 수는 없습니다. 디스어셈블할 수도 있습니다.
 
 ^code disassemble-negate (2 before, 1 after)
 
-And we can try it out in our test chunk.
+그리고 테스트 청크에서 시도해 볼 수 있습니다.
 
 ^code main-negate (1 before, 2 after)
 
-After loading the constant, but before returning, we execute the negate
-instruction. That replaces the constant on the stack with its negation. Then the
-return instruction prints that out:
+상수를 로드한 후, 반환하기 전에, 부정 명령어를 실행합니다. 그것은 스택의 상수를 그 부정으로 바꿉니다. 그런 다음 반환 명령어가 그것을 출력합니다:
 
 ```text
 -1.2
 ```
 
-Magical!
+마법 같아요!
 
-### Binary operators
-
-OK, unary operators aren't *that* impressive. We still only ever have a single
-value on the stack. To really see some depth, we need binary operators. Lox has
-four binary <span name="ops">arithmetic</span> operators: addition, subtraction,
-multiplication, and division. We'll go ahead and implement them all at the same
-time.
+### 이항 연산자
+좋아요, 단항 연산자는 *그렇게* 인상적이지 않습니다. 우리는 여전히 스택에 단일 값만 가지고 있습니다. 깊이를 제대로 보려면, 이항 연산자가 필요합니다. Lox에는 덧셈, 뺄셈, 곱셈, 나눗셈의 네 가지 이항 <span name="ops">산술</span> 연산자가 있습니다. 한 번에 모두 구현해 보겠습니다.
 
 <aside name="ops">
 
-Lox has some other binary operators -- comparison and equality -- but those
-don't produce numbers as a result, so we aren't ready for them yet.
+Lox에는 비교 및 동등과 같은 다른 이항 연산자도 있지만, 결과로 숫자를 생성하지 않으므로 아직 준비되지 않았습니다.
 
 </aside>
 
 ^code binary-ops (1 before, 1 after)
 
-Back in the bytecode loop, they are executed like this:
+바이트코드 루프로 돌아가서, 다음과 같이 실행됩니다:
 
 ^code op-binary (1 before, 1 after)
 
-The only difference between these four instructions is which underlying C
-operator they ultimately use to combine the two operands. Surrounding that core
-arithmetic expression is some boilerplate code to pull values off the stack and
-push the result. When we later add dynamic typing, that boilerplate will grow.
-To avoid repeating that code four times, I wrapped it up in a macro.
+이 네 명령어의 유일한 차이점은 두 피연산자를 결합하는 데 궁극적으로 사용하는 기본 C 연산자입니다. 그 핵심 산술 표현식을 둘러싸고 있는 것은 스택에서 값을 가져와 결과를 푸시하는 일부 상용구 코드입니다. 나중에 동적 타이핑을 추가하면, 그 상용구는 커질 것입니다. 그 코드를 네 번 반복하는 것을 피하기 위해, 매크로로 감쌌습니다.
 
 ^code binary-op (1 before, 2 after)
 
-I admit this is a fairly <span name="operator">adventurous</span> use of the C
-preprocessor. I hesitated to do this, but you'll be glad in later chapters when
-we need to add the type checking for each operand and stuff. It would be a chore
-to walk you through the same code four times.
+이것이 C 전처리기의 상당히 <span name="operator">모험적인</span> 사용이라는 것을 인정합니다. 이것을 하는 것을 망설였지만, 나중 챕터에서 각 피연산자에 대한 타입 검사 등을 추가해야 할 때 기뻐할 것입니다. 같은 코드를 네 번이나 안내하는 것은 귀찮은 일이 될 것입니다.
 
 <aside name="operator">
 
-Did you even know you can pass an *operator* as an argument to a macro? Now you
-do. The preprocessor doesn't care that operators aren't first class in C. As far
-as it's concerned, it's all just text tokens.
+매크로에 *연산자*를 인수로 전달할 수 있다는 것을 알고 있었나요? 이제 알게 되었습니다. 전처리기는 연산자가 C에서 일급이 아니라는 것을 신경 쓰지 않습니다. 그것에 관한 한, 모두 텍스트 토큰일 뿐입니다.
 
-I know, you can just *feel* the temptation to abuse this, can't you?
+알아요, 이것을 남용하고 싶은 유혹을 그냥 *느낄* 수 있죠?
 
 </aside>
 
-If you aren't familiar with the trick already, that outer `do while` loop
-probably looks really weird. This macro needs to expand to a series of
-statements. To be careful macro authors, we want to ensure those statements all
-end up in the same scope when the macro is expanded. Imagine if you defined:
+이 트릭에 익숙하지 않다면, 외부 `do while` 루프가 정말 이상하게 보일 것입니다. 이 매크로는 일련의 문으로 확장되어야 합니다. 신중한 매크로 작성자로서, 우리는 매크로가 확장될 때 그 문들이 모두 같은 범위에 있도록 보장하고 싶습니다. 만약 당신이 정의했다면 상상해 보세요:
 
 ```c
 #define WAKE_UP() makeCoffee(); drinkCoffee();
 ```
 
-And then used it like:
+그리고 다음과 같이 사용했다면:
 
 ```c
 if (morning) WAKE_UP();
 ```
 
-The intent is to execute both statements of the macro body only if `morning` is
-true. But it expands to:
+의도는 `morning`이 참일 경우에만 매크로 본문의 두 문을 모두 실행하는 것입니다. 하지만 다음과 같이 확장됩니다:
 
 ```c
 if (morning) makeCoffee(); drinkCoffee();;
 ```
 
-Oops. The `if` attaches only to the *first* statement. You might think you could
-fix this using a block.
+이런. `if`는 *첫 번째* 문에만 붙습니다. 블록을 사용하여 이것을 고칠 수 있다고 생각할 수도 있습니다.
 
 ```c
 #define WAKE_UP() { makeCoffee(); drinkCoffee(); }
 ```
 
-That's better, but you still risk:
+그것이 더 낫지만, 여전히 위험이 있습니다:
 
 ```c
 if (morning)
@@ -726,80 +468,47 @@ else
   sleepIn();
 ```
 
-Now you get a compile error on the `else` because of that trailing `;` after the
-macro's block. Using a `do while` loop in the macro looks funny, but it gives
-you a way to contain multiple statements inside a block that *also* permits a
-semicolon at the end.
+이제 매크로 블록 뒤의 후행 `;` 때문에 `else`에서 컴파일 오류가 발생합니다. 매크로에서 `do while` 루프를 사용하는 것은 이상하게 보이지만, 끝에 세미콜론을 허용하는 블록 안에 여러 문을 포함하는 방법을 제공합니다.
 
-Where were we? Right, so what the body of that macro does is straightforward. A
-binary operator takes two operands, so it pops twice. It performs the operation
-on those two values and then pushes the result.
+어디까지 했죠? 맞아요, 그래서 그 매크로의 본문이 하는 일은 간단합니다. 이항 연산자는 두 개의 피연산자를 받으므로, 두 번 팝합니다. 그 두 값에 대해 연산을 수행한 다음 결과를 푸시합니다.
 
-Pay close attention to the *order* of the two pops. Note that we assign the
-first popped operand to `b`, not `a`. It looks backwards. When the operands
-themselves are calculated, the left is evaluated first, then the right. That
-means the left operand gets pushed before the right operand. So the right
-operand will be on top of the stack. Thus, the first value we pop is `b`.
+두 팝의 *순서*에 세심한 주의를 기울이세요. 첫 번째 팝된 피연산자를 `a`가 아닌 `b`에 할당한다는 점에 유의하세요. 거꾸로 보입니다. 피연산자 자체가 계산될 때, 왼쪽이 먼저 평가되고 그 다음 오른쪽이 평가됩니다. 이는 왼쪽 피연산자가 오른쪽 피연산자보다 먼저 푸시된다는 것을 의미합니다. 따라서 오른쪽 피연산자가 스택의 맨 위에 있을 것입니다. 따라서 우리가 팝하는 첫 번째 값은 `b`입니다.
 
-For example, if we compile `3 - 1`, the data flow between the instructions looks
-like so:
+예를 들어, `3 - 1`을 컴파일하면, 명령어 간의 데이터 흐름은 다음과 같습니다:
 
-<img src="image/a-virtual-machine/reverse.png" alt="A sequence of instructions
-with the stack for each showing how pushing and then popping values reverses
-their order." />
+<img src="image/a-virtual-machine/reverse.png" alt="각각의 스택과 함께 값을 푸시하고 팝하는 것이 순서를 어떻게 뒤집는지를 보여주는 명령어 시퀀스." />
 
-As we did with the other macros inside `run()`, we clean up after ourselves at
-the end of the function.
+`run()` 내부의 다른 매크로와 마찬가지로, 함수 끝에서 뒷정리를 합니다.
 
 ^code undef-binary-op (1 before, 1 after)
 
-Last is disassembler support.
+마지막은 디스어셈블러 지원입니다.
 
 ^code disassemble-binary (2 before, 1 after)
 
-The arithmetic instruction formats are simple, like `OP_RETURN`. Even though the
-arithmetic *operators* take operands -- which are found on the stack -- the
-arithmetic *bytecode instructions* do not.
+산술 명령어 형식은 `OP_RETURN`처럼 간단합니다. 산술 *연산자*는 피연산자를 받지만 -- 스택에서 찾을 수 있습니다 -- 산술 *바이트코드 명령어*는 그렇지 않습니다.
 
-Let's put some of our new instructions through their paces by evaluating a
-larger expression:
+더 큰 표현식을 평가하여 새로운 명령어 중 일부를 시험해 봅시다:
 
-<img src="image/a-virtual-machine/chunk.png" alt="The expression being
-evaluated: -((1.2 + 3.4) / 5.6)" />
+<img src="image/a-virtual-machine/chunk.png" alt="평가 중인 표현식: -((1.2 + 3.4) / 5.6)" />
 
-Building on our existing example chunk, here's the additional instructions we
-need to hand-compile that AST to bytecode.
+기존 예제 청크를 기반으로, 해당 AST를 바이트코드로 직접 컴파일하는 데 필요한 추가 명령어는 다음과 같습니다.
 
 ^code main-chunk (3 before, 3 after)
 
-The addition goes first. The instruction for the left constant, 1.2, is already
-there, so we add another for 3.4. Then we add those two using `OP_ADD`, leaving
-it on the stack. That covers the left side of the division. Next we push the
-5.6, and divide the result of the addition by it. Finally, we negate the result
-of that.
+덧셈이 먼저입니다. 왼쪽 상수 1.2에 대한 명령어는 이미 있으므로, 3.4에 대한 다른 명령어를 추가합니다. 그런 다음 `OP_ADD`를 사용하여 두 개를 더하고 스택에 남겨 둡니다. 그것이 나눗셈의 왼쪽을 다룹니다. 다음으로 5.6을 푸시하고, 덧셈의 결과를 그것으로 나눕니다. 마지막으로, 그 결과를 부정합니다.
 
-Note how the output of the `OP_ADD` implicitly flows into being an operand of
-`OP_DIVIDE` without either instruction being directly coupled to each other.
-That's the magic of the stack. It lets us freely compose instructions without
-them needing any complexity or awareness of the data flow. The stack acts like a
-shared workspace that they all read from and write to.
+`OP_ADD`의 출력이 두 명령어가 서로 직접 연결되지 않고도 암묵적으로 `OP_DIVIDE`의 피연산자가 되는 방식에 주목하세요. 그것이 스택의 마법입니다. 그것은 우리가 데이터 흐름에 대한 복잡성이나 인식 없이 자유롭게 명령어를 구성할 수 있게 해줍니다. 스택은 그들 모두가 읽고 쓰는 공유 작업 공간처럼 작동합니다.
 
-In this tiny example chunk, the stack still only gets two values tall, but when
-we start compiling Lox source to bytecode, we'll have chunks that use much more
-of the stack. In the meantime, try playing around with this hand-authored chunk
-to calculate different nested arithmetic expressions and see how values flow
-through the instructions and stack.
+이 작은 예제 청크에서, 스택은 여전히 두 값 높이까지만 올라가지만, Lox 소스를 바이트코드로 컴파일하기 시작하면, 스택을 훨씬 더 많이 사용하는 청크를 갖게 될 것입니다. 그 동안, 이 직접 작성한 청크로 다른 중첩된 산술 표현식을 계산하고 값이 명령어와 스택을 통해 어떻게 흐르는지 확인해 보세요.
 
-You may as well get it out of your system now. This is the last chunk we'll
-build by hand. When we next revisit bytecode, we will be writing a compiler to
-generate it for us.
+지금 당장 시스템에서 그것을 꺼내는 것이 좋을 것입니다. 이것은 우리가 손으로 만들 마지막 청크입니다. 다음에 바이트코드를 다시 방문할 때, 우리는 그것을 생성하기 위해 컴파일러를 작성할 것입니다.
 
 <div class="challenges">
 
-## Challenges
+## 도전 과제
 
-1.  What bytecode instruction sequences would you generate for the following
-    expressions:
+1.  다음 표현식에 대해 어떤 바이트코드 명령어 시퀀스를 생성하시겠습니까:
 
     ```lox
     1 * 2 + 3
@@ -808,71 +517,47 @@ generate it for us.
     1 + 2 * 3 - 4 / -5
     ```
 
-    (Remember that Lox does not have a syntax for negative number literals, so
-    the `-5` is negating the number 5.)
+    (Lox에는 음수 리터럴에 대한 구문이 없으므로 `-5`는 숫자 5를 부정하는 것임을 기억하세요.)
 
-1.  If we really wanted a minimal instruction set, we could eliminate either
-    `OP_NEGATE` or `OP_SUBTRACT`. Show the bytecode instruction sequence you
-    would generate for:
+2.  정말로 최소한의 명령어 세트를 원했다면, `OP_NEGATE` 또는 `OP_SUBTRACT` 중 하나를 제거할 수 있습니다. 다음에 대해 생성할 바이트코드 명령어 시퀀스를 보여주세요:
 
     ```lox
     4 - 3 * -2
     ```
 
-    First, without using `OP_NEGATE`. Then, without using `OP_SUBTRACT`.
+    먼저, `OP_NEGATE`를 사용하지 않고. 그런 다음, `OP_SUBTRACT`를 사용하지 않고.
 
-    Given the above, do you think it makes sense to have both instructions? Why
-    or why not? Are there any other redundant instructions you would consider
-    including?
+    위의 내용을 감안할 때, 두 명령어를 모두 갖는 것이 합리적이라고 생각하십니까? 왜 그렇거나 그렇지 않습니까? 포함을 고려할 다른 중복 명령어가 있습니까?
 
-1.  Our VM's stack has a fixed size, and we don't check if pushing a value
-    overflows it. This means the wrong series of instructions could cause our
-    interpreter to crash or go into undefined behavior. Avoid that by
-    dynamically growing the stack as needed.
+3.  우리 VM의 스택은 고정된 크기를 가지며, 값을 푸시할 때 오버플로가 발생하는지 확인하지 않습니다. 이는 잘못된 명령어 시리즈가 인터프리터를 충돌시키거나 정의되지 않은 동작으로 이어질 수 있음을 의미합니다. 필요에 따라 스택을 동적으로 늘려서 이를 피하세요.
 
-    What are the costs and benefits of doing so?
+    그렇게 하는 것의 비용과 이점은 무엇입니까?
 
-1.  To interpret `OP_NEGATE`, we pop the operand, negate the value, and then
-    push the result. That's a simple implementation, but it increments and
-    decrements `stackTop` unnecessarily, since the stack ends up the same height
-    in the end. It might be faster to simply negate the value in place on the
-    stack and leave `stackTop` alone. Try that and see if you can measure a
-    performance difference.
+4.  `OP_NEGATE`를 해석하기 위해, 피연산자를 팝하고, 값을 부정한 다음, 결과를 푸시합니다. 그것은 간단한 구현이지만, 결국 스택 높이가 같아지므로 불필요하게 `stackTop`을 증가시키고 감소시킵니다. 스택에서 값을 제자리에서 부정하고 `stackTop`을 그대로 두는 것이 더 빠를 수 있습니다. 그것을 시도하고 성능 차이를 측정할 수 있는지 확인하세요.
 
-    Are there other instructions where you can do a similar optimization?
+    비슷한 최적화를 수행할 수 있는 다른 명령어가 있습니까?
 
 </div>
 
 <div class="design-note">
 
-## Design Note: Register-Based Bytecode
+## 디자인 노트: 레지스터 기반 바이트코드
 
-For the remainder of this book, we'll meticulously implement an interpreter
-around a stack-based bytecode instruction set. There's another family of
-bytecode architectures out there -- *register-based*. Despite the name, these
-bytecode instructions aren't quite as difficult to work with as the registers in
-an actual chip like <span name="x64">x64</span>. With real hardware registers,
-you usually have only a handful for the entire program, so you spend a lot of
-effort [trying to use them efficiently and shuttling stuff in and out of
-them][register allocation].
+이 책의 나머지 부분에서는 스택 기반 바이트코드 명령어 세트를 중심으로 인터프리터를 꼼꼼하게 구현할 것입니다. 거기에는 또 다른 바이트코드 아키텍처 제품군이 있습니다 -- *레지스터 기반*. 이름에도 불구하고, 이러한 바이트코드 명령어는 <span name="x64">x64</span>와 같은 실제 칩의 레지스터만큼 다루기 어렵지 않습니다. 실제 하드웨어 레지스터를 사용하면, 일반적으로 전체 프로그램에 대해 소수만 있으므로, [효율적으로 사용하고 물건을 넣고 빼는 데][register allocation] 많은 노력을 기울입니다.
 
 [register allocation]: https://en.wikipedia.org/wiki/Register_allocation
 
 <aside name="x64">
 
-Register-based bytecode is a little closer to the [*register windows*][window]
-supported by SPARC chips.
+레지스터 기반 바이트코드는 SPARC 칩에서 지원하는 [*레지스터 창*][window]에 조금 더 가깝습니다.
 
 [window]: https://en.wikipedia.org/wiki/Register_window
 
 </aside>
 
-In a register-based VM, you still have a stack. Temporary values still get
-pushed onto it and popped when no longer needed. The main difference is that
-instructions can read their inputs from anywhere in the stack and can store
-their outputs into specific stack slots.
+레지스터 기반 VM에서도 여전히 스택이 있습니다. 임시 값은 여전히 스택에 푸시되고 더 이상 필요하지 않을 때 팝됩니다. 주요 차이점은 명령어가 스택의 어느 곳에서나 입력을 읽을 수 있고 출력을 특정 스택 슬롯에 저장할 수 있다는 것입니다.
 
-Take this little Lox script:
+이 작은 Lox 스크립트를 보세요:
 
 ```lox
 var a = 1;
@@ -880,67 +565,42 @@ var b = 2;
 var c = a + b;
 ```
 
-In our stack-based VM, the last statement will get compiled to something like:
+우리의 스택 기반 VM에서, 마지막 문은 다음과 같이 컴파일될 것입니다:
 
 ```lox
-load <a>  // Read local variable a and push onto stack.
-load <b>  // Read local variable b and push onto stack.
-add       // Pop two values, add, push result.
-store <c> // Pop value and store in local variable c.
+load <a>  // 지역 변수 a를 읽고 스택에 푸시합니다.
+load <b>  // 지역 변수 b를 읽고 스택에 푸시합니다.
+add       // 두 값을 팝하고, 더하고, 결과를 푸시합니다.
+store <c> // 값을 팝하고 지역 변수 c에 저장합니다.
 ```
 
-(Don't worry if you don't fully understand the load and store instructions yet.
-We'll go over them in much greater detail [when we implement
-variables][variables].) We have four separate instructions. That means four
-times through the bytecode interpret loop, four instructions to decode and
-dispatch. It's at least seven bytes of code -- four for the opcodes and another
-three for the operands identifying which locals to load and store. Three pushes
-and three pops. A lot of work!
+(로드 및 저장 명령어를 아직 완전히 이해하지 못해도 걱정하지 마세요.
+[변수를 구현할 때][variables] 훨씬 더 자세히 다룰 것입니다.) 우리는 네 개의 개별 명령어를 가지고 있습니다. 이는 바이트코드 해석 루프를 네 번 통과하고, 네 개의 명령어를 디코딩하고 디스패치한다는 것을 의미합니다. 최소 7바이트의 코드입니다 -- 옵코드에 4바이트, 어떤 지역 변수를 로드하고 저장할지 식별하는 피연산자에 3바이트. 세 번의 푸시와 세 번의 팝. 많은 작업입니다!
 
 [variables]: global-variables.html
 
-In a register-based instruction set, instructions can read from and store
-directly into local variables. The bytecode for the last statement above looks
-like:
+레지스터 기반 명령어 세트에서, 명령어는 지역 변수에서 직접 읽고 저장할 수 있습니다. 위 마지막 문에 대한 바이트코드는 다음과 같습니다:
 
 ```lox
-add <a> <b> <c> // Read values from a and b, add, store in c.
+add <a> <b> <c> // a와 b에서 값을 읽고, 더하고, c에 저장합니다.
 ```
 
-The add instruction is bigger -- it has three instruction operands that define
-where in the stack it reads its inputs from and writes the result to. But since
-local variables live on the stack, it can read directly from `a` and `b` and
-then store the result right into `c`.
+add 명령어는 더 큽니다 -- 스택의 어디에서 입력을 읽고 결과를 쓸지 정의하는 세 개의 명령어 피연산자를 가지고 있습니다. 하지만 지역 변수는 스택에 살기 때문에, `a`와 `b`에서 직접 읽은 다음 결과를 바로 `c`에 저장할 수 있습니다.
 
-There's only a single instruction to decode and dispatch, and the whole thing
-fits in four bytes. Decoding is more complex because of the additional operands,
-but it's still a net win. There's no pushing and popping or other stack
-manipulation.
+디코딩하고 디스패치할 명령어는 단 하나뿐이며, 전체가 4바이트에 들어갑니다. 추가 피연산자 때문에 디코딩이 더 복잡하지만, 여전히 순이익입니다. 푸시와 팝 또는 다른 스택 조작이 없습니다.
 
-The main implementation of Lua used to be stack-based. For <span name="lua">Lua
-5.0</span>, the implementers switched to a register instruction set and noted a
-speed improvement. The amount of improvement, naturally, depends heavily on the
-details of the language semantics, specific instruction set, and compiler
-sophistication, but that should get your attention.
+Lua의 주요 구현은 스택 기반이었습니다. <span name="lua">Lua 5.0</span>의 경우, 구현자들은 레지스터 명령어 세트로 전환하고 속도 향상을 기록했습니다. 개선 정도는 당연히 언어 의미론, 특정 명령어 세트, 컴파일러 정교함의 세부 사항에 크게 의존하지만, 그것은 여러분의 주의를 끌어야 합니다.
 
 <aside name="lua">
 
-The Lua dev team -- Roberto Ierusalimschy, Waldemar Celes, and Luiz Henrique de
-Figueiredo -- wrote a *fantastic* paper on this, one of my all time favorite
-computer science papers, "[The Implementation of Lua 5.0][lua]" (PDF).
+The Lua 개발팀 -- 로베르토 이에루살림스키, 발데마르 셀레스, 루이스 엔리케 데 피게이레두 -- 은 이에 대한 *환상적인* 논문, 제가 가장 좋아하는 컴퓨터 과학 논문 중 하나인 "[Lua 5.0의 구현][lua]"(PDF)을 썼습니다.
 
 [lua]: https://www.lua.org/doc/jucs05.pdf
 
 </aside>
 
-That raises the obvious question of why I'm going to spend the rest of the book
-doing a stack-based bytecode. Register VMs are neat, but they are quite a bit
-harder to write a compiler for. For what is likely to be your very first
-compiler, I wanted to stick with an instruction set that's easy to generate and
-easy to execute. Stack-based bytecode is marvelously simple.
+그것은 제가 왜 이 책의 나머지 부분을 스택 기반 바이트코드를 하는 데 보낼 것인지에 대한 명백한 질문을 제기합니다. 레지스터 VM은 깔끔하지만, 컴파일러를 작성하기가 훨씬 더 어렵습니다. 아마도 여러분의 첫 번째 컴파일러가 될 것이므로, 생성하기 쉽고 실행하기 쉬운 명령어 세트를 고수하고 싶었습니다. 스택 기반 바이트코드는 놀랍도록 간단합니다.
 
-It's also *much* better known in the literature and the community. Even though
-you may eventually move to something more advanced, it's a good common ground to
-share with the rest of your language hacker peers.
+또한 문헌과 커뮤니티에서 *훨씬* 더 잘 알려져 있습니다. 결국 더 발전된 것으로 옮겨갈 수도 있지만, 다른 언어 해커 동료들과 공유할 좋은 공통 기반입니다.
 
 </div>

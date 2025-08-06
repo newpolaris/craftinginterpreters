@@ -1,148 +1,88 @@
-> Logic, like whiskey, loses its beneficial effect when taken in too large
-> quantities.
+> 논리는 위스키처럼 너무 많이 섭취하면 유익한 효과를 잃는다.
 >
-> <cite>Edward John Moreton Drax Plunkett, Lord Dunsany</cite>
+> <cite>에드워드 존 모튼 드랙스 플렁켓, 던세이니 경</cite>
 
-Compared to [last chapter's][statements] grueling marathon, today is a
-lighthearted frolic through a daisy meadow. But while the work is easy, the
-reward is surprisingly large.
+[지난 장][statements]의 힘든 마라톤에 비하면, 오늘은 데이지 초원을 가볍게 뛰어다니는 것과 같습니다. 하지만 일은 쉽지만, 보상은 놀라울 정도로 큽니다.
 
 [statements]: statements-and-state.html
 
-Right now, our interpreter is little more than a calculator. A Lox program can
-only do a fixed amount of work before completing. To make it run twice as long
-you have to make the source code twice as lengthy. We're about to fix that. In
-this chapter, our interpreter takes a big step towards the programming
-language major leagues: *Turing-completeness*.
+지금 우리 인터프리터는 계산기 이상이 아닙니다. Lox 프로그램은 완료되기 전에 고정된 양의 작업만 수행할 수 있습니다. 두 배 더 오래 실행하려면 소스 코드를 두 배 더 길게 만들어야 합니다. 이제 그것을 고칠 것입니다. 이 장에서, 우리 인터프리터는 프로그래밍 언어 메이저 리그로 큰 발걸음을 내딛습니다: *튜링 완전성*.
 
-## Turing Machines (Briefly)
+## 튜링 머신 (간단히)
 
-In the early part of last century, mathematicians stumbled into a series of
-confusing <span name="paradox">paradoxes</span> that led them to doubt the
-stability of the foundation they had built their work upon. To address that
-[crisis][], they went back to square one. Starting from a handful of axioms,
-logic, and set theory, they hoped to rebuild mathematics on top of an
-impervious foundation.
+지난 세기 초, 수학자들은 그들이 작업을 구축한 기초의 안정성을 의심하게 만드는 일련의 혼란스러운 <span name="paradox">역설</span>에 빠졌습니다. 그 [위기][]에 대처하기 위해, 그들은 처음부터 다시 시작했습니다. 소수의 공리, 논리 및 집합론에서 시작하여, 그들은 불침투성 기초 위에 수학을 재건하기를 희망했습니다.
 
 [crisis]: https://en.wikipedia.org/wiki/Foundations_of_mathematics#Foundational_crisis
 
 <aside name="paradox">
 
-The most famous is [**Russell's paradox**][russell]. Initially, set theory
-allowed you to define any sort of set. If you could describe it in English, it
-was valid. Naturally, given mathematicians' predilection for self-reference,
-sets can contain other sets. So Russell, rascal that he was, came up with:
+가장 유명한 것은 [**러셀의 역설**][russell]입니다. 처음에, 집합론은 어떤 종류의 집합이든 정의할 수 있도록 허용했습니다. 영어로 설명할 수 있다면, 유효했습니다. 당연히, 수학자들의 자기 참조에 대한 편애를 감안할 때, 집합은 다른 집합을 포함할 수 있습니다. 그래서 러셀은, 그가 그랬던 것처럼, 다음과 같이 생각해 냈습니다:
 
-*R is the set of all sets that do not contain themselves.*
+*R은 자신을 포함하지 않는 모든 집합의 집합이다.*
 
-Does R contain itself? If it doesn't, then according to the second half of the
-definition it should. But if it does, then it no longer meets the definition.
-Cue mind exploding.
+R은 자신을 포함합니까? 그렇지 않다면, 정의의 두 번째 부분에 따라 그래야 합니다. 하지만 그렇다면, 더 이상 정의를 충족하지 않습니다. 마음이 폭발하는 소리.
 
 [russell]: https://en.wikipedia.org/wiki/Russell%27s_paradox
 
 </aside>
 
-They wanted to rigorously answer questions like, "Can all true statements be
-proven?", "Can we [compute][] all functions that we can define?", or even the
-more general question, "What do we mean when we claim a function is
-'computable'?"
+그들은 "모든 참인 명제는 증명될 수 있는가?", "우리가 정의할 수 있는 모든 함수를 [계산][]할 수 있는가?", 또는 더 일반적인 질문인 "함수가 '계산 가능'하다고 주장할 때 우리는 무엇을 의미하는가?"와 같은 질문에 엄격하게 답하기를 원했습니다.
 
 [compute]: https://en.wikipedia.org/wiki/Computable_function
 
-They presumed the answer to the first two questions would be "yes". All that
-remained was to prove it. It turns out that the answer to both is "no", and
-astonishingly, the two questions are deeply intertwined. This is a fascinating
-corner of mathematics that touches fundamental questions about what brains are
-able to do and how the universe works. I can't do it justice here.
+그들은 처음 두 질문에 대한 답이 "예"일 것이라고 추정했습니다. 남은 것은 그것을 증명하는 것뿐이었습니다. 두 질문에 대한 답이 모두 "아니오"라는 것이 밝혀졌고, 놀랍게도, 두 질문은 깊이 얽혀 있습니다. 이것은 뇌가 할 수 있는 일과 우주가 어떻게 작동하는지에 대한 근본적인 질문을 다루는 수학의 매혹적인 구석입니다. 여기서 그것을 제대로 다룰 수는 없습니다.
 
-What I do want to note is that in the process of proving that the answer to the
-first two questions is "no", Alan Turing and Alonzo Church devised a precise
-answer to the last question -- a definition of what kinds of functions are <span
-name="uncomputable">computable</span>. They each crafted a tiny system with a
-minimum set of machinery that is still powerful enough to compute any of a
-(very) large class of functions.
+제가 주목하고 싶은 것은 처음 두 질문에 대한 답이 "아니오"임을 증명하는 과정에서, 앨런 튜링과 알론조 처치가 마지막 질문에 대한 정확한 답, 즉 어떤 종류의 함수가 <span
+name="uncomputable">계산 가능</span>한지에 대한 정의를 고안했다는 것입니다. 그들은 각각 (매우) 큰 클래스의 함수를 계산하기에 충분히 강력한 최소한의 기계를 가진 작은 시스템을 만들었습니다.
 
 <aside name="uncomputable">
 
-They proved the answer to the first question is "no" by showing that the
-function that returns the truth value of a given statement is *not* a computable
-one.
+그들은 주어진 명제의 진리값을 반환하는 함수가 *계산 가능한* 함수가 아님을 보여줌으로써 첫 번째 질문에 대한 답이 "아니오"임을 증명했습니다.
 
 </aside>
 
-These are now considered the "computable functions". Turing's system is called a
-<span name="turing">**Turing machine**</span>. Church's is the **lambda
-calculus**. Both are still widely used as the basis for models of computation
-and, in fact, many modern functional programming languages use the lambda
-calculus at their core.
+이것들은 이제 "계산 가능한 함수"로 간주됩니다. 튜링의 시스템은 <span name="turing">**튜링 머신**</span>이라고 합니다. 처치의 시스템은 **람다 미적분학**입니다. 둘 다 여전히 계산 모델의 기초로 널리 사용되며, 실제로 많은 현대 함수형 프로그래밍 언어는 람다 미적분학을 핵심으로 사용합니다.
 
 <aside name="turing">
 
-Turing called his inventions "a-machines" for "automatic". He wasn't so
-self-aggrandizing as to put his *own* name on them. Later mathematicians did
-that for him. That's how you get famous while still retaining some modesty.
+튜링은 자신의 발명품을 "자동"을 의미하는 "a-기계"라고 불렀습니다. 그는 자신의 이름을 붙일 만큼 자기 과시적이지 않았습니다. 나중에 수학자들이 그를 위해 그렇게 했습니다. 그것이 겸손을 유지하면서 유명해지는 방법입니다.
 
 </aside>
 
-<img src="image/control-flow/turing-machine.png" alt="A Turing machine." />
+<img src="image/control-flow/turing-machine.png" alt="튜링 머신." />
 
-Turing machines have better name recognition -- there's no Hollywood film about
-Alonzo Church yet -- but the two formalisms are [equivalent in power][thesis].
-In fact, any programming language with some minimal level of expressiveness is
-powerful enough to compute *any* computable function.
+튜링 머신은 더 나은 이름 인지도를 가지고 있습니다. 아직 알론조 처치에 대한 할리우드 영화는 없습니다. 하지만 두 형식주의는 [힘이 동등][thesis]합니다. 사실, 최소한의 표현력을 가진 모든 프로그래밍 언어는 *모든* 계산 가능한 함수를 계산하기에 충분히 강력합니다.
 
 [thesis]: https://en.wikipedia.org/wiki/Church%E2%80%93Turing_thesis
 
-You can prove that by writing a simulator for a Turing machine in your language.
-Since Turing proved his machine can compute any computable function, by
-extension, that means your language can too. All you need to do is translate the
-function into a Turing machine, and then run that on your simulator.
+언어로 튜링 머신 시뮬레이터를 작성하여 그것을 증명할 수 있습니다. 튜링이 그의 기계가 모든 계산 가능한 함수를 계산할 수 있음을 증명했기 때문에, 확장하여, 언어도 할 수 있다는 것을 의미합니다. 함수를 튜링 머신으로 변환한 다음, 시뮬레이터에서 실행하기만 하면 됩니다.
 
-If your language is expressive enough to do that, it's considered
-**Turing-complete**. Turing machines are pretty dang simple, so it doesn't take
-much power to do this. You basically need arithmetic, a little control flow,
-and the ability to allocate and use (theoretically) arbitrary amounts of memory.
-We've got the first. By the end of this chapter, we'll have the <span
-name="memory">second</span>.
+언어가 그것을 할 만큼 충분히 표현력이 있다면, **튜링 완전**하다고 간주됩니다. 튜링 머신은 꽤 간단하므로, 이것을 하는 데 많은 힘이 필요하지 않습니다. 기본적으로 산술, 약간의 제어 흐름, 그리고 (이론적으로) 임의의 양의 메모리를 할당하고 사용할 수 있는 능력이 필요합니다. 우리는 첫 번째를 가지고 있습니다. 이 장이 끝날 때까지, 우리는 <span
+name="memory">두 번째</span>를 가질 것입니다.
 
 <aside name="memory">
 
-We *almost* have the third too. You can create and concatenate strings of
-arbitrary size, so you can *store* unbounded memory. But we don't have any way
-to access parts of a string.
+우리는 *거의* 세 번째도 가지고 있습니다. 임의의 크기의 문자열을 만들고 연결할 수 있으므로, 무한한 메모리를 *저장*할 수 있습니다. 하지만 문자열의 일부에 액세스할 방법이 없습니다.
 
 </aside>
 
-## Conditional Execution
+## 조건부 실행
 
-Enough history, let's jazz up our language. We can divide control flow roughly
-into two kinds:
+역사는 그만하고, 언어를 멋지게 꾸며봅시다. 제어 흐름을 대략 두 종류로 나눌 수 있습니다:
 
-*   **Conditional** or **branching control flow** is used to *not* execute
-    some piece of code. Imperatively, you can think of it as jumping *ahead*
-    over a region of code.
+*   **조건부** 또는 **분기 제어 흐름**은 코드의 일부를 실행하지 *않기* 위해 사용됩니다. 명령적으로, 코드 영역을 *앞으로* 점프하는 것으로 생각할 수 있습니다.
 
-*   **Looping control flow** executes a chunk of code more than once. It jumps
-    *back* so that you can do something again. Since you don't usually want
-    *infinite* loops, it typically has some conditional logic to know when to
-    stop looping as well.
+*   **반복 제어 흐름**은 코드 덩어리를 두 번 이상 실행합니다. 다시 무언가를 하기 위해 *뒤로* 점프합니다. 보통 *무한* 루프를 원하지 않으므로, 반복을 멈출 시기를 알기 위한 조건부 논리가 일반적으로 있습니다.
 
-Branching is simpler, so we'll start there. C-derived languages have two main
-conditional execution features, the `if` statement and the perspicaciously named
-"conditional" <span name="ternary">operator</span> (`?:`). An `if` statement
-lets you conditionally execute statements and the conditional operator lets you
-conditionally execute expressions.
+분기가 더 간단하므로, 거기서부터 시작하겠습니다. C 파생 언어에는 두 가지 주요 조건부 실행 기능이 있습니다. `if` 문과 통찰력 있게 명명된 "조건부" <span name="ternary">연산자</span>(`?:`)입니다. `if` 문을 사용하면 조건부로 문을 실행할 수 있고, 조건부 연산자를 사용하면 조건부로 표현식을 실행할 수 있습니다.
 
 <aside name="ternary">
 
-The conditional operator is also called the "ternary" operator because it's the
-only operator in C that takes three operands.
+조건부 연산자는 C에서 세 개의 피연산자를 사용하는 유일한 연산자이기 때문에 "삼항" 연산자라고도 합니다.
 
 </aside>
 
-For simplicity's sake, Lox doesn't have a conditional operator, so let's get our
-`if` statement on. Our statement grammar gets a new production.
+단순함을 위해, Lox에는 조건부 연산자가 없으므로, `if` 문을 시작하겠습니다. 문법에 새로운 생성 규칙이 추가됩니다.
 
 <span name="semicolon"></span>
 
@@ -158,149 +98,98 @@ ifStmt         → "if" "(" expression ")" statement
 
 <aside name="semicolon">
 
-The semicolons in the rules aren't quoted, which means they are part of the
-grammar metasyntax, not Lox's syntax. A block does not have a `;` at the end and
-an `if` statement doesn't either, unless the then or else statement happens to
-be one that ends in a semicolon.
+규칙의 세미콜론은 인용되지 않았으므로, Lox의 구문이 아닌 문법 메타구문의 일부입니다. 블록은 끝에 `;`가 없고, `if` 문도 마찬가지입니다. 단, then 또는 else 문이 세미콜론으로 끝나는 문인 경우는 예외입니다.
 
 </aside>
 
-An `if` statement has an expression for the condition, then a statement to execute
-if the condition is truthy. Optionally, it may also have an `else` keyword and a
-statement to execute if the condition is falsey. The <span name="if-ast">syntax
-tree node</span> has fields for each of those three pieces.
+`if` 문에는 조건에 대한 표현식과, 조건이 참일 때 실행할 문이 있습니다. 선택적으로, `else` 키워드와 조건이 거짓일 때 실행할 문이 있을 수도 있습니다. <span name="if-ast">구문 트리 노드</span>에는 해당 세 조각 각각에 대한 필드가 있습니다.
 
 ^code if-ast (1 before, 1 after)
 
 <aside name="if-ast">
 
-The generated code for the new node is in [Appendix II][appendix-if].
+새 노드에 대한 생성된 코드는 [부록 II][appendix-if]에 있습니다.
 
 [appendix-if]: appendix-ii.html#if-statement
 
 </aside>
 
-Like other statements, the parser recognizes an `if` statement by the leading
-`if` keyword.
+다른 문과 마찬가지로, 파서는 선행 `if` 키워드로 `if` 문을 인식합니다.
 
 ^code match-if (1 before, 1 after)
 
-When it finds one, it calls this new method to parse the rest:
+하나를 찾으면, 이 새로운 메소드를 호출하여 나머지 부분을 구문 분석합니다:
 
 ^code if-statement
 
 <aside name="parens">
 
-The parentheses around the condition are only half useful. You need some kind of
-delimiter *between* the condition and the then statement, otherwise the parser
-can't tell when it has reached the end of the condition expression. But the
-*opening* parenthesis after `if` doesn't do anything useful. Dennis Ritchie put
-it there so he could use `)` as the ending delimiter without having unbalanced
-parentheses.
+조건 주위의 괄호는 절반만 유용합니다. 조건과 then 문 *사이에* 어떤 종류의 구분 기호가 필요합니다. 그렇지 않으면 파서가 조건 표현식의 끝에 도달했는지 알 수 없습니다. 하지만 `if` 뒤의 *여는* 괄호는 유용한 일을 하지 않습니다. 데니스 리치는 짝이 맞지 않는 괄호 없이 `)`를 끝 구분 기호로 사용할 수 있도록 거기에 넣었습니다.
 
-Other languages like Lua and some BASICs use a keyword like `then` as the ending
-delimiter and don't have anything before the condition. Go and Swift instead
-require the statement to be a braced block. That lets them use the `{` at the
-beginning of the statement to tell when the condition is done.
+루아 및 일부 BASIC과 같은 다른 언어는 `then`과 같은 키워드를 끝 구분 기호로 사용하고 조건 앞에 아무것도 없습니다. Go와 스위프트는 대신 문이 중괄호로 묶인 블록이어야 합니다. 그것은 문의 시작 부분에 있는 `{`를 사용하여 조건이 끝났는지 알 수 있게 해줍니다.
 
 </aside>
 
-As usual, the parsing code hews closely to the grammar. It detects an else
-clause by looking for the preceding `else` keyword. If there isn't one, the
-`elseBranch` field in the syntax tree is `null`.
+평소와 같이, 구문 분석 코드는 문법을 밀접하게 따릅니다. 선행 `else` 키워드를 찾아 else 절을 감지합니다. 없으면, 구문 트리의 `elseBranch` 필드는 `null`입니다.
 
-That seemingly innocuous optional else has, in fact, opened up an ambiguity in
-our grammar. Consider:
+그 겉보기에 무해한 선택적 else는, 사실, 우리 문법에 모호성을 열었습니다. 다음을 고려하십시오:
 
 ```lox
 if (first) if (second) whenTrue(); else whenFalse();
 ```
 
-Here's the riddle: Which `if` statement does that else clause belong to? This
-isn't just a theoretical question about how we notate our grammar. It actually
-affects how the code executes:
+수수께끼는 다음과 같습니다: 해당 else 절은 어떤 `if` 문에 속합니까? 이것은 단지 문법을 표기하는 방법에 대한 이론적인 질문이 아닙니다. 실제로 코드가 실행되는 방식에 영향을 미칩니다:
 
-*   If we attach the else to the first `if` statement, then `whenFalse()` is
-    called if `first` is falsey, regardless of what value `second` has.
+*   else를 첫 번째 `if` 문에 붙이면, `first`가 거짓이면 `second`의 값에 관계없이 `whenFalse()`가 호출됩니다.
 
-*   If we attach it to the second `if` statement, then `whenFalse()` is only
-    called if `first` is truthy and `second` is falsey.
+*   두 번째 `if` 문에 붙이면, `first`가 참이고 `second`가 거짓일 때만 `whenFalse()`가 호출됩니다.
 
-Since else clauses are optional, and there is no explicit delimiter marking the
-end of the `if` statement, the grammar is ambiguous when you nest `if`s in this
-way. This classic pitfall of syntax is called the **[dangling else][]** problem.
+else 절은 선택 사항이고, `if` 문의 끝을 표시하는 명시적인 구분 기호가 없기 때문에, 이런 식으로 `if`를 중첩하면 문법이 모호해집니다. 이 고전적인 구문 함정은 **[매달린 else][]** 문제라고 합니다.
 
 [dangling else]: https://en.wikipedia.org/wiki/Dangling_else
 
 <span name="else"></span>
 
-<img class="above" src="image/control-flow/dangling-else.png" alt="Two ways the else can be interpreted." />
+<img class="above" src="image/control-flow/dangling-else.png" alt="else가 해석될 수 있는 두 가지 방법입니다." />
 
 <aside name="else">
 
-Here, formatting highlights the two ways the else could be parsed. But note that
-since whitespace characters are ignored by the parser, this is only a guide to
-the human reader.
+여기서, 서식은 else가 구문 분석될 수 있는 두 가지 방법을 강조합니다. 하지만 공백 문자는 파서에 의해 무시되므로, 이것은 단지 인간 독자를 위한 가이드일 뿐이라는 점에 유의하십시오.
 
 </aside>
 
-It *is* possible to define a context-free grammar that avoids the ambiguity
-directly, but it requires splitting most of the statement rules into pairs, one
-that allows an `if` with an `else` and one that doesn't. It's annoying.
+모호성을 직접 피하는 문맥 자유 문법을 정의하는 것은 *가능*하지만, 대부분의 문 규칙을 `else`가 있는 `if`를 허용하는 것과 그렇지 않은 것의 쌍으로 분할해야 합니다. 성가십니다.
 
-Instead, most languages and parsers avoid the problem in an ad hoc way. No
-matter what hack they use to get themselves out of the trouble, they always
-choose the same interpretation -- the `else` is bound to the nearest `if` that
-precedes it.
+대신, 대부분의 언어와 파서는 임시적인 방법으로 문제를 피합니다. 문제를 해결하기 위해 어떤 해킹을 사용하든, 항상 동일한 해석을 선택합니다. `else`는 그것을 선행하는 가장 가까운 `if`에 바인딩됩니다.
 
-Our parser conveniently does that already. Since `ifStatement()` eagerly looks
-for an `else` before returning, the innermost call to a nested series will claim
-the else clause for itself before returning to the outer `if` statements.
+우리 파서는 편리하게도 이미 그렇게 합니다. `ifStatement()`가 반환하기 전에 `else`를 열심히 찾기 때문에, 중첩된 시리즈의 가장 안쪽 호출은 외부 `if` 문으로 반환하기 전에 else 절을 자체적으로 주장할 것입니다.
 
-Syntax in hand, we are ready to interpret.
+구문이 준비되었으므로, 해석할 준비가 되었습니다.
 
 ^code visit-if
 
-The interpreter implementation is a thin wrapper around the self-same Java code.
-It evaluates the condition. If truthy, it executes the then branch. Otherwise,
-if there is an else branch, it executes that.
+인터프리터 구현은 동일한 자바 코드의 얇은 래퍼입니다. 조건을 평가합니다. 참이면, then 분기를 실행합니다. 그렇지 않으면, else 분기가 있으면, 그것을 실행합니다.
 
-If you compare this code to how the interpreter handles other syntax we've
-implemented, the part that makes control flow special is that Java `if`
-statement. Most other syntax trees always evaluate their subtrees. Here, we may
-not evaluate the then or else statement. If either of those has a side effect,
-the choice not to evaluate it becomes user visible.
+이 코드를 인터프리터가 구현한 다른 구문을 처리하는 방식과 비교하면, 제어 흐름을 특별하게 만드는 부분은 자바 `if` 문입니다. 대부분의 다른 구문 트리는 항상 하위 트리를 평가합니다. 여기서, then 또는 else 문을 평가하지 않을 수 있습니다. 둘 중 하나에 부작용이 있으면, 그것을 평가하지 않기로 한 선택이 사용자에게 보입니다.
 
-## Logical Operators
+## 논리 연산자
 
-Since we don't have the conditional operator, you might think we're done with
-branching, but no. Even without the ternary operator, there are two other
-operators that are technically control flow constructs -- the logical operators
-`and` and `or`.
+조건부 연산자가 없으므로, 분기가 끝났다고 생각할 수도 있지만, 그렇지 않습니다. 삼항 연산자가 없더라도, 기술적으로 제어 흐름 구성인 다른 두 연산자가 있습니다. 논리 연산자 `and`와 `or`입니다.
 
-These aren't like other binary operators because they **short-circuit**. If,
-after evaluating the left operand, we know what the result of the logical
-expression must be, we don't evaluate the right operand. For example:
+이것들은 다른 이항 연산자와 같지 않습니다. 왜냐하면 **단락**하기 때문입니다. 왼쪽 피연산자를 평가한 후, 논리 표현식의 결과가 무엇이어야 하는지 알면, 오른쪽 피연산자를 평가하지 않습니다. 예를 들어:
 
 ```lox
 false and sideEffect();
 ```
 
-For an `and` expression to evaluate to something truthy, both operands must be
-truthy. We can see as soon as we evaluate the left `false` operand that that
-isn't going to be the case, so there's no need to evaluate `sideEffect()` and it
-gets skipped.
+`and` 표현식이 참으로 평가되려면, 두 피연산자가 모두 참이어야 합니다. 왼쪽 `false` 피연산자를 평가하자마자 그렇지 않을 것이라는 것을 알 수 있으므로, `sideEffect()`를 평가할 필요가 없으며 건너뜁니다.
 
-This is why we didn't implement the logical operators with the other binary
-operators. Now we're ready. The two new operators are low in the precedence
-table. Similar to `||` and `&&` in C, they each have their <span
-name="logical">own</span> precedence with `or` lower than `and`. We slot them
-right between `assignment` and `equality`.
+이것이 우리가 다른 이항 연산자와 함께 논리 연산자를 구현하지 않은 이유입니다. 이제 준비가 되었습니다. 두 개의 새로운 연산자는 우선 순위 테이블에서 낮습니다. C의 `||` 및 `&&`와 유사하게, 각각은 `or`가 `and`보다 낮은 <span
+name="logical">자체</span> 우선 순위를 가집니다. `assignment`와 `equality` 사이에 바로 넣습니다.
 
 <aside name="logical">
 
-I've always wondered why they don't have the same precedence, like the various
-comparison or equality operators do.
+다양한 비교 또는 동등성 연산자처럼, 왜 동일한 우선 순위를 갖지 않는지 항상 궁금했습니다.
 
 </aside>
 
@@ -312,86 +201,64 @@ logic_or       → logic_and ( "or" logic_and )* ;
 logic_and      → equality ( "and" equality )* ;
 ```
 
-Instead of falling back to `equality`, `assignment` now cascades to `logic_or`.
-The two new rules, `logic_or` and `logic_and`, are <span
-name="same">similar</span> to other binary operators. Then `logic_and` calls
-out to `equality` for its operands, and we chain back to the rest of the
-expression rules.
+`equality`로 대체하는 대신, `assignment`는 이제 `logic_or`로 계단식으로 내려갑니다. 두 개의 새로운 규칙, `logic_or`와 `logic_and`는 다른 이항 연산자와 <span
+name="same">유사</span>합니다. 그런 다음 `logic_and`는 피연산자에 대해 `equality()`를 호출하고, 나머지 표현식 규칙으로 다시 연결됩니다.
 
 <aside name="same">
 
-The *syntax* doesn't care that they short-circuit. That's a semantic concern.
+*구문*은 단락하는지 여부에 신경 쓰지 않습니다. 그것은 의미론적 문제입니다.
 
 </aside>
 
-We could reuse the existing Expr.Binary class for these two new expressions
-since they have the same fields. But then `visitBinaryExpr()` would have to
-check to see if the operator is one of the logical operators and use a different
-code path to handle the short circuiting. I think it's cleaner to define a <span
-name="logical-ast">new class</span> for these operators so that they get their
-own visit method.
+기존 Expr.Binary 클래스를 이 두 새로운 표현식에 재사용할 수 있습니다. 동일한 필드를 가지고 있기 때문입니다. 하지만 그러면 `visitBinaryExpr()`는 연산자가 논리 연산자 중 하나인지 확인하고 단락을 처리하기 위해 다른 코드 경로를 사용해야 합니다. 이러한 연산자에 대해 <span
+name="logical-ast">새로운 클래스</span>를 정의하여 자체 방문 메소드를 갖도록 하는 것이 더 깔끔하다고 생각합니다.
 
 ^code logical-ast (1 before, 1 after)
 
 <aside name="logical-ast">
 
-The generated code for the new node is in [Appendix II][appendix-logical].
+새 노드에 대한 생성된 코드는 [부록 II][appendix-logical]에 있습니다.
 
 [appendix-logical]: appendix-ii.html#logical-expression
 
 </aside>
 
-To weave the new expressions into the parser, we first change the parsing code
-for assignment to call `or()`.
+새로운 표현식을 파서에 짜 넣기 위해, 먼저 할당에 대한 구문 분석 코드를 변경하여 `or()`를 호출하도록 합니다.
 
 ^code or-in-assignment (1 before, 2 after)
 
-The code to parse a series of `or` expressions mirrors other binary operators.
+`or` 표현식 시리즈를 구문 분석하는 코드는 다른 이항 연산자를 미러링합니다.
 
 ^code or
 
-Its operands are the next higher level of precedence, the new `and` expression.
+그 피연산자는 다음으로 높은 우선 순위 수준인 새로운 `and` 표현식입니다.
 
 ^code and
 
-That calls `equality()` for its operands, and with that, the expression parser
-is all tied back together again. We're ready to interpret.
+그것은 피연산자에 대해 `equality()`를 호출하며, 그것으로, 표현식 파서는 다시 모두 연결됩니다. 해석할 준비가 되었습니다.
 
 ^code visit-logical
 
-If you compare this to the [earlier chapter's][evaluating] `visitBinaryExpr()`
-method, you can see the difference. Here, we evaluate the left operand first. We
-look at its value to see if we can short-circuit. If not, and only then, do we
-evaluate the right operand.
+이것을 [이전 장의][evaluating] `visitBinaryExpr()` 메소드와 비교하면, 차이점을 볼 수 있습니다. 여기서, 왼쪽 피연산자를 먼저 평가합니다. 단락할 수 있는지 확인하기 위해 그 값을 봅니다. 그렇지 않고, 그럴 때만, 오른쪽 피연산자를 평가합니다.
 
 [evaluating]: evaluating-expressions.html
 
-The other interesting piece here is deciding what actual value to return. Since
-Lox is dynamically typed, we allow operands of any type and use truthiness to
-determine what each operand represents. We apply similar reasoning to the
-result. Instead of promising to literally return `true` or `false`, a logic
-operator merely guarantees it will return a value with appropriate truthiness.
+여기서 다른 흥미로운 부분은 실제로 어떤 값을 반환할지 결정하는 것입니다. Lox는 동적으로 타입이 지정되므로, 모든 유형의 피연산자를 허용하고 진실성을 사용하여 각 피연산자가 무엇을 나타내는지 결정합니다. 결과에 비슷한 추론을 적용합니다. 문자 그대로 `true` 또는 `false`를 반환한다고 약속하는 대신, 논리 연산자는 적절한 진실성을 가진 값을 반환할 것임을 보장합니다.
 
-Fortunately, we have values with proper truthiness right at hand -- the results
-of the operands themselves. So we use those. For example:
+다행히도, 적절한 진실성을 가진 값을 바로 손에 넣을 수 있습니다. 피연산자 자체의 결과입니다. 그래서 그것들을 사용합니다. 예를 들어:
 
 ```lox
 print "hi" or 2; // "hi".
 print nil or "yes"; // "yes".
 ```
 
-On the first line, `"hi"` is truthy, so the `or` short-circuits and returns
-that. On the second line, `nil` is falsey, so it evaluates and returns the
-second operand, `"yes"`.
+첫 번째 줄에서, `"hi"`는 진실성이므로, `or`는 단락하고 그것을 반환합니다. 두 번째 줄에서, `nil`은 거짓성이므로, 두 번째 피연산자인 `"yes"`를 평가하고 반환합니다.
 
-That covers all of the branching primitives in Lox. We're ready to jump ahead to
-loops. You see what I did there? *Jump. Ahead.* Get it? See, it's like a
-reference to... oh, forget it.
+그것이 Lox의 모든 분기 기본 요소를 다룹니다. 루프로 넘어갈 준비가 되었습니다. 제가 거기서 무엇을 했는지 보셨습니까? *점프. 앞으로.* 알겠습니까? 보세요, 그것은... 오, 잊어버리세요.
 
-## While Loops
+## While 루프
 
-Lox features two looping control flow statements, `while` and `for`. The `while`
-loop is the simpler one, so we'll start there. Its grammar is the same as in C.
+Lox는 `while`과 `for`라는 두 개의 반복 제어 흐름 문을 특징으로 합니다. `while` 루프는 더 간단하므로, 거기서부터 시작하겠습니다. 그 문법은 C와 동일합니다.
 
 ```ebnf
 statement      → exprStmt
@@ -403,55 +270,44 @@ statement      → exprStmt
 whileStmt      → "while" "(" expression ")" statement ;
 ```
 
-We add another clause to the statement rule that points to the new rule for
-while. It takes a `while` keyword, followed by a parenthesized condition
-expression, then a statement for the body. That new grammar rule gets a <span
-name="while-ast">syntax tree node</span>.
+문 규칙에 while에 대한 새로운 규칙을 가리키는 다른 절을 추가합니다. `while` 키워드, 괄호로 묶인 조건 표현식, 그리고 본문에 대한 문을 사용합니다. 해당 새로운 문법 규칙은 <span
+name="while-ast">구문 트리 노드</span>를 얻습니다.
 
 ^code while-ast (1 before, 1 after)
 
 <aside name="while-ast">
 
-The generated code for the new node is in [Appendix II][appendix-while].
+새 노드에 대한 생성된 코드는 [부록 II][appendix-while]에 있습니다.
 
 [appendix-while]: appendix-ii.html#while-statement
 
 </aside>
 
-The node stores the condition and body. Here you can see why it's nice to have
-separate base classes for expressions and statements. The field declarations
-make it clear that the condition is an expression and the body is a statement.
+노드는 조건과 본문을 저장합니다. 여기서 표현식과 문에 대해 별도의 기본 클래스를 갖는 것이 왜 좋은지 알 수 있습니다. 필드 선언은 조건이 표현식이고 본문이 문이라는 것을 명확하게 합니다.
 
-Over in the parser, we follow the same process we used for `if` statements.
-First, we add another case in `statement()` to detect and match the leading
-keyword.
+파서에서, `if` 문에 사용한 것과 동일한 프로세스를 따릅니다. 먼저, `statement()`에 다른 케이스를 추가하여 선행 키워드를 감지하고 일치시킵니다.
 
 ^code match-while (1 before, 1 after)
 
-That delegates the real work to this method:
+실제 작업은 이 메소드에 위임합니다:
 
 ^code while-statement
 
-The grammar is dead simple and this is a straight translation of it to Java.
-Speaking of translating straight to Java, here's how we execute the new syntax:
+문법은 매우 간단하며, 이것은 그것을 자바로 직접 번역한 것입니다. 자바로 직접 번역하는 것에 대해 말하자면, 새로운 구문을 실행하는 방법은 다음과 같습니다:
 
 ^code visit-while
 
-Like the visit method for `if`, this visitor uses the corresponding Java
-feature. This method isn't complex, but it makes Lox much more powerful. We can
-finally write a program whose running time isn't strictly bound by the length of
-the source code.
+`if`에 대한 방문 메소드와 마찬가지로, 이 방문자는 해당 자바 기능을 사용합니다. 이 메소드는 복잡하지 않지만, Lox를 훨씬 더 강력하게 만듭니다. 마침내 실행 시간이 소스 코드의 길이에 엄격하게 제한되지 않는 프로그램을 작성할 수 있습니다.
 
-## For Loops
+## For 루프
 
-We're down to the last control flow construct, <span name="for">Ye Olde</span>
-C-style `for` loop. I probably don't need to remind you, but it looks like this:
+마지막 제어 흐름 구성인 <span name="for">오래된</span> C 스타일 `for` 루프에 도달했습니다. 아마도 상기시켜 드릴 필요는 없겠지만, 다음과 같습니다:
 
 ```lox
 for (var i = 0; i < 10; i = i + 1) print i;
 ```
 
-In grammarese, that's:
+문법적으로, 그것은 다음과 같습니다:
 
 ```ebnf
 statement      → exprStmt
@@ -468,61 +324,34 @@ forStmt        → "for" "(" ( varDecl | exprStmt | ";" )
 
 <aside name="for">
 
-Most modern languages have a higher-level looping statement for iterating over
-arbitrary user-defined sequences. C# has `foreach`, Java has "enhanced for",
-even C++ has range-based `for` statements now. Those offer cleaner syntax than
-C's `for` statement by implicitly calling into an iteration protocol that the
-object being looped over supports.
+대부분의 현대 언어는 임의의 사용자 정의 시퀀스를 반복하기 위한 더 높은 수준의 반복 문을 가지고 있습니다. C#에는 `foreach`가 있고, 자바에는 "향상된 for"가 있으며, C++조차도 이제 범위 기반 `for` 문이 있습니다. 그것들은 `for` 루프가 사용할 수 있는 반복 프로토콜을 암시적으로 호출하여 C의 `for` 문보다 더 깔끔한 구문을 제공합니다.
 
-I love those. For Lox, though, we're limited by building up the interpreter a
-chapter at a time. We don't have objects and methods yet, so we have no way of
-defining an iteration protocol that the `for` loop could use. So we'll stick
-with the old school C `for` loop. Think of it as "vintage". The fixie of control
-flow statements.
+저는 그것들을 좋아합니다. 하지만 Lox의 경우, 인터프리터를 한 번에 한 장씩 구축하는 데 제한이 있습니다. 아직 객체와 메소드가 없으므로, `for` 루프가 사용할 수 있는 반복 프로토콜을 정의할 방법이 없습니다. 그래서 우리는 오래된 C `for` 루프를 고수할 것입니다. "빈티지"라고 생각하십시오. 제어 흐름 문의 픽시입니다.
 
 </aside>
 
-Inside the parentheses, you have three clauses separated by semicolons:
+괄호 안에는 세미콜론으로 구분된 세 개의 절이 있습니다:
 
-1.  The first clause is the *initializer*. It is executed exactly once, before
-    anything else. It's usually an expression, but for convenience, we also
-    allow a variable declaration. In that case, the variable is scoped to the
-    rest of the `for` loop -- the other two clauses and the body.
+1.  첫 번째 절은 *초기화자*입니다. 다른 어떤 것보다 먼저, 문 시작 부분에서 정확히 한 번 실행됩니다. 보통 표현식이지만, 편의를 위해 변수 선언도 허용합니다. 그 경우, 변수는 나머지 `for` 루프, 즉 다른 두 절과 본문에 범위가 지정됩니다.
 
-2.  Next is the *condition*. As in a `while` loop, this expression controls when
-    to exit the loop. It's evaluated once at the beginning of each iteration,
-    including the first. If the result is truthy, it executes the loop body.
-    Otherwise, it bails.
+2.  다음은 *조건*입니다. `while` 루프에서와 마찬가지로, 이 표현식은 루프를 종료할 시기를 제어합니다. 첫 번째를 포함하여 각 반복의 시작 부분에서 한 번 평가됩니다. 결과가 참이면, 루프 본문을 실행합니다. 그렇지 않으면, 빠져나옵니다.
 
-3.  The last clause is the *increment*. It's an arbitrary expression that does
-    some work at the end of each loop iteration. The result of the expression is
-    discarded, so it must have a side effect to be useful. In practice, it
-    usually increments a variable.
+3.  마지막 절은 *증가*입니다. 각 루프 반복의 끝에서 일부 작업을 수행하는 임의의 표현식입니다. 표현식의 결과는 버려지므로, 유용하려면 부작용이 있어야 합니다. 실제로는, 보통 변수를 증가시킵니다.
 
-Any of these clauses can be omitted. Following the closing parenthesis is a
-statement for the body, which is typically a block.
+이러한 절 중 어느 것이든 생략할 수 있습니다. 닫는 괄호 뒤에는 본문에 대한 문이 있으며, 이는 일반적으로 블록입니다.
 
-### Desugaring
+### 디슈가링
 
-That's a lot of machinery, but note that none of it does anything you couldn't
-do with the statements we already have. If `for` loops didn't support
-initializer clauses, you could just put the initializer expression before the
-`for` statement. Without an increment clause, you could simply put the increment
-expression at the end of the body yourself.
+그것은 많은 기계 장치이지만, 그 중 어느 것도 우리가 이미 가지고 있는 문으로 할 수 없는 일을 하지 않는다는 점에 유의하십시오. `for` 루프가 초기화자 절을 지원하지 않았다면, `for` 문 앞에 초기화자 표현식을 넣을 수 있습니다. 증가 절이 없으면, 본문 끝에 증가 표현식을 직접 넣을 수 있습니다.
 
-In other words, Lox doesn't *need* `for` loops, they just make some common code
-patterns more pleasant to write. These kinds of features are called <span
-name="sugar">**syntactic sugar**</span>. For example, the previous `for` loop
-could be rewritten like so:
+즉, Lox는 `for` 루프가 *필요하지* 않으며, 단지 일부 일반적인 코드 패턴을 더 즐겁게 작성하게 할 뿐입니다. 이러한 종류의 기능은 <span
+name="sugar">**구문 설탕**</span>이라고 합니다. 예를 들어, 이전 `for` 루프는 다음과 같이 다시 작성할 수 있습니다:
 
 <aside name="sugar">
 
-This delightful turn of phrase was coined by Peter J. Landin in 1964 to describe
-how some of the nice expression forms supported by languages like ALGOL were a
-sweetener sprinkled over the more fundamental -- but presumably less palatable
--- lambda calculus underneath.
+이 즐거운 표현은 1964년 Peter J. Landin이 ALGOL과 같은 언어가 지원하는 멋진 표현식 형식이 더 근본적이지만 아마도 덜 맛있는 람다 미적분학 위에 뿌려진 감미료라고 설명하기 위해 만들었습니다.
 
-<img class="above" src="image/control-flow/sugar.png" alt="Slightly more than a spoonful of sugar." />
+<img class="above" src="image/control-flow/sugar.png" alt="설탕 한 스푼보다 약간 많습니다." />
 
 </aside>
 
@@ -536,115 +365,79 @@ sweetener sprinkled over the more fundamental -- but presumably less palatable
 }
 ```
 
-This script has the exact same semantics as the previous one, though it's not as
-easy on the eyes. Syntactic sugar features like Lox's `for` loop make a language
-more pleasant and productive to work in. But, especially in sophisticated
-language implementations, every language feature that requires back-end support
-and optimization is expensive.
+이 스크립트는 이전 것과 정확히 동일한 의미를 가지지만, 눈에 띄게 쉽지는 않습니다. Lox의 `for` 루프와 같은 구문 설탕 기능은 언어를 더 즐겁고 생산적으로 작업하게 만듭니다. 하지만, 특히 정교한 언어 구현에서는, 백엔드 지원 및 최적화가 필요한 모든 언어 기능은 비용이 많이 듭니다.
 
-We can have our cake and eat it too by <span
-name="caramel">**desugaring**</span>. That funny word describes a process where
-the front end takes code using syntax sugar and translates it to a more
-primitive form that the back end already knows how to execute.
+우리는 <span
+name="caramel">**디슈가링**</span>을 통해 케이크를 먹고 그것을 가질 수 있습니다. 그 재미있는 단어는 프런트 엔드가 구문 설탕을 사용하는 코드를 가져와 백엔드가 이미 실행하는 방법을 아는 더 원시적인 형태로 번역하는 프로세스를 설명합니다.
 
 <aside name="caramel">
 
-Oh, how I wish the accepted term for this was "caramelization". Why introduce a
-metaphor if you aren't going to stick with it?
+이것에 대한 허용된 용어가 "캐러멜화"였으면 좋겠습니다. 비유를 도입했다면 왜 그것을 고수하지 않습니까?
 
 </aside>
 
-We're going to desugar `for` loops to the `while` loops and other statements the
-interpreter already handles. In our simple interpreter, desugaring really
-doesn't save us much work, but it does give me an excuse to introduce you to the
-technique. So, unlike the previous statements, we *won't* add a new syntax tree
-node. Instead, we go straight to parsing. First, add an import we'll need soon.
+`for` 루프를 인터프리터가 이미 처리하는 `while` 루프 및 기타 문으로 디슈가링할 것입니다. 우리 간단한 인터프리터에서, 디슈가링은 실제로 많은 작업을 절약하지는 않지만, 기술을 소개할 변명을 제공합니다. 그래서, 이전 문과 달리, 새로운 구문 트리 노드를 *추가하지 않을* 것입니다. 대신, 구문 분석으로 바로 갑니다. 먼저, 곧 필요할 가져오기를 추가합니다.
 
 ^code import-arrays (1 before, 1 after)
 
-Like every statement, we start parsing a `for` loop by matching its keyword.
+모든 문과 마찬가지로, `for` 루프 구문 분석을 키워드를 일치시키는 것으로 시작합니다.
 
 ^code match-for (1 before, 1 after)
 
-Here is where it gets interesting. The desugaring is going to happen here, so
-we'll build this method a piece at a time, starting with the opening parenthesis
-before the clauses.
+여기서 흥미로워집니다. 디슈가링은 여기서 발생할 것이므로, 이 메소드를 한 번에 한 조각씩 만들 것입니다. 절 앞의 여는 괄호부터 시작하겠습니다.
 
 ^code for-statement
 
-The first clause following that is the initializer.
+그 뒤에 오는 첫 번째 절은 초기화자입니다.
 
 ^code for-initializer (2 before, 1 after)
 
-If the token following the `(` is a semicolon then the initializer has been
-omitted. Otherwise, we check for a `var` keyword to see if it's a <span
-name="variable">variable</span> declaration. If neither of those matched, it
-must be an expression. We parse that and wrap it in an expression statement so
-that the initializer is always of type Stmt.
+`(` 뒤의 토큰이 세미콜론이면 초기화자가 생략된 것입니다. 그렇지 않으면, `var` 키워드를 확인하여 <span
+name="variable">변수</span> 선언인지 확인합니다. 둘 다 일치하지 않으면, 표현식이어야 합니다. 그것을 구문 분석하고 표현식 문으로 래핑하여 초기화자가 항상 Stmt 유형이 되도록 합니다.
 
 <aside name="variable">
 
-In a previous chapter, I said we can split expression and statement syntax trees
-into two separate class hierarchies because there's no single place in the
-grammar that allows both an expression and a statement. That wasn't *entirely*
-true, I guess.
+이전 장에서, 문법의 단일 위치에서 표현식과 문을 모두 허용하는 곳이 없기 때문에 표현식과 문 구문 트리를 두 개의 별도 클래스 계층으로 분할할 수 있다고 말했습니다. 그것은 *완전히* 사실은 아니었던 것 같습니다.
 
 </aside>
 
-Next up is the condition.
+다음은 조건입니다.
 
 ^code for-condition (2 before, 1 after)
 
-Again, we look for a semicolon to see if the clause has been omitted. The last
-clause is the increment.
+다시, 세미콜론을 찾아 절이 생략되었는지 확인합니다. 마지막 절은 증가입니다.
 
 ^code for-increment (1 before, 1 after)
 
-It's similar to the condition clause except this one is terminated by the
-closing parenthesis. All that remains is the <span name="body">body</span>.
+조건 절과 비슷하지만, 이것은 닫는 괄호로 끝납니다. 남은 것은 <span name="body">본문</span>뿐입니다.
 
 <aside name="body">
 
-Is it just me or does that sound morbid? "All that remained... was the *body*".
+저만 그런가요, 아니면 그것이 병적으로 들리나요? "남은 것은... *본문*뿐이었다".
 
 </aside>
 
 ^code for-body (1 before, 1 after)
 
-We've parsed all of the various pieces of the `for` loop and the resulting AST
-nodes are sitting in a handful of Java local variables. This is where the
-desugaring comes in. We take those and use them to synthesize syntax tree nodes
-that express the semantics of the `for` loop, like the hand-desugared example I
-showed you earlier.
+`for` 루프의 다양한 부분을 모두 구문 분석했으며, 결과 AST 노드는 소수의 자바 지역 변수에 있습니다. 이것이 디슈가링이 시작되는 곳입니다. 그것들을 가져와 `for` 루프의 의미를 표현하는 구문 트리 노드를 합성하는 데 사용합니다. 이전에 보여드린 수동 디슈가링 예제처럼 말입니다.
 
-The code is a little simpler if we work backward, so we start with the increment
-clause.
+코드는 뒤로 작업하면 조금 더 간단하므로, 증가 절부터 시작하겠습니다.
 
 ^code for-desugar-increment (2 before, 1 after)
 
-The increment, if there is one, executes after the body in each iteration of the
-loop. We do that by replacing the body with a little block that contains the
-original body followed by an expression statement that evaluates the increment.
+증가는, 있는 경우, 루프의 각 반복에서 본문 뒤에 실행됩니다. 원래 본문과 증가를 평가하는 표현식 문을 포함하는 작은 블록으로 본문을 교체하여 그렇게 합니다.
 
 ^code for-desugar-condition (2 before, 1 after)
 
-Next, we take the condition and the body and build the loop using a primitive
-`while` loop. If the condition is omitted, we jam in `true` to make an infinite
-loop.
+다음으로, 조건과 본문을 가져와 기본 `while` 루프를 사용하여 루프를 만듭니다. 조건이 생략되면, 무한 루프를 만들기 위해 `true`를 넣습니다.
 
 ^code for-desugar-initializer (2 before, 1 after)
 
-Finally, if there is an initializer, it runs once before the entire loop. We do
-that by, again, replacing the whole statement with a block that runs the
-initializer and then executes the loop.
+마지막으로, 초기화자가 있으면, 전체 루프 전에 한 번 실행됩니다. 다시, 전체 문을 초기화자를 실행한 다음 루프를 실행하는 블록으로 교체하여 그렇게 합니다.
 
-That's it. Our interpreter now supports C-style `for` loops and we didn't have
-to touch the Interpreter class at all. Since we desugared to nodes the
-interpreter already knows how to visit, there is no more work to do.
+그게 다입니다. 우리 인터프리터는 이제 C 스타일 `for` 루프를 지원하며, Interpreter 클래스를 전혀 건드릴 필요가 없었습니다. 인터프리터가 이미 방문하는 방법을 아는 노드로 디슈가링했기 때문에, 더 이상 할 일이 없습니다.
 
-Finally, Lox is powerful enough to entertain us, at least for a few minutes.
-Here's a tiny program to print the first 21 elements in the Fibonacci
-sequence:
+마지막으로, Lox는 우리를 즐겁게 할 만큼 충분히 강력합니다. 적어도 몇 분 동안은 말입니다. 피보나치 수열의 처음 21개 요소를 인쇄하는 작은 프로그램은 다음과 같습니다:
 
 ```lox
 var a = 0;
@@ -659,79 +452,36 @@ for (var b = 1; a < 10000; b = temp + b) {
 
 <div class="challenges">
 
-## Challenges
+## 도전 과제
 
-1.  A few chapters from now, when Lox supports first-class functions and dynamic
-    dispatch, we technically won't *need* branching statements built into the
-    language. Show how conditional execution can be implemented in terms of
-    those. Name a language that uses this technique for its control flow.
+1.  몇 장 후, Lox가 일급 함수와 동적 디스패치를 지원할 때, 기술적으로 언어에 내장된 분기 문이 *필요하지* 않습니다. 조건부 실행이 그것들을 사용하여 어떻게 구현될 수 있는지 보여주십시오. 이 기술을 제어 흐름에 사용하는 언어의 이름을 지정하십시오.
 
-2.  Likewise, looping can be implemented using those same tools, provided our
-    interpreter supports an important optimization. What is it, and why is it
-    necessary? Name a language that uses this technique for iteration.
+2.  마찬가지로, 반복은 동일한 도구를 사용하여 구현할 수 있습니다. 단, 인터프리터가 중요한 최적화를 지원해야 합니다. 그것은 무엇이며, 왜 필요합니까? 반복에 이 기술을 사용하는 언어의 이름을 지정하십시오.
 
-3.  Unlike Lox, most other C-style languages also support `break` and `continue`
-    statements inside loops. Add support for `break` statements.
+3.  Lox와 달리, 대부분의 다른 C 스타일 언어는 루프 내에서 `break` 및 `continue` 문도 지원합니다. `break` 문에 대한 지원을 추가하십시오.
 
-    The syntax is a `break` keyword followed by a semicolon. It should be a
-    syntax error to have a `break` statement appear outside of any enclosing
-    loop. At runtime, a `break` statement causes execution to jump to the end of
-    the nearest enclosing loop and proceeds from there. Note that the `break`
-    may be nested inside other blocks and `if` statements that also need to be
-    exited.
+    구문은 `break` 키워드 뒤에 세미콜론이 오는 것입니다. 둘러싸는 루프 외부에서 `break` 문이 나타나는 것은 구문 오류여야 합니다. 런타임에, `break` 문은 실행이 가장 가까운 둘러싸는 루프의 끝으로 점프하고 거기서부터 진행되도록 합니다. `break`는 또한 종료해야 하는 다른 블록 및 `if` 문 내에 중첩될 수 있다는 점에 유의하십시오.
 
 </div>
 
 <div class="design-note">
 
-## Design Note: Spoonfuls of Syntactic Sugar
+## 디자인 노트: 구문 설탕 한 스푼
 
-When you design your own language, you choose how much syntactic sugar to pour
-into the grammar. Do you make an unsweetened health food where each semantic
-operation maps to a single syntactic unit, or some decadent dessert where every
-bit of behavior can be expressed ten different ways? Successful languages
-inhabit all points along this continuum.
+자신의 언어를 디자인할 때, 문법에 얼마나 많은 구문 설탕을 부을지 선택합니다. 각 의미론적 작업이 단일 구문 단위에 매핑되는 무가당 건강 식품을 만드시겠습니까, 아니면 모든 동작이 열 가지 다른 방식으로 표현될 수 있는 퇴폐적인 디저트를 만드시겠습니까? 성공적인 언어는 이 연속체의 모든 지점에 있습니다.
 
-On the extreme acrid end are those with ruthlessly minimal syntax like Lisp,
-Forth, and Smalltalk. Lispers famously claim their language "has no syntax",
-while Smalltalkers proudly show that you can fit the entire grammar on an index
-card. This tribe has the philosophy that the *language* doesn't need syntactic
-sugar. Instead, the minimal syntax and semantics it provides are powerful enough
-to let library code be as expressive as if it were part of the language itself.
+극단적인 신랄한 끝에는 리스프, 포스 및 스몰토크와 같이 무자비하게 최소한의 구문을 가진 것들이 있습니다. 리스퍼들은 유명하게도 그들의 언어가 "구문이 없다"고 주장하는 반면, 스몰토커들은 전체 문법을 인덱스 카드에 담을 수 있다는 것을 자랑스럽게 보여줍니다. 이 부족은 *언어*가 구문 설탕이 필요하지 않다는 철학을 가지고 있습니다. 대신, 그것이 제공하는 최소한의 구문과 의미는 라이브러리 코드가 언어 자체의 일부인 것처럼 표현력이 풍부하도록 하기에 충분히 강력합니다.
 
-Near these are languages like C, Lua, and Go. They aim for simplicity and
-clarity over minimalism. Some, like Go, deliberately eschew both syntactic sugar
-and the kind of syntactic extensibility of the previous category. They want the
-syntax to get out of the way of the semantics, so they focus on keeping both the
-grammar and libraries simple. Code should be obvious more than beautiful.
+이것들 근처에는 C, 루아 및 Go와 같은 언어가 있습니다. 그들은 최소주의보다 단순성과 명확성을 목표로 합니다. Go와 같은 일부는 구문 설탕과 이전 범주의 구문 확장성을 의도적으로 피합니다. 그들은 구문이 의미의 길을 막지 않기를 원하므로, 문법과 라이브러리를 모두 단순하게 유지하는 데 중점을 둡니다. 코드는 아름다운 것보다 명백해야 합니다.
 
-Somewhere in the middle you have languages like Java, C#, and Python. Eventually
-you reach Ruby, C++, Perl, and D -- languages which have stuffed so much syntax
-into their grammar, they are running out of punctuation characters on the
-keyboard.
+어딘가 중간에는 자바, C# 및 파이썬과 같은 언어가 있습니다. 결국 루비, C++, 펄 및 D에 도달합니다. 문법에 너무 많은 구문을 쑤셔 넣어 키보드의 구두점 문자가 부족해지고 있는 언어입니다.
 
-To some degree, location on the spectrum correlates with age. It's relatively
-easy to add bits of syntactic sugar in later releases. New syntax is a crowd
-pleaser, and it's less likely to break existing programs than mucking with the
-semantics. Once added, you can never take it away, so languages tend to sweeten
-with time. One of the main benefits of creating a new language from scratch is
-it gives you an opportunity to scrape off those accumulated layers of frosting
-and start over.
+어느 정도, 스펙트럼의 위치는 나이와 관련이 있습니다. 나중 릴리스에서 구문 설탕 비트를 추가하는 것은 비교적 쉽습니다. 새로운 구문은 군중을 즐겁게 하며, 의미를 망치는 것보다 기존 프로그램을 깨뜨릴 가능성이 적습니다. 일단 추가되면, 절대 제거할 수 없으므로, 언어는 시간이 지남에 따라 달콤해지는 경향이 있습니다. 새로운 언어를 처음부터 만드는 주요 이점 중 하나는 축적된 설탕 층을 긁어내고 다시 시작할 기회를 제공한다는 것입니다.
 
-Syntactic sugar has a bad rap among the PL intelligentsia. There's a real fetish
-for minimalism in that crowd. There is some justification for that. Poorly
-designed, unneeded syntax raises the cognitive load without adding enough
-expressiveness to carry its weight. Since there is always pressure to cram new
-features into the language, it takes discipline and a focus on simplicity to
-avoid bloat. Once you add some syntax, you're stuck with it, so it's smart to be
-parsimonious.
+구문 설탕은 PL 지식인들 사이에서 나쁜 평판을 받습니다. 그 군중에는 최소주의에 대한 진정한 페티시가 있습니다. 그것에 대한 일부 정당성이 있습니다. 잘못 설계되고, 불필요한 구문은 그 무게를 감당할 만큼 충분한 표현력을 추가하지 않고 인지 부하를 높입니다. 언어에 새로운 기능을 추가하라는 압력이 항상 있으므로, 팽창을 피하기 위해 단순성에 대한 규율과 초점이 필요합니다. 구문을 추가하면, 그것에 갇히게 되므로, 인색하게 하는 것이 현명합니다.
 
-At the same time, most successful languages do have fairly complex grammars, at
-least by the time they are widely used. Programmers spend a ton of time in their
-language of choice, and a few niceties here and there really can improve the
-comfort and efficiency of their work.
+동시에, 대부분의 성공적인 언어는 적어도 널리 사용될 때까지는 꽤 복잡한 문법을 가지고 있습니다. 프로그래머는 선택한 언어에서 많은 시간을 보내며, 여기저기 몇 가지 편의 사항이 실제로 작업의 편안함과 효율성을 향상시킬 수 있습니다.
 
-Striking the right balance -- choosing the right level of sweetness for your
-language -- relies on your own sense of taste.
+올바른 균형을 맞추는 것, 즉 언어에 적합한 단맛 수준을 선택하는 것은 자신의 취향에 달려 있습니다.
 
 </div>

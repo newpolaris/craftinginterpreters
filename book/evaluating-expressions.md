@@ -1,82 +1,55 @@
-> You are my creator, but I am your master; Obey!
+> 당신은 나의 창조주이지만, 나는 당신의 주인이다. 복종하라!
 >
-> <cite>Mary Shelley, <em>Frankenstein</em></cite>
+> <cite>메리 셸리, <em>프랑켄슈타인</em></cite>
 
-If you want to properly set the mood for this chapter, try to conjure up a
-thunderstorm, one of those swirling tempests that likes to yank open shutters at
-the climax of the story. Maybe toss in a few bolts of lightning. In this
-chapter, our interpreter will take breath, open its eyes, and execute some code.
+이 장의 분위기를 제대로 설정하고 싶다면, 이야기의 절정에서 셔터를 잡아당기는 것을 좋아하는 소용돌이치는 폭풍우, 즉 뇌우를 상상해 보십시오. 번개 몇 개를 던져 넣을 수도 있습니다. 이 장에서, 우리 인터프리터는 숨을 쉬고, 눈을 뜨고, 일부 코드를 실행할 것입니다.
 
 <span name="spooky"></span>
 
-<img src="image/evaluating-expressions/lightning.png" alt="A bolt of lightning strikes a Victorian mansion. Spooky!" />
+<img src="image/evaluating-expressions/lightning.png" alt="빅토리아 시대 저택에 번개가 칩니다. 으스스하네요!" />
 
 <aside name="spooky">
 
-A decrepit Victorian mansion is optional, but adds to the ambiance.
+낡은 빅토리아 시대 저택은 선택 사항이지만, 분위기를 더합니다.
 
 </aside>
 
-There are all manner of ways that language implementations make a computer do
-what the user's source code commands. They can compile it to machine code,
-translate it to another high-level language, or reduce it to some bytecode
-format for a virtual machine to run. For our first interpreter, though, we are
-going to take the simplest, shortest path and execute the syntax tree itself.
+언어 구현이 컴퓨터가 사용자의 소스 코드가 명령하는 대로 하도록 만드는 방법은 여러 가지가 있습니다. 기계어로 컴파일하거나, 다른 고수준 언어로 번역하거나, 가상 머신이 실행할 바이트코드 형식으로 축소할 수 있습니다. 하지만 첫 번째 인터프리터의 경우, 가장 간단하고 짧은 경로를 택하여 구문 트리 자체를 실행할 것입니다.
 
-Right now, our parser only supports expressions. So, to "execute" code, we will
-evaluate an expression and produce a value. For each kind of expression syntax
-we can parse -- literal, operator, etc. -- we need a corresponding chunk of code
-that knows how to evaluate that tree and produce a result. That raises two
-questions:
+지금은 파서가 표현식만 지원합니다. 따라서 코드를 "실행"하려면, 표현식을 평가하고 값을 생성할 것입니다. 구문 분석할 수 있는 각 종류의 표현식 구문(리터럴, 연산자 등)에 대해, 해당 트리를 평가하고 결과를 생성하는 방법을 아는 해당 코드 덩어리가 필요합니다. 이것은 두 가지 질문을 제기합니다:
 
-1. What kinds of values do we produce?
+1. 어떤 종류의 값을 생성합니까?
 
-2. How do we organize those chunks of code?
+2. 해당 코드 덩어리를 어떻게 구성합니까?
 
-Taking them on one at a time...
+한 번에 하나씩 다루겠습니다...
 
-## Representing Values
+## 값 표현
 
-In Lox, <span name="value">values</span> are created by literals, computed by
-expressions, and stored in variables. The user sees these as *Lox* objects, but
-they are implemented in the underlying language our interpreter is written in.
-That means bridging the lands of Lox's dynamic typing and Java's static types. A
-variable in Lox can store a value of any (Lox) type, and can even store values
-of different types at different points in time. What Java type might we use to
-represent that?
+Lox에서, <span name="value">값</span>은 리터럴에 의해 생성되고, 표현식에 의해 계산되며, 변수에 저장됩니다. 사용자는 이것들을 *Lox* 객체로 보지만, 인터프리터가 작성된 기본 언어로 구현됩니다. 즉, Lox의 동적 타이핑과 자바의 정적 타입의 영역을 연결하는 것입니다. Lox의 변수는 모든 (Lox) 유형의 값을 저장할 수 있으며, 다른 시점에서 다른 유형의 값을 저장할 수도 있습니다. 그것을 나타내기 위해 어떤 자바 유형을 사용할 수 있을까요?
 
 <aside name="value">
 
-Here, I'm using "value" and "object" pretty much interchangeably.
+여기서, 저는 "값"과 "객체"를 거의 같은 의미로 사용하고 있습니다.
 
-Later in the C interpreter we'll make a slight distinction between them, but
-that's mostly to have unique terms for two different corners of the
-implementation -- in-place versus heap-allocated data. From the user's
-perspective, the terms are synonymous.
+나중에 C 인터프리터에서는 그것들 사이에 약간의 구분을 둘 것이지만, 그것은 주로 구현의 두 가지 다른 구석, 즉 제자리 대 힙 할당 데이터에 대한 고유한 용어를 갖기 위함입니다. 사용자의 관점에서, 용어는 동의어입니다.
 
 </aside>
 
-Given a Java variable with that static type, we must also be able to determine
-which kind of value it holds at runtime. When the interpreter executes a `+`
-operator, it needs to tell if it is adding two numbers or concatenating two
-strings. Is there a Java type that can hold numbers, strings, Booleans, and
-more? Is there one that can tell us what its runtime type is? There is! Good old
-java.lang.Object.
+해당 정적 유형의 자바 변수가 주어지면, 런타임에 어떤 종류의 값을 보유하고 있는지 확인할 수 있어야 합니다. 인터프리터가 `+` 연산자를 실행할 때, 두 숫자를 더하는지 또는 두 문자열을 연결하는지 알아야 합니다. 숫자, 문자열, 불리언 등을 담을 수 있는 자바 유형이 있습니까? 런타임 유형을 알려줄 수 있는 것이 있습니까? 있습니다! 오래된 java.lang.Object입니다.
 
-In places in the interpreter where we need to store a Lox value, we can use
-Object as the type. Java has boxed versions of its primitive types that all
-subclass Object, so we can use those for Lox's built-in types:
+인터프리터에서 Lox 값을 저장해야 하는 곳에서는, Object를 유형으로 사용할 수 있습니다. 자바에는 모두 Object를 하위 클래스로 하는 기본 유형의 박스형 버전이 있으므로, Lox의 내장 유형에 대해 그것들을 사용할 수 있습니다:
 
 <table>
 <thead>
 <tr>
-  <td>Lox type</td>
-  <td>Java representation</td>
+  <td>Lox 유형</td>
+  <td>자바 표현</td>
 </tr>
 </thead>
 <tbody>
 <tr>
-  <td>Any Lox value</td>
+  <td>모든 Lox 값</td>
   <td>Object</td>
 </tr>
 <tr>
@@ -84,618 +57,408 @@ subclass Object, so we can use those for Lox's built-in types:
   <td><code>null</code></td>
 </tr>
 <tr>
-  <td>Boolean</td>
+  <td>불리언</td>
   <td>Boolean</td>
 </tr>
 <tr>
-  <td>number</td>
+  <td>숫자</td>
   <td>Double</td>
 </tr>
 <tr>
-  <td>string</td>
+  <td>문자열</td>
   <td>String</td>
 </tr>
 </tbody>
 </table>
 
-Given a value of static type Object, we can determine if the runtime value is a
-number or a string or whatever using Java's built-in `instanceof` operator. In
-other words, the <span name="jvm">JVM</span>'s own object representation
-conveniently gives us everything we need to implement Lox's built-in types.
-We'll have to do a little more work later when we add Lox's notions of
-functions, classes, and instances, but Object and the boxed primitive classes
-are sufficient for the types we need right now.
+정적 유형 Object의 값이 주어지면, 자바의 내장 `instanceof` 연산자를 사용하여 런타임 값이 숫자인지 문자열인지 등을 확인할 수 있습니다. 즉, <span name="jvm">JVM</span> 자체의 객체 표현은 Lox의 내장 유형을 구현하는 데 필요한 모든 것을 편리하게 제공합니다. 나중에 Lox의 함수, 클래스 및 인스턴스 개념을 추가할 때 조금 더 작업해야 하지만, Object 및 박스형 기본 클래스는 지금 필요한 유형에 충분합니다.
 
 <aside name="jvm">
 
-Another thing we need to do with values is manage their memory, and Java does
-that too. A handy object representation and a really nice garbage collector are
-the main reasons we're writing our first interpreter in Java.
+값으로 해야 할 또 다른 일은 메모리를 관리하는 것이며, 자바도 그것을 합니다. 편리한 객체 표현과 정말 좋은 가비지 수집기는 첫 번째 인터프리터를 자바로 작성하는 주된 이유입니다.
 
 </aside>
 
-## Evaluating Expressions
+## 표현식 평가
 
-Next, we need blobs of code to implement the evaluation logic for each kind of
-expression we can parse. We could stuff that code into the syntax tree classes
-in something like an `interpret()` method. In effect, we could tell each syntax
-tree node, "Interpret thyself". This is the Gang of Four's
-[Interpreter design pattern][]. It's a neat pattern, but like I mentioned
-earlier, it gets messy if we jam all sorts of logic into the tree classes.
+다음으로, 구문 분석할 수 있는 각 종류의 표현식에 대한 평가 논리를 구현하는 코드 덩어리가 필요합니다. 해당 코드를 `interpret()` 메소드와 같은 구문 트리 클래스에 넣을 수 있습니다. 사실상, 각 구문 트리 노드에 "자신을 해석하라"고 말할 수 있습니다. 이것이 Gang of Four의 [인터프리터 디자인 패턴][interpreter design pattern]입니다. 멋진 패턴이지만, 이전에 언급했듯이, 모든 종류의 논리를 트리 클래스에 쑤셔 넣으면 지저분해집니다.
 
 [interpreter design pattern]: https://en.wikipedia.org/wiki/Interpreter_pattern
 
-Instead, we're going to reuse our groovy [Visitor pattern][]. In the previous
-chapter, we created an AstPrinter class. It took in a syntax tree and
-recursively traversed it, building up a string which it ultimately returned.
-That's almost exactly what a real interpreter does, except instead of
-concatenating strings, it computes values.
+대신, 우리는 멋진 [방문자 패턴][visitor pattern]을 재사용할 것입니다. 이전 장에서는 AstPrinter 클래스를 만들었습니다. 구문 트리를 받아 재귀적으로 순회하여 문자열을 만들고 궁극적으로 반환했습니다. 그것은 실제 인터프리터가 하는 것과 거의 정확히 동일하지만, 문자열을 연결하는 대신 값을 계산합니다.
 
 [visitor pattern]: representing-code.html#the-visitor-pattern
 
-We start with a new class.
+새로운 클래스로 시작합니다.
 
 ^code interpreter-class
 
-The class declares that it's a visitor. The return type of the visit methods
-will be Object, the root class that we use to refer to a Lox value in our Java
-code. To satisfy the Visitor interface, we need to define visit methods for each
-of the four expression tree classes our parser produces. We'll start with the
-simplest...
+클래스는 방문자임을 선언합니다. 방문 메소드의 반환 유형은 자바 코드에서 Lox 값을 참조하는 데 사용하는 루트 클래스인 Object가 될 것입니다. Visitor 인터페이스를 만족시키려면, 파서가 생성하는 네 가지 표현식 트리 클래스 각각에 대한 방문 메소드를 정의해야 합니다. 가장 간단한 것부터 시작하겠습니다...
 
-### Evaluating literals
+### 리터럴 평가
 
-The leaves of an expression tree -- the atomic bits of syntax that all other
-expressions are composed of -- are <span name="leaf">literals</span>. Literals
-are almost values already, but the distinction is important. A literal is a *bit
-of syntax* that produces a value. A literal always appears somewhere in the
-user's source code. Lots of values are produced by computation and don't exist
-anywhere in the code itself. Those aren't literals. A literal comes from the
-parser's domain. Values are an interpreter concept, part of the runtime's world.
+표현식 트리의 잎, 즉 다른 모든 표현식이 구성되는 구문의 원자적 비트는 <span name="leaf">리터럴</span>입니다. 리터럴은 거의 이미 값이지만, 구별은 중요합니다. 리터럴은 값을 생성하는 *구문의 비트*입니다. 리터럴은 항상 사용자의 소스 코드 어딘가에 나타납니다. 많은 값은 계산에 의해 생성되며 코드 자체 어디에도 존재하지 않습니다. 그것들은 리터럴이 아닙니다. 리터럴은 파서의 도메인에서 비롯됩니다. 값은 인터프리터 개념이며, 런타임 세계의 일부입니다.
 
 <aside name="leaf">
 
-In the [next chapter][vars], when we implement variables, we'll add identifier
-expressions, which are also leaf nodes.
+[다음 장][vars]에서 변수를 구현할 때, 식별자 표현식을 추가할 것이며, 이것도 잎 노드입니다.
 
 [vars]: statements-and-state.html
 
 </aside>
 
-So, much like we converted a literal *token* into a literal *syntax tree node*
-in the parser, now we convert the literal tree node into a runtime value. That
-turns out to be trivial.
+따라서, 파서에서 리터럴 *토큰*을 리터럴 *구문 트리 노드*로 변환한 것과 마찬가지로, 이제 리터럴 트리 노드를 런타임 값으로 변환합니다. 그것은 사소한 것으로 밝혀졌습니다.
 
 ^code visit-literal
 
-We eagerly produced the runtime value way back during scanning and stuffed it in
-the token. The parser took that value and stuck it in the literal tree node,
-so to evaluate a literal, we simply pull it back out.
+우리는 스캐닝 중에 런타임 값을 열심히 생성하여 토큰에 넣었습니다. 파서는 해당 값을 가져와 리터럴 트리 노드에 붙였으므로, 리터럴을 평가하려면, 단순히 다시 꺼내기만 하면 됩니다.
 
-### Evaluating parentheses
+### 괄호 평가
 
-The next simplest node to evaluate is grouping -- the node you get as a result
-of using explicit parentheses in an expression.
+평가할 다음으로 간단한 노드는 그룹화, 즉 표현식에서 명시적인 괄호를 사용하여 얻는 노드입니다.
 
 ^code visit-grouping
 
-A <span name="grouping">grouping</span> node has a reference to an inner node
-for the expression contained inside the parentheses. To evaluate the grouping
-expression itself, we recursively evaluate that subexpression and return it.
+<span name="grouping">그룹화</span> 노드에는 괄호 안에 포함된 표현식에 대한 내부 노드에 대한 참조가 있습니다. 그룹화 표현식 자체를 평가하려면, 해당 하위 표현식을 재귀적으로 평가하고 반환합니다.
 
-We rely on this helper method which simply sends the expression back into the
-interpreter's visitor implementation:
+이 도우미 메소드에 의존하며, 이 메소드는 단순히 표현식을 인터프리터의 방문자 구현으로 다시 보냅니다:
 
 <aside name="grouping">
 
-Some parsers don't define tree nodes for parentheses. Instead, when parsing a
-parenthesized expression, they simply return the node for the inner expression.
-We do create a node for parentheses in Lox because we'll need it later to
-correctly handle the left-hand sides of assignment expressions.
+일부 파서는 괄호에 대한 트리 노드를 정의하지 않습니다. 대신, 괄호로 묶인 표현식을 구문 분석할 때, 단순히 내부 표현식에 대한 노드를 반환합니다. 나중에 할당 표현식의 왼쪽을 올바르게 처리하는 데 필요하기 때문에 Lox에서는 괄호에 대한 노드를 만듭니다.
 
 </aside>
 
 ^code evaluate
 
-### Evaluating unary expressions
+### 단항 표현식 평가
 
-Like grouping, unary expressions have a single subexpression that we must
-evaluate first. The difference is that the unary expression itself does a little
-work afterwards.
+그룹화와 마찬가지로, 단항 표현식에는 먼저 평가해야 하는 단일 하위 표현식이 있습니다. 차이점은 단항 표현식 자체가 나중에 약간의 작업을 한다는 것입니다.
 
 ^code visit-unary
 
-First, we evaluate the operand expression. Then we apply the unary operator
-itself to the result of that. There are two different unary expressions,
-identified by the type of the operator token.
+먼저, 피연산자 표현식을 평가합니다. 그런 다음 단항 연산자 자체를 해당 결과에 적용합니다. 연산자 토큰의 유형으로 식별되는 두 가지 다른 단항 표현식이 있습니다.
 
-Shown here is `-`, which negates the result of the subexpression. The
-subexpression must be a number. Since we don't *statically* know that in Java,
-we <span name="cast">cast</span> it before performing the operation. This type
-cast happens at runtime when the `-` is evaluated. That's the core of what makes
-a language dynamically typed right there.
+여기에 표시된 것은 `-`이며, 하위 표현식의 결과를 부정합니다. 하위 표현식은 숫자여야 합니다. 자바에서 *정적으로* 알 수 없으므로, 연산을 수행하기 전에 <span name="cast">캐스팅</span>합니다. 이 유형 캐스팅은 `-`가 평가될 때 런타임에 발생합니다. 그것이 언어를 동적으로 타입이 지정되게 만드는 핵심입니다.
 
 <aside name="cast">
 
-You're probably wondering what happens if the cast fails. Fear not, we'll get
-into that soon.
+캐스트가 실패하면 어떻게 되는지 궁금할 것입니다. 두려워하지 마십시오, 곧 다룰 것입니다.
 
 </aside>
 
-You can start to see how evaluation recursively traverses the tree. We can't
-evaluate the unary operator itself until after we evaluate its operand
-subexpression. That means our interpreter is doing a **post-order traversal** --
-each node evaluates its children before doing its own work.
+평가가 어떻게 트리를 재귀적으로 순회하는지 볼 수 있습니다. 피연산자 하위 표현식을 평가한 후에야 단항 연산자 자체를 평가할 수 있습니다. 즉, 우리 인터프리터는 **후위 순회**를 하고 있습니다. 각 노드는 자체 작업을 수행하기 전에 자식을 평가합니다.
 
-The other unary operator is logical not.
+다른 단항 연산자는 논리적 부정입니다.
 
 ^code unary-bang (1 before, 1 after)
 
-The implementation is simple, but what is this "truthy" thing about? We need to
-make a little side trip to one of the great questions of Western philosophy:
-*What is truth?*
+구현은 간단하지만, 이 "진실성"은 무엇에 관한 것입니까? 서양 철학의 위대한 질문 중 하나인 *진실이란 무엇인가?*에 대한 작은 옆길을 가야 합니다.
 
-### Truthiness and falsiness
+### 진실성과 거짓성
 
-OK, maybe we're not going to really get into the universal question, but at
-least inside the world of Lox, we need to decide what happens when you use
-something other than `true` or `false` in a logic operation like `!` or any
-other place where a Boolean is expected.
+좋아요, 아마도 우리는 보편적인 질문에 정말로 들어가지 않을 것입니다. 하지만 적어도 Lox의 세계 내에서는, `!`와 같은 논리 연산이나 불리언이 예상되는 다른 곳에서 `true`나 `false` 이외의 것을 사용할 때 어떤 일이 발생하는지 결정해야 합니다.
 
-We *could* just say it's an error because we don't roll with implicit
-conversions, but most dynamically typed languages aren't that ascetic. Instead,
-they take the universe of values of all types and partition them into two sets,
-one of which they define to be "true", or "truthful", or (my favorite) "truthy",
-and the rest which are "false" or "falsey". This partitioning is somewhat
-arbitrary and gets <span name="weird">weird</span> in a few languages.
+우리는 암시적 변환을 사용하지 않기 때문에 오류라고 말할 수도 있지만, 대부분의 동적으로 타입이 지정된 언어는 그렇게 금욕적이지 않습니다. 대신, 모든 유형의 값의 우주를 가져와 두 집합으로 분할하며, 그 중 하나를 "참", "진실", 또는 (제가 가장 좋아하는) "진실성"으로 정의하고, 나머지는 "거짓" 또는 "거짓성"으로 정의합니다. 이 분할은 다소 임의적이며 몇몇 언어에서는 <span name="weird">이상해집니다</span>.
 
 <aside name="weird" class="bottom">
 
-In JavaScript, strings are truthy, but empty strings are not. Arrays are truthy
-but empty arrays are... also truthy. The number `0` is falsey, but the *string*
-`"0"` is truthy.
+자바스크립트에서, 문자열은 진실성이지만, 빈 문자열은 그렇지 않습니다. 배열은 진실성이지만, 빈 배열은... 또한 진실성입니다. 숫자 `0`은 거짓성이지만, *문자열* `"0"`은 진실성입니다.
 
-In Python, empty strings are falsey like in JS, but other empty sequences are
-falsey too.
+파이썬에서, 빈 문자열은 JS에서처럼 거짓성이지만, 다른 빈 시퀀스도 거짓성입니다.
 
-In PHP, both the number `0` and the string `"0"` are falsey. Most other
-non-empty strings are truthy.
+PHP에서, 숫자 `0`과 문자열 `"0"`은 모두 거짓성입니다. 대부분의 다른 비어 있지 않은 문자열은 진실성입니다.
 
-Get all that?
+다 이해했나요?
 
 </aside>
 
-Lox follows Ruby's simple rule: `false` and `nil` are falsey, and everything else
-is truthy. We implement that like so:
+Lox는 루비의 간단한 규칙을 따릅니다: `false`와 `nil`은 거짓성이고, 다른 모든 것은 진실성입니다. 다음과 같이 구현합니다:
 
 ^code is-truthy
 
-### Evaluating binary operators
+### 이항 연산자 평가
 
-On to the last expression tree class, binary operators. There's a handful of
-them, and we'll start with the arithmetic ones.
+마지막 표현식 트리 클래스인 이항 연산자로 넘어갑니다. 몇 가지가 있으며, 산술 연산자부터 시작하겠습니다.
 
 ^code visit-binary
 
 <aside name="left">
 
-Did you notice we pinned down a subtle corner of the language semantics here?
-In a binary expression, we evaluate the operands in left-to-right order. If
-those operands have side effects, that choice is user visible, so this isn't
-simply an implementation detail.
+여기서 언어 의미의 미묘한 구석을 고정했다는 것을 알아차렸습니까? 이항 표현식에서, 피연산자를 왼쪽에서 오른쪽 순서로 평가합니다. 해당 피연산자에 부작용이 있으면, 그 선택은 사용자에게 보입니다. 따라서 이것은 단순히 구현 세부 사항이 아닙니다.
 
-If we want our two interpreters to be consistent (hint: we do), we'll need to
-make sure clox does the same thing.
+두 인터프리터가 일관되기를 원한다면(힌트: 그렇습니다), clox가 동일한 작업을 수행하는지 확인해야 합니다.
 
 </aside>
 
-I think you can figure out what's going on here. The main difference from the
-unary negation operator is that we have two operands to evaluate.
+여기서 무슨 일이 일어나고 있는지 알 수 있을 것입니다. 단항 부정 연산자와의 주된 차이점은 평가할 피연산자가 두 개라는 것입니다.
 
-I left out one arithmetic operator because it's a little special.
+약간 특별하기 때문에 산술 연산자 하나를 생략했습니다.
 
 ^code binary-plus (3 before, 1 after)
 
-The `+` operator can also be used to concatenate two strings. To handle that, we
-don't just assume the operands are a certain type and *cast* them, we
-dynamically *check* the type and choose the appropriate operation. This is why
-we need our object representation to support `instanceof`.
+`+` 연산자는 두 문자열을 연결하는 데에도 사용할 수 있습니다. 그것을 처리하기 위해, 피연산자가 특정 유형이라고 가정하고 *캐스팅*하는 것이 아니라, 동적으로 유형을 *확인*하고 적절한 연산을 선택합니다. 이것이 우리 객체 표현이 `instanceof`를 지원해야 하는 이유입니다.
 
 <aside name="plus">
 
-We could have defined an operator specifically for string concatenation. That's
-what Perl (`.`), Lua (`..`), Smalltalk (`,`), Haskell (`++`), and others do.
+문자열 연결을 위해 특별히 연산자를 정의할 수도 있었습니다. 그것이 Perl(`.`), Lua(`..`), Smalltalk(`,`), Haskell(`++`) 등이 하는 일입니다.
 
-I thought it would make Lox a little more approachable to use the same syntax as
-Java, JavaScript, Python, and others. This means that the `+` operator is
-**overloaded** to support both adding numbers and concatenating strings. Even in
-languages that don't use `+` for strings, they still often overload it for
-adding both integers and floating-point numbers.
+저는 Lox를 자바, 자바스크립트, 파이썬 등과 동일한 구문을 사용하여 조금 더 접근하기 쉽게 만들 것이라고 생각했습니다. 이것은 `+` 연산자가 숫자 더하기와 문자열 연결을 모두 지원하도록 **오버로드**되었음을 의미합니다. 문자열에 `+`를 사용하지 않는 언어에서도, 정수와 부동 소수점 숫자를 모두 더하기 위해 종종 오버로드합니다.
 
 </aside>
 
-Next up are the comparison operators.
+다음은 비교 연산자입니다.
 
 ^code binary-comparison (1 before, 1 after)
 
-They are basically the same as arithmetic. The only difference is that where the
-arithmetic operators produce a value whose type is the same as the operands
-(numbers or strings), the comparison operators always produce a Boolean.
+기본적으로 산술과 동일합니다. 유일한 차이점은 산술 연산자가 피연산자와 동일한 유형(숫자 또는 문자열)의 값을 생성하는 반면, 비교 연산자는 항상 불리언을 생성한다는 것입니다.
 
-The last pair of operators are equality.
+마지막 연산자 쌍은 동등성입니다.
 
 ^code binary-equality
 
-Unlike the comparison operators which require numbers, the equality operators
-support operands of any type, even mixed ones. You can't ask Lox if 3 is *less*
-than `"three"`, but you can ask if it's <span name="equal">*equal*</span> to
-it.
+숫자를 요구하는 비교 연산자와 달리, 동등성 연산자는 혼합된 유형을 포함하여 모든 유형의 피연산자를 지원합니다. Lox에게 3이 `"three"`보다 *작은지* 물어볼 수는 없지만, <span name="equal">*같은지*</span> 물어볼 수는 있습니다.
 
 <aside name="equal">
 
-Spoiler alert: it's not.
+스포일러 경고: 그렇지 않습니다.
 
 </aside>
 
-Like truthiness, the equality logic is hoisted out into a separate method.
+진실성과 마찬가지로, 동등성 논리는 별도의 메소드로 올려집니다.
 
 ^code is-equal
 
-This is one of those corners where the details of how we represent Lox objects
-in terms of Java matter. We need to correctly implement *Lox's* notion of
-equality, which may be different from Java's.
+이것은 Lox 객체를 자바의 관점에서 나타내는 방식의 세부 사항이 중요한 구석 중 하나입니다. *Lox의* 동등성 개념을 올바르게 구현해야 하며, 이는 자바의 것과 다를 수 있습니다.
 
-Fortunately, the two are pretty similar. Lox doesn't do implicit conversions in
-equality and Java does not either. We do have to handle `nil`/`null` specially
-so that we don't throw a NullPointerException if we try to call `equals()` on
-`null`. Otherwise, we're fine. Java's <span name="nan">`equals()`</span> method
-on Boolean, Double, and String have the behavior we want for Lox.
+다행히도, 둘은 꽤 비슷합니다. Lox는 동등성에서 암시적 변환을 하지 않으며, 자바도 마찬가지입니다. `null`에서 `equals()`를 호출하려고 하면 NullPointerException이 발생하지 않도록 `nil`/`null`을 특별히 처리해야 합니다. 그렇지 않으면 괜찮습니다. 자바의 <span name="nan">`equals()`</span> 메소드는 불리언, 더블 및 문자열에 대해 Lox에 대해 원하는 동작을 가지고 있습니다.
 
 <aside name="nan">
 
-What do you expect this to evaluate to:
+이것이 무엇으로 평가될 것으로 예상하십니까:
 
 ```lox
 (0 / 0) == (0 / 0)
 ```
 
-According to [IEEE 754][], which specifies the behavior of double-precision
-numbers, dividing a zero by zero gives you the special **NaN** ("not a number")
-value. Strangely enough, NaN is *not* equal to itself.
+배정밀도 숫자의 동작을 지정하는 [IEEE 754][]에 따르면, 0을 0으로 나누면 특수 **NaN**("숫자가 아님") 값이 됩니다. 이상하게도, NaN은 *자신*과 같지 *않습니다*.
 
-In Java, the `==` operator on primitive doubles preserves that behavior, but the
-`equals()` method on the Double class does not. Lox uses the latter, so doesn't
-follow IEEE. These kinds of subtle incompatibilities occupy a dismaying fraction
-of language implementers' lives.
+자바에서, 기본 double에 대한 `==` 연산자는 해당 동작을 유지하지만, Double 클래스의 `equals()` 메소드는 그렇지 않습니다. Lox는 후자를 사용하므로, IEEE를 따르지 않습니다. 이러한 종류의 미묘한 비호환성은 언어 구현자의 삶의 상당 부분을 차지합니다.
 
 [ieee 754]: https://en.wikipedia.org/wiki/IEEE_754
 
 </aside>
 
-And that's it! That's all the code we need to correctly interpret a valid Lox
-expression. But what about an *invalid* one? In particular, what happens when a
-subexpression evaluates to an object of the wrong type for the operation being
-performed?
+그리고 그게 다입니다! 유효한 Lox 표현식을 올바르게 해석하는 데 필요한 모든 코드입니다. 하지만 *잘못된* 것은 어떻습니까? 특히, 하위 표현식이 수행되는 작업에 대해 잘못된 유형의 객체로 평가되면 어떻게 될까요?
 
-## Runtime Errors
+## 런타임 오류
 
-I was cavalier about jamming casts in whenever a subexpression produces an
-Object and the operator requires it to be a number or a string. Those casts can
-fail. Even though the user's code is erroneous, if we want to make a <span
-name="fail">usable</span> language, we are responsible for handling that error
-gracefully.
+하위 표현식이 Object를 생성하고 연산자가 숫자나 문자열이어야 할 때마다 캐스트를 넣는 것에 대해 경솔했습니다. 해당 캐스트는 실패할 수 있습니다. 사용자의 코드가 잘못되었더라도, <span
+name="fail">사용 가능한</span> 언어를 만들고 싶다면, 해당 오류를 정상적으로 처리할 책임이 있습니다.
 
 <aside name="fail">
 
-We could simply not detect or report a type error at all. This is what C does if
-you cast a pointer to some type that doesn't match the data that is actually
-being pointed to. C gains flexibility and speed by allowing that, but is
-also famously dangerous. Once you misinterpret bits in memory, all bets are off.
+유형 오류를 전혀 감지하거나 보고하지 않을 수도 있습니다. 이것이 C가 실제로 가리키는 데이터와 일치하지 않는 유형으로 포인터를 캐스팅할 때 하는 일입니다. C는 그것을 허용함으로써 유연성과 속도를 얻지만, 또한 유명하게 위험합니다. 메모리의 비트를 잘못 해석하면, 모든 것이 끝장입니다.
 
-Few modern languages accept unsafe operations like that. Instead, most are
-**memory safe** and ensure -- through a combination of static and runtime checks
--- that a program can never incorrectly interpret the value stored in a piece of
-memory.
+현대 언어 중 거의 그것과 같은 안전하지 않은 작업을 허용하는 언어는 없습니다. 대신, 대부분은 **메모리 안전**하며, 정적 및 런타임 검사의 조합을 통해 프로그램이 메모리의 조각에 저장된 값을 절대 잘못 해석할 수 없도록 보장합니다.
 
 </aside>
 
-It's time for us to talk about **runtime errors**. I spilled a lot of ink in the
-previous chapters talking about error handling, but those were all *syntax* or
-*static* errors. Those are detected and reported before *any* code is executed.
-Runtime errors are failures that the language semantics demand we detect and
-report while the program is running (hence the name).
+**런타임 오류**에 대해 이야기할 시간입니다. 이전 장에서 오류 처리에 대해 많은 잉크를 쏟았지만, 그것들은 모두 *구문* 또는 *정적* 오류였습니다. 그것들은 *모든* 코드가 실행되기 전에 감지되고 보고됩니다. 런타임 오류는 언어 의미가 프로그램이 실행되는 동안(따라서 이름) 감지하고 보고하도록 요구하는 실패입니다.
 
-Right now, if an operand is the wrong type for the operation being performed,
-the Java cast will fail and the JVM will throw a ClassCastException. That
-unwinds the whole stack and exits the application, vomiting a Java stack trace
-onto the user. That's probably not what we want. The fact that Lox is
-implemented in Java should be a detail hidden from the user. Instead, we want
-them to understand that a *Lox* runtime error occurred, and give them an error
-message relevant to our language and their program.
+지금은, 피연산자가 수행되는 작업에 대해 잘못된 유형이면, 자바 캐스트가 실패하고 JVM이 ClassCastException을 던질 것입니다. 그것은 전체 스택을 풀고 애플리케이션을 종료하며, 사용자에게 불쾌한 자바 스택 추적을 토해냅니다. 그것은 아마도 우리가 원하는 것이 아닐 것입니다. Lox가 자바로 구현되었다는 사실은 사용자에게 숨겨진 세부 사항이어야 합니다. 대신, *Lox* 런타임 오류가 발생했음을 이해하고, 우리 언어와 프로그램에 관련된 오류 메시지를 제공하기를 원합니다.
 
-The Java behavior does have one thing going for it, though. It correctly stops
-executing any code when the error occurs. Let's say the user enters some
-expression like:
+자바 동작에는 한 가지 장점이 있습니다. 오류가 발생하면 코드 실행을 올바르게 중지합니다. 사용자가 다음과 같은 표현식을 입력했다고 가정해 봅시다:
 
 ```lox
 2 * (3 / -"muffin")
 ```
 
-You can't negate a <span name="muffin">muffin</span>, so we need to report a
-runtime error at that inner `-` expression. That in turn means we can't evaluate
-the `/` expression since it has no meaningful right operand. Likewise for the
-`*`. So when a runtime error occurs deep in some expression, we need to escape
-all the way out.
+<span name="muffin">머핀</span>을 부정할 수 없으므로, 해당 내부 `-` 표현식에서 런타임 오류를 보고해야 합니다. 그것은 차례로 의미 있는 오른쪽 피연산자가 없기 때문에 `/` 표현식을 평가할 수 없음을 의미합니다. `*`도 마찬가지입니다. 따라서 런타임 오류가 일부 표현식 깊숙한 곳에서 발생하면, 완전히 빠져나와야 합니다.
 
 <aside name="muffin">
 
-I don't know, man, *can* you negate a muffin?
+모르겠어요, 친구, 머핀을 부정할 수 *있나요*?
 
-<img src="image/evaluating-expressions/muffin.png" alt="A muffin, negated." />
+<img src="image/evaluating-expressions/muffin.png" alt="부정된 머핀." />
 
 </aside>
 
-We could print a runtime error and then abort the process and exit the
-application entirely. That has a certain melodramatic flair. Sort of the
-programming language interpreter equivalent of a mic drop.
+런타임 오류를 인쇄한 다음, 프로세스를 중단하고 애플리케이션을 완전히 종료할 수 있습니다. 그것은 어떤 멜로드라마적인 감각을 가지고 있습니다. 프로그래밍 언어 인터프리터가 마이크를 떨어뜨리는 것과 같습니다.
 
-Tempting as that is, we should probably do something a little less cataclysmic.
-While a runtime error needs to stop evaluating the *expression*, it shouldn't
-kill the *interpreter*. If a user is running the REPL and has a typo in a line
-of code, they should still be able to keep the session going and enter more code
-after that.
+유혹적이지만, 아마도 덜 재앙적인 것을 해야 할 것입니다. 런타임 오류가 *표현식* 평가를 중지해야 하지만, *인터프리터*를 죽여서는 안 됩니다. 사용자가 REPL을 실행하고 코드 한 줄에 오타가 있으면, 세션을 계속하고 나중에 더 많은 코드를 입력할 수 있어야 합니다.
 
-### Detecting runtime errors
+### 런타임 오류 감지
 
-Our tree-walk interpreter evaluates nested expressions using recursive method
-calls, and we need to unwind out of all of those. Throwing an exception in Java
-is a fine way to accomplish that. However, instead of using Java's own cast
-failure, we'll define a Lox-specific one so that we can handle it how we want.
+트리 워크 인터프리터는 재귀 메소드 호출을 사용하여 중첩된 표현식을 평가하며, 모든 것을 풀어야 합니다. 자바에서 예외를 던지는 것은 그것을 달성하는 좋은 방법입니다. 그러나, 자바 자체의 캐스트 실패를 사용하는 대신, 우리가 원하는 대로 처리할 수 있도록 Lox 관련 예외를 정의할 것입니다.
 
-Before we do the cast, we check the object's type ourselves. So, for unary `-`,
-we add:
+캐스트를 하기 전에, 객체의 유형을 직접 확인합니다. 그래서, 단항 `-`의 경우, 다음을 추가합니다:
 
 ^code check-unary-operand (1 before, 1 after)
 
-The code to check the operand is:
+피연산자를 확인하는 코드는 다음과 같습니다:
 
 ^code check-operand
 
-When the check fails, it throws one of these:
+확인이 실패하면, 다음 중 하나를 던집니다:
 
 ^code runtime-error-class
 
-Unlike the Java cast exception, our <span name="class">class</span> tracks the
-token that identifies where in the user's code the runtime error came from. As
-with static errors, this helps the user know where to fix their code.
+자바 캐스트 예외와 달리, 우리 <span name="class">클래스</span>는 런타임 오류가 발생한 사용자 코드의 위치를 식별하는 토큰을 추적합니다. 정적 오류와 마찬가지로, 이것은 사용자가 코드를 수정할 위치를 아는 데 도움이 됩니다.
 
 <aside name="class">
 
-I admit the name "RuntimeError" is confusing since Java defines a
-RuntimeException class. An annoying thing about building interpreters is your
-names often collide with ones already taken by the implementation language. Just
-wait until we support Lox classes.
+자바가 RuntimeException 클래스를 정의하기 때문에 "RuntimeError"라는 이름이 혼란스럽다는 것을 인정합니다. 인터프리터를 구축하는 성가신 점은 이름이 구현 언어에서 이미 사용 중인 것과 종종 충돌한다는 것입니다. Lox 클래스를 지원할 때까지 기다리십시오.
 
 </aside>
 
-We need similar checking for the binary operators. Since I promised you every
-single line of code needed to implement the interpreters, I'll run through them
-all.
+이항 연산자에 대해서도 비슷한 확인이 필요합니다. 인터프리터를 구현하는 데 필요한 모든 단일 코드 줄을 약속했으므로, 모두 실행할 것입니다.
 
-Greater than:
+보다 큼:
 
 ^code check-greater-operand (1 before, 1 after)
 
-Greater than or equal to:
+보다 크거나 같음:
 
 ^code check-greater-equal-operand (1 before, 1 after)
 
-Less than:
+보다 작음:
 
 ^code check-less-operand (1 before, 1 after)
 
-Less than or equal to:
+보다 작거나 같음:
 
 ^code check-less-equal-operand (1 before, 1 after)
 
-Subtraction:
+빼기:
 
 ^code check-minus-operand (1 before, 1 after)
 
-Division:
+나누기:
 
 ^code check-slash-operand (1 before, 1 after)
 
-Multiplication:
+곱하기:
 
 ^code check-star-operand (1 before, 1 after)
 
-All of those rely on this validator, which is virtually the same as the unary
-one:
+이 모든 것은 단항 것과 거의 동일한 이 유효성 검사기에 의존합니다:
 
 ^code check-operands
 
 <aside name="operand">
 
-Another subtle semantic choice: We evaluate *both* operands before checking the
-type of *either*. Imagine we have a function `say()` that prints its argument
-then returns it. Using that, we write:
+또 다른 미묘한 의미론적 선택: *어느 쪽*의 유형을 확인하기 전에 *두* 피연산자를 모두 평가합니다. 인수를 인쇄한 다음 반환하는 `say()` 함수가 있다고 상상해 보십시오. 그것을 사용하여, 다음과 같이 작성합니다:
 
 ```lox
 say("left") - say("right");
 ```
 
-Our interpreter prints "left" and "right" before reporting the runtime error. We
-could have instead specified that the left operand is checked before even
-evaluating the right.
+우리 인터프리터는 런타임 오류를 보고하기 전에 "left"와 "right"를 인쇄합니다. 대신 왼쪽 피연산자가 오른쪽을 평가하기 전에 확인되도록 지정할 수도 있었습니다.
 
 </aside>
 
-The last remaining operator, again the odd one out, is addition. Since `+` is
-overloaded for numbers and strings, it already has code to check the types. All
-we need to do is fail if neither of the two success cases match.
+마지막 남은 연산자, 다시 말하지만 이상한 것은 덧셈입니다. `+`는 숫자와 문자열에 대해 오버로드되므로, 이미 유형을 확인하는 코드가 있습니다. 두 성공 사례 중 어느 것도 일치하지 않으면 실패하기만 하면 됩니다.
 
 ^code string-wrong-type (3 before, 1 after)
 
-That gets us detecting runtime errors deep in the innards of the evaluator. The
-errors are getting thrown. The next step is to write the code that catches them.
-For that, we need to wire up the Interpreter class into the main Lox class that
-drives it.
+그것은 평가기의 내부 깊숙한 곳에서 런타임 오류를 감지하게 합니다. 오류가 던져지고 있습니다. 다음 단계는 그것들을 잡는 코드를 작성하는 것입니다. 이를 위해, Interpreter 클래스를 그것을 구동하는 주 Lox 클래스에 연결해야 합니다.
 
-## Hooking Up the Interpreter
+## 인터프리터 연결
 
-The visit methods are sort of the guts of the Interpreter class, where the real
-work happens. We need to wrap a skin around them to interface with the rest of
-the program. The Interpreter's public API is simply one method.
+방문 메소드는 Interpreter 클래스의 내장과 같으며, 실제 작업이 발생하는 곳입니다. 프로그램의 나머지 부분과 인터페이스하기 위해 그것들을 감싸는 스킨이 필요합니다. Interpreter의 공개 API는 단순히 하나의 메소드입니다.
 
 ^code interpret
 
-This takes in a syntax tree for an expression and evaluates it. If that
-succeeds, `evaluate()` returns an object for the result value. `interpret()`
-converts that to a string and shows it to the user. To convert a Lox value to a
-string, we rely on:
+이것은 표현식에 대한 구문 트리를 받아 평가합니다. 성공하면, `evaluate()`는 결과 값에 대한 객체를 반환합니다. `interpret()`는 그것을 문자열로 변환하여 사용자에게 보여줍니다. Lox 값을 문자열로 변환하기 위해, 다음에 의존합니다:
 
 ^code stringify
 
-This is another of those pieces of code like `isTruthy()` that crosses the
-membrane between the user's view of Lox objects and their internal
-representation in Java.
+이것은 `isTruthy()`와 같은 다른 코드 조각 중 하나이며, Lox 객체에 대한 사용자의 보기와 자바의 내부 표현 사이의 막을 넘습니다.
 
-It's pretty straightforward. Since Lox was designed to be familiar to someone
-coming from Java, things like Booleans look the same in both languages. The two
-edge cases are `nil`, which we represent using Java's `null`, and numbers.
+꽤 간단합니다. Lox는 자바에서 온 사람에게 익숙하도록 설계되었기 때문에, 불리언과 같은 것들은 두 언어에서 동일하게 보입니다. 두 가지 엣지 케이스는 자바의 `null`로 나타내는 `nil`과 숫자입니다.
 
-Lox uses double-precision numbers even for integer values. In that case, they
-should print without a decimal point. Since Java has both floating point and
-integer types, it wants you to know which one you're using. It tells you by
-adding an explicit `.0` to integer-valued doubles. We don't care about that, so
-we <span name="number">hack</span> it off the end.
+Lox는 정수 값에도 배정밀도 숫자를 사용합니다. 그 경우, 소수점 없이 인쇄되어야 합니다. 자바에는 부동 소수점 및 정수 유형이 모두 있으므로, 어떤 것을 사용하는지 알려주기를 원합니다. 정수 값 더블에 명시적인 `.0`을 추가하여 알려줍니다. 우리는 그것에 신경 쓰지 않으므로, 끝에서 <span name="number">해킹</span>합니다.
 
 <aside name="number">
 
-Yet again, we take care of this edge case with numbers to ensure that jlox and
-clox work the same. Handling weird corners of the language like this will drive
-you crazy but is an important part of the job.
+다시 말하지만, jlox와 clox가 동일하게 작동하도록 하기 위해 숫자에 대한 이 엣지 케이스를 처리합니다. 이와 같은 언어의 이상한 구석을 처리하는 것은 당신을 미치게 만들 수 있지만, 직업의 중요한 부분입니다.
 
-Users rely on these details -- either deliberately or inadvertently -- and if
-the implementations aren't consistent, their program will break when they run it
-on different interpreters.
+사용자는 이러한 세부 사항에 의존합니다. 의도적이든 아니든, 구현이 일관되지 않으면 다른 인터프리터에서 실행할 때 프로그램이 깨질 것입니다.
 
 </aside>
 
-### Reporting runtime errors
+### 런타임 오류 보고
 
-If a runtime error is thrown while evaluating the expression, `interpret()`
-catches it. This lets us report the error to the user and then gracefully
-continue. All of our existing error reporting code lives in the Lox class, so we
-put this method there too:
+표현식을 평가하는 동안 런타임 오류가 발생하면, `interpret()`가 그것을 잡습니다. 이것은 사용자에게 오류를 보고한 다음 정상적으로 계속할 수 있게 해줍니다. 기존의 모든 오류 보고 코드는 Lox 클래스에 있으므로, 이 메소드를 거기에 넣습니다:
 
 ^code runtime-error-method
 
-We use the token associated with the RuntimeError to tell the user what line of
-code was executing when the error occurred. Even better would be to give the
-user an entire call stack to show how they *got* to be executing that code. But
-we don't have function calls yet, so I guess we don't have to worry about it.
+RuntimeError와 관련된 토큰을 사용하여 오류가 발생했을 때 실행 중이던 코드의 줄을 사용자에게 알려줍니다. 사용자에게 해당 코드를 실행하게 된 *방법*을 보여주는 전체 호출 스택을 제공하는 것이 더 좋을 것입니다. 하지만 아직 함수 호출이 없으므로, 그것에 대해 걱정할 필요가 없을 것 같습니다.
 
-After showing the error, `runtimeError()` sets this field:
+오류를 표시한 후, `runtimeError()`는 이 필드를 설정합니다:
 
 ^code had-runtime-error-field (1 before, 1 after)
 
-That field plays a small but important role.
+해당 필드는 작지만 중요한 역할을 합니다.
 
 ^code check-runtime-error (4 before, 1 after)
 
-If the user is running a Lox <span name="repl">script from a file</span> and a
-runtime error occurs, we set an exit code when the process quits to let the
-calling process know. Not everyone cares about shell etiquette, but we do.
+사용자가 Lox <span name="repl">스크립트를 파일에서 실행</span>하고 런타임 오류가 발생하면, 프로세스가 종료될 때 종료 코드를 설정하여 호출 프로세스에 알립니다. 모든 사람이 셸 에티켓에 신경 쓰는 것은 아니지만, 우리는 그렇습니다.
 
 <aside name="repl">
 
-If the user is running the REPL, we don't care about tracking runtime errors.
-After they are reported, we simply loop around and let them input new code and
-keep going.
+사용자가 REPL을 실행하는 경우, 런타임 오류를 추적하는 데 신경 쓰지 않습니다. 보고된 후, 단순히 반복하고 새로운 코드를 입력하고 계속 진행하도록 합니다.
 
 </aside>
 
-### Running the interpreter
+### 인터프리터 실행
 
-Now that we have an interpreter, the Lox class can start using it.
+이제 인터프리터가 있으므로, Lox 클래스가 그것을 사용하기 시작할 수 있습니다.
 
 ^code interpreter-instance (1 before, 1 after)
 
-We make the field static so that successive calls to `run()` inside a REPL
-session reuse the same interpreter. That doesn't make a difference now, but it
-will later when the interpreter stores global variables. Those variables should
-persist throughout the REPL session.
+REPL 세션 내에서 `run()`에 대한 연속적인 호출이 동일한 인터프리터를 재사용하도록 필드를 정적으로 만듭니다. 지금은 차이가 없지만, 나중에 인터프리터가 전역 변수를 저장할 때 차이가 있을 것입니다. 해당 변수는 REPL 세션 전체에 걸쳐 지속되어야 합니다.
 
-Finally, we remove the line of temporary code from the [last chapter][] for
-printing the syntax tree and replace it with this:
+마지막으로, [지난 장][]에서 구문 트리를 인쇄하기 위한 임시 코드 줄을 제거하고 이것으로 바꿉니다:
 
 [last chapter]: parsing-expressions.html
 
 ^code interpreter-interpret (3 before, 1 after)
 
-We have an entire language pipeline now: scanning, parsing, and
-execution. Congratulations, you now have your very own arithmetic calculator.
+이제 전체 언어 파이프라인이 있습니다: 스캐닝, 구문 분석 및 실행. 축하합니다, 이제 자신만의 산술 계산기가 있습니다.
 
-As you can see, the interpreter is pretty bare bones. But the Interpreter class
-and the Visitor pattern we've set up today form the skeleton that later chapters
-will stuff full of interesting guts -- variables, functions, etc. Right now, the
-interpreter doesn't do very much, but it's alive!
+보시다시피, 인터프리터는 꽤 기본적인 것입니다. 하지만 오늘 설정한 Interpreter 클래스와 Visitor 패턴은 나중 장에서 변수, 함수 등 흥미로운 내장으로 가득 채울 골격을 형성합니다. 지금은 인터프리터가 별로 하는 일이 없지만, 살아 있습니다!
 
-<img src="image/evaluating-expressions/skeleton.png" alt="A skeleton waving hello." />
+<img src="image/evaluating-expressions/skeleton.png" alt="안녕을 흔드는 해골." />
 
 <div class="challenges">
 
-## Challenges
+## 도전 과제
 
-1.  Allowing comparisons on types other than numbers could be useful. The
-    operators might have a reasonable interpretation for strings. Even
-    comparisons among mixed types, like `3 < "pancake"` could be handy to enable
-    things like ordered collections of heterogeneous types. Or it could simply
-    lead to bugs and confusion.
+1.  숫자 이외의 유형에 대한 비교를 허용하는 것이 유용할 수 있습니다. 연산자는 문자열에 대해 합리적인 해석을 가질 수 있습니다. `3 < "pancake"`와 같은 혼합 유형 간의 비교조차도 이기종 유형의 정렬된 컬렉션과 같은 것을 가능하게 하는 데 편리할 수 있습니다. 또는 단순히 버그와 혼란으로 이어질 수 있습니다.
 
-    Would you extend Lox to support comparing other types? If so, which pairs of
-    types do you allow and how do you define their ordering? Justify your
-    choices and compare them to other languages.
+    Lox를 확장하여 다른 유형을 비교하는 것을 지원하시겠습니까? 그렇다면, 어떤 유형 쌍을 허용하고 순서를 어떻게 정의합니까? 선택을 정당화하고 다른 언어와 비교하십시오.
 
-2.  Many languages define `+` such that if *either* operand is a string, the
-    other is converted to a string and the results are then concatenated. For
-    example, `"scone" + 4` would yield `scone4`. Extend the code in
-    `visitBinaryExpr()` to support that.
+2.  많은 언어는 *어느 쪽* 피연산자가 문자열이면, 다른 쪽이 문자열로 변환되고 결과가 연결되도록 `+`를 정의합니다. 예를 들어, `"scone" + 4`는 `scone4`를 생성합니다. `visitBinaryExpr()`의 코드를 확장하여 그것을 지원하십시오.
 
-3.  What happens right now if you divide a number by zero? What do you think
-    should happen? Justify your choice. How do other languages you know handle
-    division by zero, and why do they make the choices they do?
+3.  지금 숫자를 0으로 나누면 어떻게 됩니까? 어떻게 되어야 한다고 생각하십니까? 선택을 정당화하십시오. 당신이 아는 다른 언어는 0으로 나누기를 어떻게 처리하며, 왜 그런 선택을 합니까?
 
-    Change the implementation in `visitBinaryExpr()` to detect and report a
-    runtime error for this case.
+    `visitBinaryExpr()`의 구현을 변경하여 이 경우에 대한 런타임 오류를 감지하고 보고하도록 하십시오.
 
 </div>
 
 <div class="design-note">
 
-## Design Note: Static and Dynamic Typing
+## 디자인 노트: 정적 및 동적 타이핑
 
-Some languages, like Java, are statically typed which means type errors are
-detected and reported at compile time before any code is run. Others, like Lox,
-are dynamically typed and defer checking for type errors until runtime right
-before an operation is attempted. We tend to consider this a black-and-white
-choice, but there is actually a continuum between them.
+자바와 같은 일부 언어는 정적으로 타입이 지정되어 있으며, 이는 타입 오류가 코드가 실행되기 전에 컴파일 타임에 감지되고 보고됨을 의미합니다. Lox와 같은 다른 언어는 동적으로 타입이 지정되어 있으며, 작업이 시도되기 직전까지 런타임에 타입 오류 확인을 미룹니다. 우리는 이것을 흑백 선택으로 간주하는 경향이 있지만, 실제로는 그들 사이에 연속체가 있습니다.
 
-It turns out even most statically typed languages do *some* type checks at
-runtime. The type system checks most type rules statically, but inserts runtime
-checks in the generated code for other operations.
+대부분의 정적으로 타입이 지정된 언어조차도 런타임에 *일부* 타입 검사를 수행한다는 것이 밝혀졌습니다. 타입 시스템은 대부분의 타입 규칙을 정적으로 확인하지만, 다른 작업에 대한 런타임 검사를 생성된 코드에 삽입합니다.
 
-For example, in Java, the *static* type system assumes a cast expression will
-always safely succeed. After you cast some value, you can statically treat it as
-the destination type and not get any compile errors. But downcasts can fail,
-obviously. The only reason the static checker can presume that casts always
-succeed without violating the language's soundness guarantees, is because the
-cast is checked *at runtime* and throws an exception on failure.
+예를 들어, 자바에서, *정적* 타입 시스템은 캐스트 표현식이 항상 안전하게 성공할 것이라고 가정합니다. 어떤 값을 캐스팅한 후, 정적으로 대상 유형으로 취급하고 컴파일 오류가 발생하지 않을 수 있습니다. 하지만 다운캐스트는 분명히 실패할 수 있습니다. 정적 검사기가 언어의 건전성 보증을 위반하지 않고 캐스트가 항상 성공한다고 가정할 수 있는 유일한 이유는 캐스트가 *런타임*에 확인되고 실패 시 예외를 던지기 때문입니다.
 
-A more subtle example is [covariant arrays][] in Java and C#. The static
-subtyping rules for arrays allow operations that are not sound. Consider:
+더 미묘한 예는 자바 및 C#의 [공변 배열][]입니다. 배열에 대한 정적 서브타이핑 규칙은 건전하지 않은 작업을 허용합니다. 다음을 고려하십시오:
 
 [covariant arrays]: https://en.wikipedia.org/wiki/Covariance_and_contravariance_(computer_science)#Covariant_arrays_in_Java_and_C.23
 
@@ -704,32 +467,12 @@ Object[] stuff = new Integer[1];
 stuff[0] = "not an int!";
 ```
 
-This code compiles without any errors. The first line upcasts the Integer array
-and stores it in a variable of type Object array. The second line stores a
-string in one of its cells. The Object array type statically allows that
--- strings *are* Objects -- but the actual Integer array that `stuff` refers to
-at runtime should never have a string in it! To avoid that catastrophe, when you
-store a value in an array, the JVM does a *runtime* check to make sure it's an
-allowed type. If not, it throws an ArrayStoreException.
+이 코드는 오류 없이 컴파일됩니다. 첫 번째 줄은 Integer 배열을 업캐스트하고 Object 배열 유형의 변수에 저장합니다. 두 번째 줄은 그 셀 중 하나에 문자열을 저장합니다. Object 배열 유형은 정적으로 그것을 허용합니다. 문자열은 *객체*입니다. 하지만 `stuff`가 런타임에 참조하는 실제 Integer 배열에는 절대 문자열이 있어서는 안 됩니다! 그 재앙을 피하기 위해, 배열에 값을 저장할 때, JVM은 허용되는 유형인지 확인하기 위해 *런타임* 검사를 합니다. 그렇지 않으면, ArrayStoreException을 던집니다.
 
-Java could have avoided the need to check this at runtime by disallowing the
-cast on the first line. It could make arrays *invariant* such that an array of
-Integers is *not* an array of Objects. That's statically sound, but it prohibits
-common and safe patterns of code that only read from arrays. Covariance is safe
-if you never *write* to the array. Those patterns were particularly important
-for usability in Java 1.0 before it supported generics. James Gosling and the
-other Java designers traded off a little static safety and performance -- those
-array store checks take time -- in return for some flexibility.
+자바는 첫 번째 줄에서 캐스트를 허용하지 않음으로써 런타임에 이것을 확인할 필요를 피할 수 있었습니다. Integer 배열이 Object 배열이 *아닌* 배열을 *불변*으로 만들 수 있습니다. 그것은 정적으로 건전하지만, 배열에서만 읽는 일반적이고 안전한 코드 패턴을 금지합니다. 공변성은 배열에 *쓰지* 않으면 안전합니다. 해당 패턴은 자바 1.0이 제네릭을 지원하기 전에 사용성에 특히 중요했습니다. James Gosling과 다른 자바 설계자들은 약간의 유연성을 대가로 약간의 정적 안전성과 성능(해당 배열 저장소 검사는 시간이 걸립니다)을 절충했습니다.
 
-There are few modern statically typed languages that don't make that trade-off
-*somewhere*. Even Haskell will let you run code with non-exhaustive matches. If
-you find yourself designing a statically typed language, keep in mind that you
-can sometimes give users more flexibility without sacrificing *too* many of the
-benefits of static safety by deferring some type checks until runtime.
+그 절충안을 *어딘가에서* 하지 않는 현대 정적으로 타입이 지정된 언어는 거의 없습니다. Haskell조차도 비소모적인 일치가 있는 코드를 실행하게 할 것입니다. 정적으로 타입이 지정된 언어를 설계하고 있다면, 런타임까지 일부 타입 검사를 미루어 정적 안전성의 이점을 *너무* 많이 희생하지 않고 사용자에게 더 많은 유연성을 제공할 수 있다는 것을 명심하십시오.
 
-On the other hand, a key reason users choose statically typed languages is
-because of the confidence the language gives them that certain kinds of errors
-can *never* occur when their program is run. Defer too many type checks until
-runtime, and you erode that confidence.
+반면에, 사용자가 정적으로 타입이 지정된 언어를 선택하는 주요 이유는 언어가 프로그램이 실행될 때 특정 종류의 오류가 *절대* 발생하지 않을 것이라는 확신을 주기 때문입니다. 런타임까지 너무 많은 타입 검사를 미루면, 그 확신을 약화시킵니다.
 
 </div>

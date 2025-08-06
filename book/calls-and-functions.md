@@ -1,199 +1,129 @@
-> Any problem in computer science can be solved with another level of
-> indirection. Except for the problem of too many layers of indirection.
+> 컴퓨터 과학의 모든 문제는 또 다른 수준의 간접성으로 해결할 수 있다. 너무 많은 간접성 계층의 문제를 제외하고.
 >
-> <cite>David Wheeler</cite>
+> <cite>데이비드 휠러</cite>
 
-This chapter is a beast. I try to break features into bite-sized pieces, but
-sometimes you gotta swallow the whole <span name="eat">meal</span>. Our next
-task is functions. We could start with only function declarations, but that's
-not very useful when you can't call them. We could do calls, but there's nothing
-to call. And all of the runtime support needed in the VM to support both of
-those isn't very rewarding if it isn't hooked up to anything you can see. So
-we're going to do it all. It's a lot, but we'll feel good when we're done.
+이 챕터는 정말 힘든 챕터입니다. 저는 기능을 한 입 크기로 나누려고 노력하지만, 때로는 <span name="eat">전체 식사</span>를 삼켜야 할 때도 있습니다. 우리의 다음 과제는 함수입니다. 함수 선언만으로 시작할 수도 있지만, 호출할 수 없다면 그다지 유용하지 않습니다. 호출을 할 수도 있지만, 호출할 것이 없습니다. 그리고 이 두 가지를 모두 지원하는 데 필요한 VM의 모든 런타임 지원은 볼 수 있는 것에 연결되어 있지 않으면 그다지 보람이 없습니다. 그래서 우리는 모든 것을 할 것입니다. 많은 양이지만, 끝나면 기분이 좋을 것입니다.
 
 <aside name="eat">
 
-Eating -- consumption -- is a weird metaphor for a creative act. But most of the
-biological processes that produce "output" are a little less, ahem, decorous.
+먹는 것 -- 소비 -- 은 창의적인 행위에 대한 이상한 비유입니다. 하지만 "출력"을 생성하는 대부분의 생물학적 과정은 좀 더, 음, 품위가 없습니다.
 
 </aside>
 
-## Function Objects
+## 함수 객체
 
-The most interesting structural change in the VM is around the stack. We already
-*have* a stack for local variables and temporaries, so we're partway there. But
-we have no notion of a *call* stack. Before we can make much progress, we'll
-have to fix that. But first, let's write some code. I always feel better once I
-start moving. We can't do much without having some kind of representation for
-functions, so we'll start there. From the VM's perspective, what is a function?
+VM에서 가장 흥미로운 구조적 변화는 스택 주변에 있습니다. 우리는 이미 지역 변수와 임시 변수를 위한 스택을 *가지고 있으므로*, 어느 정도는 준비가 되어 있습니다. 하지만 *호출* 스택이라는 개념은 없습니다. 큰 진전을 이루기 전에, 그것을 고쳐야 합니다. 하지만 먼저, 코드를 좀 작성해 봅시다. 저는 움직이기 시작하면 항상 기분이 좋아집니다. 함수에 대한 어떤 종류의 표현 없이는 많은 것을 할 수 없으므로, 거기서부터 시작하겠습니다. VM의 관점에서, 함수란 무엇일까요?
 
-A function has a body that can be executed, so that means some bytecode. We
-could compile the entire program and all of its function declarations into one
-big monolithic Chunk. Each function would have a pointer to the first
-instruction of its code inside the Chunk.
+함수는 실행될 수 있는 본체를 가지고 있으므로, 이는 일부 바이트코드를 의미합니다. 전체 프로그램과 모든 함수 선언을 하나의 거대한 단일 청크로 컴파일할 수 있습니다. 각 함수는 청크 내의 코드 첫 번째 명령어에 대한 포인터를 가질 것입니다.
 
-This is roughly how compilation to native code works where you end up with one
-solid blob of machine code. But for our bytecode VM, we can do something a
-little higher level. I think a cleaner model is to give each function its own
-Chunk. We'll want some other metadata too, so let's go ahead and stuff it all in
-a struct now.
+이것은 대략 네이티브 코드로 컴파일하는 방식과 유사하며, 결국 하나의 견고한 기계 코드 덩어리를 얻게 됩니다. 하지만 우리의 바이트코드 VM에서는 좀 더 높은 수준의 작업을 수행할 수 있습니다. 저는 각 함수에 고유한 청크를 부여하는 것이 더 깔끔한 모델이라고 생각합니다. 다른 메타데이터도 원할 것이므로, 지금 당장 모든 것을 구조체에 넣어 봅시다.
 
 ^code obj-function (2 before, 2 after)
 
-Functions are first class in Lox, so they need to be actual Lox objects. Thus
-ObjFunction has the same Obj header that all object types share. The `arity`
-field stores the number of parameters the function expects. Then, in addition to
-the chunk, we store the function's <span name="name">name</span>. That will be
-handy for reporting readable runtime errors.
+함수는 Lox에서 일급이므로, 실제 Lox 객체여야 합니다. 따라서 ObjFunction은 모든 객체 유형이 공유하는 동일한 Obj 헤더를 가지고 있습니다. `arity` 필드는 함수가 예상하는 매개변수의 수를 저장합니다. 그런 다음, 청크 외에도 함수의 <span name="name">이름</span>을 저장합니다. 이는 읽기 쉬운 런타임 오류를 보고하는 데 유용할 것입니다.
 
 <aside name="name">
 
-Humans don't seem to find numeric bytecode offsets particularly illuminating in
-crash dumps.
+인간은 충돌 덤프에서 숫자 바이트코드 오프셋이 특별히 계몽적이라고 생각하지 않는 것 같습니다.
 
 </aside>
 
-This is the first time the "object" module has needed to reference Chunk, so we
-get an include.
+"object" 모듈이 청크를 참조해야 하는 것은 이번이 처음이므로, include를 가져옵니다.
 
 ^code object-include-chunk (1 before, 1 after)
 
-Like we did with strings, we define some accessories to make Lox functions
-easier to work with in C. Sort of a poor man's object orientation. First, we'll
-declare a C function to create a new Lox function.
+문자열에서 했던 것처럼, C에서 Lox 함수를 더 쉽게 다룰 수 있도록 몇 가지 액세서리를 정의합니다. 일종의 가난한 사람의 객체 지향입니다. 먼저, 새로운 Lox 함수를 생성하는 C 함수를 선언할 것입니다.
 
 ^code new-function-h (3 before, 1 after)
 
-The implementation is over here:
+구현은 여기에 있습니다:
 
 ^code new-function
 
-We use our friend `ALLOCATE_OBJ()` to allocate memory and initialize the
-object's header so that the VM knows what type of object it is. Instead of
-passing in arguments to initialize the function like we did with ObjString, we
-set the function up in a sort of blank state -- zero arity, no name, and no
-code. That will get filled in later after the function is created.
+우리는 친구 `ALLOCATE_OBJ()`를 사용하여 메모리를 할당하고 객체의 헤더를 초기화하여 VM이 어떤 유형의 객체인지 알 수 있도록 합니다. ObjString에서 했던 것처럼 함수를 초기화하기 위해 인수를 전달하는 대신, 함수를 일종의 빈 상태로 설정합니다 -- arity 0, 이름 없음, 코드 없음. 이는 함수가 생성된 후에 채워질 것입니다.
 
-Since we have a new kind of object, we need a new object type in the enum.
+새로운 종류의 객체가 있으므로, 열거형에 새로운 객체 유형이 필요합니다.
 
 ^code obj-type-function (1 before, 2 after)
 
-When we're done with a function object, we must return the bits it borrowed back
-to the operating system.
+함수 객체 사용이 끝나면, 빌린 비트를 운영 체제에 반환해야 합니다.
 
 ^code free-function (1 before, 1 after)
 
-This switch case is <span name="free-name">responsible</span> for freeing the
-ObjFunction itself as well as any other memory it owns. Functions own their
-chunk, so we call Chunk's destructor-like function.
+이 switch case는 ObjFunction 자체와 그것이 소유한 다른 모든 메모리를 해제하는 <span name="free-name">책임</span>이 있습니다. 함수는 자신의 청크를 소유하므로, 청크의 소멸자 같은 함수를 호출합니다.
 
 <aside name="free-name">
 
-We don't need to explicitly free the function's name because it's an ObjString.
-That means we can let the garbage collector manage its lifetime for us. Or, at
-least, we'll be able to once we [implement a garbage collector][gc].
+함수의 이름은 ObjString이므로 명시적으로 해제할 필요가 없습니다. 즉, 가비지 컬렉터가 우리를 위해 수명을 관리하도록 할 수 있습니다. 아니면, 적어도, [가비지 컬렉터를 구현][gc]하면 그렇게 할 수 있을 것입니다.
 
 [gc]: garbage-collection.html
 
 </aside>
 
-Lox lets you print any object, and functions are first-class objects, so we
-need to handle them too.
+Lox는 모든 객체를 출력할 수 있으며, 함수는 일급 객체이므로, 그것들도 처리해야 합니다.
 
 ^code print-function (1 before, 1 after)
 
-This calls out to:
+이것은 다음을 호출합니다:
 
 ^code print-function-helper
 
-Since a function knows its name, it may as well say it.
+함수는 자신의 이름을 알고 있으므로, 말하는 것이 좋을 것입니다.
 
-Finally, we have a couple of macros for converting values to functions. First,
-make sure your value actually *is* a function.
+마지막으로, 값을 함수로 변환하는 몇 가지 매크로가 있습니다. 먼저, 값이 실제로 함수인지 확인하세요.
 
 ^code is-function (2 before, 1 after)
 
-Assuming that evaluates to true, you can then safely cast the Value to an
-ObjFunction pointer using this:
+그것이 참으로 평가된다고 가정하면, 이것을 사용하여 값을 ObjFunction 포인터로 안전하게 캐스팅할 수 있습니다:
 
 ^code as-function (2 before, 1 after)
 
-With that, our object model knows how to represent functions. I'm feeling warmed
-up now. You ready for something a little harder?
+이것으로, 우리의 객체 모델은 함수를 표현하는 방법을 알게 되었습니다. 이제 워밍업이 된 것 같습니다. 좀 더 어려운 것을 할 준비가 되셨나요?
 
-## Compiling to Function Objects
+## 함수 객체로 컴파일하기
 
-Right now, our compiler assumes it is always compiling to one single chunk. With
-each function's code living in separate chunks, that gets more complex. When the
-compiler reaches a function declaration, it needs to emit code into the
-function's chunk when compiling its body. At the end of the function body, the
-compiler needs to return to the previous chunk it was working with.
+현재, 우리 컴파일러는 항상 단일 청크로 컴파일한다고 가정합니다. 각 함수의 코드가 별도의 청크에 있으면, 그것은 더 복잡해집니다. 컴파일러가 함수 선언에 도달하면, 본문을 컴파일할 때 함수의 청크에 코드를 내보내야 합니다. 함수 본문이 끝나면, 컴파일러는 작업하던 이전 청크로 돌아가야 합니다.
 
-That's fine for code inside function bodies, but what about code that isn't? The
-"top level" of a Lox program is also imperative code and we need a chunk to
-compile that into. We can simplify the compiler and VM by placing that top-level
-code inside an automatically defined function too. That way, the compiler is
-always within some kind of function body, and the VM always runs code by
-invoking a function. It's as if the entire program is <span
-name="wrap">wrapped</span> inside an implicit `main()` function.
+이는 함수 본문 내의 코드에는 괜찮지만, 그렇지 않은 코드는 어떨까요? Lox 프로그램의 "최상위 수준"도 명령형 코드이며, 그것을 컴파일할 청크가 필요합니다. 우리는 그 최상위 수준 코드를 자동으로 정의된 함수 내에 배치하여 컴파일러와 VM을 단순화할 수 있습니다. 그렇게 하면, 컴파일러는 항상 어떤 종류의 함수 본문 내에 있고, VM은 항상 함수를 호출하여 코드를 실행합니다. 마치 전체 프로그램이 암시적인 `main()` 함수 안에 <span name="wrap">감싸져</span> 있는 것과 같습니다.
 
 <aside name="wrap">
 
-One semantic corner where that analogy breaks down is global variables. They
-have special scoping rules different from local variables, so in that way, the
-top level of a script isn't like a function body.
+그 비유가 무너지는 한 가지 의미론적 구석은 전역 변수입니다. 그것들은 지역 변수와 다른 특별한 범위 지정 규칙을 가지고 있으므로, 그런 면에서 스크립트의 최상위 수준은 함수 본문과 같지 않습니다.
 
 </aside>
 
-Before we get to user-defined functions, then, let's do the reorganization to
-support that implicit top-level function. It starts with the Compiler struct.
-Instead of pointing directly to a Chunk that the compiler writes to, it instead
-has a reference to the function object being built.
+사용자 정의 함수에 도달하기 전에, 그 암시적인 최상위 함수를 지원하기 위한 재구성을 해봅시다. 컴파일러 구조체에서 시작합니다. 컴파일러가 쓰는 청크를 직접 가리키는 대신, 빌드 중인 함수 객체에 대한 참조를 갖습니다.
 
 ^code function-fields (1 before, 1 after)
 
-We also have a little FunctionType enum. This lets the compiler tell when it's
-compiling top-level code versus the body of a function. Most of the compiler
-doesn't care about this -- that's why it's a useful abstraction -- but in one or
-two places the distinction is meaningful. We'll get to one later.
+작은 FunctionType 열거형도 있습니다. 이를 통해 컴파일러는 최상위 코드를 컴파일하는지 함수 본문을 컴파일하는지 알 수 있습니다. 대부분의 컴파일러는 이것에 신경 쓰지 않습니다 -- 그래서 유용한 추상화입니다 -- 하지만 한두 곳에서는 그 구분이 의미가 있습니다. 나중에 하나를 다룰 것입니다.
 
 ^code function-type-enum
 
-Every place in the compiler that was writing to the Chunk now needs to go
-through that `function` pointer. Fortunately, many <span
-name="current">chapters</span> ago, we encapsulated access to the chunk in the
-`currentChunk()` function. We only need to fix that and the rest of the compiler
-is happy.
+청크에 쓰던 컴파일러의 모든 곳은 이제 `function` 포인터를 통해야 합니다. 다행히도, 몇 <span
+name="current">챕터</span> 전에, 우리는 `currentChunk()` 함수에서 청크에 대한 접근을 캡슐화했습니다. 그것만 고치면 나머지 컴파일러는 행복합니다.
 
 <aside name="current">
 
-It's almost like I had a crystal ball that could see into the future and knew
-we'd need to change the code later. But, really, it's because I wrote all the
-code for the book before any of the text.
+마치 제가 미래를 볼 수 있는 수정 구슬을 가지고 있어서 나중에 코드를 변경해야 한다는 것을 알고 있었던 것 같습니다. 하지만, 사실은, 제가 책의 모든 코드를 텍스트보다 먼저 썼기 때문입니다.
 
 </aside>
 
 ^code current-chunk (1 before, 2 after)
 
-The current chunk is always the chunk owned by the function we're in the middle
-of compiling. Next, we need to actually create that function. Previously, the VM
-passed a Chunk to the compiler which filled it with code. Instead, the compiler
-will create and return a function that contains the compiled top-level code --
-which is all we support right now -- of the user's program.
+현재 청크는 항상 우리가 컴파일 중인 함수가 소유한 청크입니다. 다음으로, 실제로 그 함수를 생성해야 합니다. 이전에는 VM이 컴파일러에 청크를 전달하여 코드로 채웠습니다. 대신, 컴파일러는 컴파일된 최상위 코드 -- 현재 우리가 지원하는 전부입니다 -- 를 포함하는 함수를 생성하고 반환할 것입니다.
 
-### Creating functions at compile time
+### 컴파일 시 함수 생성
 
-We start threading this through in `compile()`, which is the main entry point
-into the compiler.
+우리는 컴파일러의 주 진입점인 `compile()`에서 이것을 연결하기 시작합니다.
 
 ^code call-init-compiler (1 before, 2 after)
 
-There are a bunch of changes in how the compiler is initialized. First, we
-initialize the new Compiler fields.
+컴파일러가 초기화되는 방식에 많은 변경 사항이 있습니다. 먼저, 새로운 컴파일러 필드를 초기화합니다.
 
 ^code init-compiler (1 after)
 
-Then we allocate a new function object to compile into.
+그런 다음 컴파일할 새로운 함수 객체를 할당합니다.
 
 ^code init-function (1 before, 1 after)
 
@@ -201,152 +131,101 @@ Then we allocate a new function object to compile into.
 
 <aside name="null">
 
-I know, it looks dumb to null the `function` field only to immediately assign it
-a value a few lines later. More garbage collection-related paranoia.
+알아요, `function` 필드를 null로 설정하고 몇 줄 뒤에 즉시 값을 할당하는 것이 바보처럼 보입니다. 더 많은 가비지 컬렉션 관련 편집증입니다.
 
 </aside>
 
-Creating an ObjFunction in the compiler might seem a little strange. A function
-object is the *runtime* representation of a function, but here we are creating
-it at compile time. The way to think of it is that a function is similar to a
-string or number literal. It forms a bridge between the compile time and runtime
-worlds. When we get to function *declarations*, those really *are* literals
--- they are a notation that produces values of a built-in type. So the <span
-name="closure">compiler</span> creates function objects during compilation.
-Then, at runtime, they are simply invoked.
+컴파일러에서 ObjFunction을 생성하는 것은 약간 이상하게 보일 수 있습니다. 함수 객체는 함수의 *런타임* 표현이지만, 여기서는 컴파일 시에 생성하고 있습니다. 이것을 생각하는 방법은 함수가 문자열이나 숫자 리터럴과 유사하다는 것입니다. 그것은 컴파일 시간과 런타임 세계 사이의 다리를 형성합니다. 함수 *선언*에 도달하면, 그것들은 정말로 *리터럴*입니다 -- 내장 유형의 값을 생성하는 표기법입니다. 그래서 <span
+name="closure">컴파일러</span>는 컴파일 중에 함수 객체를 생성합니다. 그런 다음, 런타임에, 그것들은 단순히 호출됩니다.
 
 <aside name="closure">
 
-We can create functions at compile time because they contain only data available
-at compile time. The function's code, name, and arity are all fixed. When we add
-closures in the [next chapter][closures], which capture variables at runtime,
-the story gets more complex.
+컴파일 시에 함수를 생성할 수 있는 이유는 컴파일 시에 사용 가능한 데이터만 포함하기 때문입니다. 함수의 코드, 이름, arity는 모두 고정되어 있습니다. [다음 챕터][closures]에서 런타임에 변수를 캡처하는 클로저를 추가하면, 이야기는 더 복잡해집니다.
 
 [closures]: closures.html
 
 </aside>
 
-Here is another strange piece of code:
+여기 또 다른 이상한 코드 조각이 있습니다:
 
 ^code init-function-slot (1 before, 1 after)
 
-Remember that the compiler's `locals` array keeps track of which stack slots are
-associated with which local variables or temporaries. From now on, the compiler
-implicitly claims stack slot zero for the VM's own internal use. We give it an
-empty name so that the user can't write an identifier that refers to it. I'll
-explain what this is about when it becomes useful.
+컴파일러의 `locals` 배열은 어떤 스택 슬롯이 어떤 지역 변수나 임시 변수와 연관되어 있는지 추적한다는 것을 기억하세요. 이제부터, 컴파일러는 VM의 자체 내부 사용을 위해 스택 슬롯 0을 암묵적으로 차지합니다. 사용자가 그것을 참조하는 식별자를 쓸 수 없도록 빈 이름을 부여합니다. 이것이 유용해질 때 이것이 무엇에 관한 것인지 설명하겠습니다.
 
-That's the initialization side. We also need a couple of changes on the other
-end when we finish compiling some code.
+그것이 초기화 측면입니다. 일부 코드를 컴파일하는 것을 마칠 때 다른 쪽 끝에서도 몇 가지 변경이 필요합니다.
 
 ^code end-compiler (1 after)
 
-Previously, when `interpret()` called into the compiler, it passed in a Chunk to
-be written to. Now that the compiler creates the function object itself, we
-return that function. We grab it from the current compiler here:
+이전에는 `interpret()`가 컴파일러를 호출할 때, 쓰여질 청크를 전달했습니다. 이제 컴파일러가 함수 객체 자체를 생성하므로, 그 함수를 반환합니다. 현재 컴파일러에서 가져옵니다:
 
 ^code end-function (1 before, 1 after)
 
-And then return it to `compile()` like so:
+그리고 다음과 같이 `compile()`에 반환합니다:
 
 ^code return-function (1 before, 1 after)
 
-Now is a good time to make another tweak in this function. Earlier, we added
-some diagnostic code to have the VM dump the disassembled bytecode so we could
-debug the compiler. We should fix that to keep working now that the generated
-chunk is wrapped in a function.
+지금 이 함수에서 다른 조정을 하기에 좋은 시기입니다. 이전에, 우리는 컴파일러를 디버깅하기 위해 VM이 디스어셈블된 바이트코드를 덤프하도록 하는 일부 진단 코드를 추가했습니다. 생성된 청크가 함수로 래핑되었으므로 이제 작동하도록 수정해야 합니다.
 
 ^code disassemble-end (2 before, 2 after)
 
-Notice the check in here to see if the function's name is `NULL`? User-defined
-functions have names, but the implicit function we create for the top-level code
-does not, and we need to handle that gracefully even in our own diagnostic code.
-Speaking of which:
+함수 이름이 `NULL`인지 확인하는 검사가 있습니까? 사용자 정의 함수에는 이름이 있지만, 최상위 코드를 위해 생성하는 암시적 함수에는 이름이 없으며, 우리 자신의 진단 코드에서도 이를 정상적으로 처리해야 합니다. 그건 그렇고:
 
 ^code print-script (1 before, 1 after)
 
-There's no way for a *user* to get a reference to the top-level function and try
-to print it, but our `DEBUG_TRACE_EXECUTION` <span
-name="debug">diagnostic</span> code that prints the entire stack can and does.
+*사용자*가 최상위 함수에 대한 참조를 얻고 그것을 출력하려고 시도할 방법은 없지만, 전체 스택을 출력하는 우리의 `DEBUG_TRACE_EXECUTION` <span
+name="debug">진단</span> 코드는 그렇게 할 수 있고 그렇게 합니다.
 
 <aside name="debug">
 
-It is no fun if the diagnostic code we use to find bugs itself causes the VM to
-segfault!
+버그를 찾는 데 사용하는 진단 코드가 VM을 세그폴트시키는 것은 재미가 없습니다!
 
 </aside>
 
-Bumping up a level to `compile()`, we adjust its signature.
+`compile()`로 한 단계 올라가서, 서명을 조정합니다.
 
 ^code compile-h (2 before, 2 after)
 
-Instead of taking a chunk, now it returns a function. Over in the
-implementation:
+청크를 받는 대신, 이제 함수를 반환합니다. 구현에서는:
 
 ^code compile-signature (1 after)
 
-Finally we get to some actual code. We change the very end of the function to
-this:
+마지막으로 실제 코드에 도달합니다. 함수 끝을 다음과 같이 변경합니다:
 
 ^code call-end-compiler (4 before, 1 after)
 
-We get the function object from the compiler. If there were no compile errors,
-we return it. Otherwise, we signal an error by returning `NULL`. This way, the
-VM doesn't try to execute a function that may contain invalid bytecode.
+컴파일러에서 함수 객체를 가져옵니다. 컴파일 오류가 없으면 반환합니다. 그렇지 않으면 `NULL`을 반환하여 오류를 알립니다. 이렇게 하면 VM이 유효하지 않은 바이트코드를 포함할 수 있는 함수를 실행하려고 시도하지 않습니다.
 
-Eventually, we will update `interpret()` to handle the new declaration of
-`compile()`, but first we have some other changes to make.
+결국, 우리는 `compile()`의 새로운 선언을 처리하도록 `interpret()`를 업데이트할 것이지만, 먼저 다른 변경 사항을 만들어야 합니다.
 
-## Call Frames
+## 호출 프레임
 
-It's time for a big conceptual leap. Before we can implement function
-declarations and calls, we need to get the VM ready to handle them. There are
-two main problems we need to worry about:
+이제 큰 개념적 도약을 할 시간입니다. 함수 선언과 호출을 구현하기 전에, VM이 그것들을 처리할 준비를 해야 합니다. 우리가 걱정해야 할 두 가지 주요 문제가 있습니다:
 
-### Allocating local variables
+### 지역 변수 할당
 
-The compiler allocates stack slots for local variables. How should that work
-when the set of local variables in a program is distributed across multiple
-functions?
+컴파일러는 지역 변수를 위해 스택 슬롯을 할당합니다. 프로그램의 지역 변수 집합이 여러 함수에 분산되어 있을 때 그것은 어떻게 작동해야 할까요?
 
-One option would be to keep them totally separate. Each function would get its
-own dedicated set of slots in the VM stack that it would own <span
-name="static">forever</span>, even when the function isn't being called. Each
-local variable in the entire program would have a bit of memory in the VM that
-it keeps to itself.
+한 가지 옵션은 그것들을 완전히 분리하는 것입니다. 각 함수는 VM 스택에서 자신만의 전용 슬롯 집합을 얻게 되며, 함수가 호출되지 않을 때에도 <span
+name="static">영원히</span> 소유하게 됩니다. 전체 프로그램의 각 지역 변수는 VM에 자신만의 메모리 비트를 갖게 됩니다.
 
 <aside name="static">
 
-It's basically what you'd get if you declared every local variable in a C
-program using `static`.
+기본적으로 C 프로그램의 모든 지역 변수를 `static`을 사용하여 선언하면 얻을 수 있는 것입니다.
 
 </aside>
 
-Believe it or not, early programming language implementations worked this way.
-The first Fortran compilers statically allocated memory for each variable. The
-obvious problem is that it's really inefficient. Most functions are not in the
-middle of being called at any point in time, so sitting on unused memory for
-them is wasteful.
+믿거나 말거나, 초기 프로그래밍 언어 구현은 이런 식으로 작동했습니다. 최초의 Fortran 컴파일러는 각 변수에 대해 정적으로 메모리를 할당했습니다. 명백한 문제는 그것이 정말 비효율적이라는 것입니다. 대부분의 함수는 어느 시점에서든 호출되는 중간에 있지 않으므로, 사용되지 않는 메모리를 차지하고 있는 것은 낭비입니다.
 
-The more fundamental problem, though, is recursion. With recursion, you can be
-"in" multiple calls to the same function at the same time. Each needs its <span
-name="fortran">own</span> memory for its local variables. In jlox, we solved
-this by dynamically allocating memory for an environment each time a function
-was called or a block entered. In clox, we don't want that kind of performance
-cost on every function call.
+하지만 더 근본적인 문제는 재귀입니다. 재귀를 사용하면, 동시에 같은 함수에 대한 여러 호출에 "있을" 수 있습니다. 각각은 지역 변수를 위한 <span
+name="fortran">자신만의</span> 메모리가 필요합니다. jlox에서는 함수가 호출되거나 블록이 들어갈 때마다 환경에 대한 메모리를 동적으로 할당하여 이 문제를 해결했습니다. clox에서는 모든 함수 호출에 그런 종류의 성능 비용을 원하지 않습니다.
 
 <aside name="fortran">
 
-Fortran avoided this problem by disallowing recursion entirely. Recursion was
-considered an advanced, esoteric feature at the time.
+Fortran은 재귀를 완전히 금지하여 이 문제를 피했습니다. 당시 재귀는 고급스럽고 난해한 기능으로 간주되었습니다.
 
 </aside>
 
-Instead, our solution lies somewhere between Fortran's static allocation and
-jlox's dynamic approach. The value stack in the VM works on the observation that
-local variables and temporaries behave in a last-in first-out fashion.
-Fortunately for us, that's still true even when you add function calls into the
-mix. Here's an example:
+대신, 우리의 해결책은 Fortran의 정적 할당과 jlox의 동적 접근 방식 사이 어딘가에 있습니다. VM의 값 스택은 지역 변수와 임시 변수가 후입선출 방식으로 동작한다는 관찰에 기반합니다. 다행히도, 함수 호출을 추가해도 여전히 사실입니다. 다음은 예입니다:
 
 ```lox
 fun first() {
@@ -363,28 +242,18 @@ fun second() {
 first();
 ```
 
-Step through the program and look at which variables are in memory at each point
-in time:
+프로그램을 단계별로 실행하고 각 시점에서 메모리에 있는 변수를 살펴보세요:
 
-<img src="image/calls-and-functions/calls.png" alt="Tracing through the execution of the previous program, showing the stack of variables at each step." />
+<img src="image/calls-and-functions/calls.png" alt="이전 프로그램의 실행을 추적하여 각 단계에서 변수 스택을 보여줌." />
 
-As execution flows through the two calls, every local variable obeys the
-principle that any variable declared after it will be discarded before the first
-variable needs to be. This is true even across calls. We know we'll be done with
-`c` and `d` before we are done with `a`. It seems we should be able to allocate
-local variables on the VM's value stack.
+두 호출을 통해 실행이 흐르면서, 모든 지역 변수는 그 뒤에 선언된 모든 변수가 첫 번째 변수가 필요하기 전에 폐기된다는 원칙을 따릅니다. 이것은 호출 간에도 마찬가지입니다. 우리는 `c`와 `d`가 `a`보다 먼저 끝날 것이라는 것을 압니다. VM의 값 스택에 지역 변수를 할당할 수 있을 것 같습니다.
 
-Ideally, we still determine *where* on the stack each variable will go at
-compile time. That keeps the bytecode instructions for working with variables
-simple and fast. In the above example, we could <span
-name="imagine">imagine</span> doing so in a straightforward way, but that
-doesn't always work out. Consider:
+이상적으로는, 각 변수가 스택의 *어디에* 갈지 컴파일 시에 결정합니다. 이는 변수로 작업하는 바이트코드 명령어를 간단하고 빠르게 유지합니다. 위 예에서는, <span
+name="imagine">상상할 수 있는</span> 간단한 방법으로 그렇게 할 수 있지만, 항상 그렇게 되는 것은 아닙니다. 다음을 고려하십시오:
 
 <aside name="imagine">
 
-I say "imagine" because the compiler can't actually figure this out. Because
-functions are first class in Lox, we can't determine which functions call which
-others at compile time.
+"상상"이라고 말하는 이유는 컴파일러가 실제로 이것을 알아낼 수 없기 때문입니다. Lox에서 함수는 일급이므로, 어떤 함수가 어떤 다른 함수를 호출하는지 컴파일 시에 결정할 수 없습니다.
 
 </aside>
 
@@ -404,412 +273,241 @@ fun second() {
 first();
 ```
 
-In the first call to `second()`, `c` and `d` would go into slots 1 and 2. But in
-the second call, we need to have made room for `b`, so `c` and `d` need to be in
-slots 2 and 3. Thus the compiler can't pin down an exact slot for each local
-variable across function calls. But *within* a given function, the *relative*
-locations of each local variable are fixed. Variable `d` is always in the slot
-right after `c`. This is the key insight.
+`second()`의 첫 번째 호출에서, `c`와 `d`는 슬롯 1과 2로 들어갈 것입니다. 하지만 두 번째 호출에서는, `b`를 위한 공간을 만들어야 하므로, `c`와 `d`는 슬롯 2와 3에 있어야 합니다. 따라서 컴파일러는 함수 호출 간에 각 지역 변수에 대한 정확한 슬롯을 고정할 수 없습니다. 하지만 주어진 함수 *내에서*, 각 지역 변수의 *상대적인* 위치는 고정되어 있습니다. 변수 `d`는 항상 `c` 바로 다음 슬롯에 있습니다. 이것이 핵심 통찰력입니다.
 
-When a function is called, we don't know where the top of the stack will be
-because it can be called from different contexts. But, wherever that top happens
-to be, we do know where all of the function's local variables will be relative
-to that starting point. So, like many problems, we solve our allocation problem
-with a level of indirection.
+함수가 호출될 때, 스택의 맨 위가 어디에 있을지 알 수 없습니다. 왜냐하면 다른 컨텍스트에서 호출될 수 있기 때문입니다. 하지만, 그 맨 위가 어디에 있든, 함수의 모든 지역 변수가 그 시작점을 기준으로 어디에 있을지는 압니다. 그래서, 많은 문제와 마찬가지로, 우리는 간접적인 수준으로 할당 문제를 해결합니다.
 
-At the beginning of each function call, the VM records the location of the first
-slot where that function's own locals begin. The instructions for working with
-local variables access them by a slot index relative to that, instead of
-relative to the bottom of the stack like they do today. At compile time, we
-calculate those relative slots. At runtime, we convert that relative slot to an
-absolute stack index by adding the function call's starting slot.
+각 함수 호출의 시작 부분에서, VM은 해당 함수 자신의 지역 변수가 시작되는 첫 번째 슬롯의 위치를 기록합니다. 지역 변수로 작업하는 명령어는 오늘날처럼 스택의 맨 아래를 기준으로 하는 대신, 그것을 기준으로 한 슬롯 인덱스로 접근합니다. 컴파일 시에, 우리는 그 상대적인 슬롯을 계산합니다. 런타임에, 우리는 함수 호출의 시작 슬롯을 더하여 그 상대적인 슬롯을 절대 스택 인덱스로 변환합니다.
 
-It's as if the function gets a "window" or "frame" within the larger stack where
-it can store its locals. The position of the **call frame** is determined at
-runtime, but within and relative to that region, we know where to find things.
+마치 함수가 더 큰 스택 내에서 지역 변수를 저장할 수 있는 "창" 또는 "프레임"을 얻는 것과 같습니다. **호출 프레임**의 위치는 런타임에 결정되지만, 그 영역 내에서 그리고 그 영역을 기준으로, 우리는 어디에서 무엇을 찾을 수 있는지 압니다.
 
-<img src="image/calls-and-functions/window.png" alt="The stack at the two points when second() is called, with a window hovering over each one showing the pair of stack slots used by the function." />
+<img src="image/calls-and-functions/window.png" alt="second()가 호출될 때 두 지점의 스택, 함수에서 사용하는 스택 슬롯 쌍을 보여주는 창이 각각 위에 있음." />
 
-The historical name for this recorded location where the function's locals start
-is a **frame pointer** because it points to the beginning of the function's call
-frame. Sometimes you hear **base pointer**, because it points to the base stack
-slot on top of which all of the function's variables live.
+함수의 지역 변수가 시작되는 이 기록된 위치의 역사적인 이름은 **프레임 포인터**입니다. 왜냐하면 함수의 호출 프레임의 시작을 가리키기 때문입니다. 때로는 **베이스 포인터**라고도 하는데, 이는 함수의 모든 변수가 그 위에 사는 기본 스택 슬롯을 가리키기 때문입니다.
 
-That's the first piece of data we need to track. Every time we call a function,
-the VM determines the first stack slot where that function's variables begin.
+그것이 우리가 추적해야 할 첫 번째 데이터 조각입니다. 함수를 호출할 때마다, VM은 해당 함수의 변수가 시작되는 첫 번째 스택 슬롯을 결정합니다.
 
-### Return addresses
+### 반환 주소
 
-Right now, the VM works its way through the instruction stream by incrementing
-the `ip` field. The only interesting behavior is around control flow
-instructions which offset the `ip` by larger amounts. *Calling* a function is
-pretty straightforward -- simply set `ip` to point to the first instruction in
-that function's chunk. But what about when the function is done?
+현재, VM은 `ip` 필드를 증가시키면서 명령어 스트림을 통과합니다. 유일하게 흥미로운 동작은 `ip`를 더 큰 양만큼 오프셋하는 제어 흐름 명령어 주변입니다. 함수를 *호출*하는 것은 매우 간단합니다 -- 단순히 `ip`를 해당 함수의 청크에 있는 첫 번째 명령어를 가리키도록 설정합니다. 하지만 함수가 끝나면 어떨까요?
 
-The VM needs to <span name="return">return</span> back to the chunk where the
-function was called from and resume execution at the instruction immediately
-after the call. Thus, for each function call, we need to track where we jump
-back to when the call completes. This is called a **return address** because
-it's the address of the instruction that the VM returns to after the call.
+VM은 함수가 호출된 청크로 <span name="return">돌아가서</span> 호출 바로 다음 명령어에서 실행을 재개해야 합니다. 따라서, 각 함수 호출에 대해, 호출이 완료될 때 어디로 다시 점프해야 하는지 추적해야 합니다. 이것을 **반환 주소**라고 합니다. 왜냐하면 VM이 호출 후에 반환하는 명령어의 주소이기 때문입니다.
 
-Again, thanks to recursion, there may be multiple return addresses for a single
-function, so this is a property of each *invocation* and not the function
-itself.
+다시 말하지만, 재귀 덕분에 단일 함수에 대해 여러 개의 반환 주소가 있을 수 있으므로, 이것은 함수 자체가 아닌 각 *호출*의 속성입니다.
 
 <aside name="return">
 
-The authors of early Fortran compilers had a clever trick for implementing
-return addresses. Since they *didn't* support recursion, any given function
-needed only a single return address at any point in time. So when a function was
-called at runtime, the program would *modify its own code* to change a jump
-instruction at the end of the function to jump back to its caller. Sometimes the
-line between genius and madness is hair thin.
+초기 Fortran 컴파일러의 저자들은 반환 주소를 구현하는 영리한 트릭을 가지고 있었습니다. 그들은 재귀를 지원하지 *않았기* 때문에, 주어진 함수는 어느 시점에서든 단일 반환 주소만 필요했습니다. 그래서 런타임에 함수가 호출될 때, 프로그램은 함수 끝에 있는 점프 명령어를 변경하여 호출자로 다시 점프하도록 *자신의 코드를 수정*했습니다. 때로는 천재와 광기의 경계가 머리카락처럼 얇습니다.
 
 </aside>
 
-### The call stack
+### 호출 스택
 
-So for each live function invocation -- each call that hasn't returned yet -- we
-need to track where on the stack that function's locals begin, and where the
-caller should resume. We'll put this, along with some other stuff, in a new
-struct.
+따라서 각 라이브 함수 호출 -- 아직 반환되지 않은 각 호출 -- 에 대해, 해당 함수의 지역 변수가 스택의 어디에서 시작하는지, 그리고 호출자가 어디에서 재개해야 하는지 추적해야 합니다. 이것과 다른 몇 가지를 새로운 구조체에 넣을 것입니다.
 
 ^code call-frame (1 before, 2 after)
 
-A CallFrame represents a single ongoing function call. The `slots` field points
-into the VM's value stack at the first slot that this function can use. I gave
-it a plural name because -- thanks to C's weird "pointers are sort of arrays"
-thing -- we'll treat it like an array.
+CallFrame은 단일 진행 중인 함수 호출을 나타냅니다. `slots` 필드는 이 함수가 사용할 수 있는 첫 번째 슬롯에서 VM의 값 스택을 가리킵니다. 복수형 이름을 부여했습니다. 왜냐하면 C의 이상한 "포인터는 배열과 같다"는 것 덕분에 배열처럼 취급할 것이기 때문입니다.
 
-The implementation of return addresses is a little different from what I
-described above. Instead of storing the return address in the callee's frame,
-the caller stores its own `ip`. When we return from a function, the VM will jump
-to the `ip` of the caller's CallFrame and resume from there.
+반환 주소의 구현은 위에서 설명한 것과 약간 다릅니다. 반환 주소를 피호출자의 프레임에 저장하는 대신, 호출자는 자신의 `ip`를 저장합니다. 함수에서 반환할 때, VM은 호출자의 CallFrame의 `ip`로 점프하여 거기서부터 재개할 것입니다.
 
-I also stuffed a pointer to the function being called in here. We'll use that to
-look up constants and for a few other things.
+호출되는 함수에 대한 포인터도 여기에 넣었습니다. 우리는 그것을 사용하여 상수를 찾고 다른 몇 가지 작업을 수행할 것입니다.
 
-Each time a function is called, we create one of these structs. We could <span
-name="heap">dynamically</span> allocate them on the heap, but that's slow.
-Function calls are a core operation, so they need to be as fast as possible.
-Fortunately, we can make the same observation we made for variables: function
-calls have stack semantics. If `first()` calls `second()`, the call to
-`second()` will complete before `first()` does.
+함수가 호출될 때마다, 우리는 이러한 구조체 중 하나를 생성합니다. 우리는 그것들을 힙에 <span
+name="heap">동적으로</span> 할당할 수 있지만, 그것은 느립니다. 함수 호출은 핵심 작업이므로, 가능한 한 빨라야 합니다. 다행히도, 우리는 변수에 대해 했던 것과 같은 관찰을 할 수 있습니다: 함수 호출은 스택 의미론을 가집니다. `first()`가 `second()`를 호출하면, `second()`에 대한 호출은 `first()`가 완료되기 전에 완료될 것입니다.
 
 <aside name="heap">
 
-Many Lisp implementations dynamically allocate stack frames because it
-simplifies implementing [continuations][cont]. If your language supports
-continuations, then function calls do *not* always have stack semantics.
+많은 Lisp 구현은 [연속][cont]을 구현하는 것을 단순화하기 때문에 스택 프레임을 동적으로 할당합니다. 언어가 연속을 지원한다면, 함수 호출은 *항상* 스택 의미론을 갖지는 않습니다.
 
 [cont]: https://en.wikipedia.org/wiki/Continuation
 
 </aside>
 
-So over in the VM, we create an array of these CallFrame structs up front and
-treat it as a stack, like we do with the value array.
+그래서 VM에서는, 이러한 CallFrame 구조체의 배열을 미리 만들고 값 배열과 마찬가지로 스택으로 취급합니다.
 
 ^code frame-array (1 before, 1 after)
 
-This array replaces the `chunk` and `ip` fields we used to have directly in the
-VM. Now each CallFrame has its own `ip` and its own pointer to the ObjFunction
-that it's executing. From there, we can get to the function's chunk.
+이 배열은 이전에 VM에 직접 있었던 `chunk` 및 `ip` 필드를 대체합니다. 이제 각 CallFrame은 고유한 `ip`와 실행 중인 ObjFunction에 대한 고유한 포인터를 가집니다. 거기서부터, 우리는 함수의 청크에 도달할 수 있습니다.
 
-The new `frameCount` field in the VM stores the current height of the CallFrame
-stack -- the number of ongoing function calls. To keep clox simple, the array's
-capacity is fixed. This means, as in many language implementations, there is a
-maximum call depth we can handle. For clox, it's defined here:
+VM의 새로운 `frameCount` 필드는 CallFrame 스택의 현재 높이 -- 진행 중인 함수 호출의 수 -- 를 저장합니다. clox를 간단하게 유지하기 위해, 배열의 용량은 고정되어 있습니다. 이는 많은 언어 구현에서와 마찬가지로, 우리가 처리할 수 있는 최대 호출 깊이가 있다는 것을 의미합니다. clox의 경우, 여기에 정의되어 있습니다:
 
 ^code frame-max (2 before, 2 after)
 
-We also redefine the value stack's <span name="plenty">size</span> in terms of
-that to make sure we have plenty of stack slots even in very deep call trees.
-When the VM starts up, the CallFrame stack is empty.
+우리는 또한 매우 깊은 호출 트리에서도 충분한 스택 슬롯을 확보하기 위해 값 스택의 <span name="plenty">크기</span>를 그것의 관점에서 재정의합니다. VM이 시작될 때, CallFrame 스택은 비어 있습니다.
 
 <aside name="plenty">
 
-It is still possible to overflow the stack if enough function calls use enough
-temporaries in addition to locals. A robust implementation would guard against
-this, but I'm trying to keep things simple.
+충분한 함수 호출이 지역 변수 외에 충분한 임시 변수를 사용하면 여전히 스택을 오버플로할 수 있습니다. 견고한 구현은 이것을 방지하겠지만, 저는 간단하게 유지하려고 노력하고 있습니다.
 
 </aside>
 
 ^code reset-frame-count (1 before, 1 after)
 
-The "vm.h" header needs access to ObjFunction, so we add an include.
+"vm.h" 헤더는 ObjFunction에 접근해야 하므로, include를 추가합니다.
 
 ^code vm-include-object (2 before, 1 after)
 
-Now we're ready to move over to the VM's implementation file. We've got some
-grunt work ahead of us. We've moved `ip` out of the VM struct and into
-CallFrame. We need to fix every line of code in the VM that touches `ip` to
-handle that. Also, the instructions that access local variables by stack slot
-need to be updated to do so relative to the current CallFrame's `slots` field.
+이제 VM의 구현 파일로 이동할 준비가 되었습니다. 우리 앞에는 힘든 작업이 있습니다. 우리는 `ip`를 VM 구조체에서 CallFrame으로 옮겼습니다. VM에서 `ip`를 건드리는 모든 코드 줄을 수정하여 그것을 처리해야 합니다. 또한, 스택 슬롯으로 지역 변수에 접근하는 명령어는 현재 CallFrame의 `slots` 필드를 기준으로 그렇게 하도록 업데이트되어야 합니다.
 
-We'll start at the top and plow through it.
+맨 위에서 시작하여 뚫고 나갈 것입니다.
 
 ^code run (1 before, 1 after)
 
-First, we store the current topmost CallFrame in a <span
-name="local">local</span> variable inside the main bytecode execution function.
-Then we replace the bytecode access macros with versions that access `ip`
-through that variable.
+먼저, 주 바이트코드 실행 함수 내의 <span
+name="local">지역</span> 변수에 최상위 CallFrame을 저장합니다. 그런 다음 바이트코드 접근 매크로를 해당 변수를 통해 `ip`에 접근하는 버전으로 바꿉니다.
 
 <aside name="local">
 
-We could access the current frame by going through the CallFrame array every
-time, but that's verbose. More importantly, storing the frame in a local
-variable encourages the C compiler to keep that pointer in a register. That
-speeds up access to the frame's `ip`. There's no *guarantee* that the compiler
-will do this, but there's a good chance it will.
+매번 CallFrame 배열을 통해 현재 프레임에 접근할 수 있지만, 그것은 장황합니다. 더 중요한 것은, 프레임을 지역 변수에 저장하면 C 컴파일러가 해당 포인터를 레지스터에 보관하도록 권장합니다. 이는 프레임의 `ip`에 대한 접근을 가속화합니다. 컴파일러가 이것을 할 것이라는 *보장*은 없지만, 그럴 가능성이 높습니다.
 
 </aside>
 
-Now onto each instruction that needs a little tender loving care.
+이제 약간의 애정 어린 보살핌이 필요한 각 명령어로 넘어갑니다.
 
 ^code push-local (2 before, 1 after)
 
-Previously, `OP_GET_LOCAL` read the given local slot directly from the VM's
-stack array, which meant it indexed the slot starting from the bottom of the
-stack. Now, it accesses the current frame's `slots` array, which means it
-accesses the given numbered slot relative to the beginning of that frame.
+이전에는 `OP_GET_LOCAL`이 VM의 스택 배열에서 직접 주어진 지역 슬롯을 읽었습니다. 즉, 스택의 맨 아래에서부터 슬롯을 인덱싱했습니다. 이제는 현재 프레임의 `slots` 배열에 접근합니다. 즉, 해당 프레임의 시작을 기준으로 주어진 번호의 슬롯에 접근합니다.
 
-Setting a local variable works the same way.
+지역 변수를 설정하는 것도 같은 방식으로 작동합니다.
 
 ^code set-local (2 before, 1 after)
 
-The jump instructions used to modify the VM's `ip` field. Now, they do the same
-for the current frame's `ip`.
+점프 명령어는 VM의 `ip` 필드를 수정하는 데 사용되었습니다. 이제, 현재 프레임의 `ip`에 대해 동일한 작업을 수행합니다.
 
 ^code jump (2 before, 1 after)
 
-Same with the conditional jump:
+조건부 점프도 마찬가지입니다:
 
 ^code jump-if-false (2 before, 1 after)
 
-And our backward-jumping loop instruction:
+그리고 우리의 뒤로 점프하는 루프 명령어:
 
 ^code loop (2 before, 1 after)
 
-We have some diagnostic code that prints each instruction as it executes to help
-us debug our VM. That needs to work with the new structure too.
+VM을 디버깅하는 데 도움이 되도록 실행될 때 각 명령어를 출력하는 진단 코드가 있습니다. 그것도 새로운 구조와 함께 작동해야 합니다.
 
 ^code trace-execution (1 before, 1 after)
 
-Instead of passing in the VM's `chunk` and `ip` fields, now we read from the
-current CallFrame.
+VM의 `chunk` 및 `ip` 필드를 전달하는 대신, 이제 현재 CallFrame에서 읽습니다.
 
-You know, that wasn't too bad, actually. Most instructions just use the macros
-so didn't need to be touched. Next, we jump up a level to the code that calls
-`run()`.
+알다시피, 그렇게 나쁘지는 않았습니다. 대부분의 명령어는 매크로만 사용하므로 건드릴 필요가 없었습니다. 다음으로, `run()`을 호출하는 코드로 한 단계 올라갑니다.
 
 ^code interpret-stub (1 before, 2 after)
 
-We finally get to wire up our earlier compiler changes to the back-end changes
-we just made. First, we pass the source code to the compiler. It returns us a
-new ObjFunction containing the compiled top-level code. If we get `NULL` back,
-it means there was some compile-time error which the compiler has already
-reported. In that case, we bail out since we can't run anything.
+마침내 이전 컴파일러 변경 사항을 방금 만든 백엔드 변경 사항에 연결하게 되었습니다. 먼저, 소스 코드를 컴파일러에 전달합니다. 컴파일된 최상위 코드를 포함하는 새로운 ObjFunction을 반환합니다. `NULL`을 받으면, 컴파일러가 이미 보고한 컴파일 시간 오류가 있다는 의미입니다. 이 경우, 아무것도 실행할 수 없으므로 중단합니다.
 
-Otherwise, we store the function on the stack and prepare an initial CallFrame
-to execute its code. Now you can see why the compiler sets aside stack slot zero
--- that stores the function being called. In the new CallFrame, we point to the
-function, initialize its `ip` to point to the beginning of the function's
-bytecode, and set up its stack window to start at the very bottom of the VM's
-value stack.
+그렇지 않으면, 함수를 스택에 저장하고 코드 실행을 위한 초기 CallFrame을 준비합니다. 이제 컴파일러가 왜 스택 슬롯 0을 따로 두는지 알 수 있습니다 -- 호출되는 함수를 저장하기 위해서입니다. 새로운 CallFrame에서, 우리는 함수를 가리키고, `ip`를 함수의 바이트코드 시작 부분을 가리키도록 초기화하고, 스택 창을 VM의 값 스택 맨 아래에서 시작하도록 설정합니다.
 
-This gets the interpreter ready to start executing code. After finishing, the VM
-used to free the hardcoded chunk. Now that the ObjFunction owns that code, we
-don't need to do that anymore, so the end of `interpret()` is simply this:
+이것은 인터프리터가 코드 실행을 시작할 준비를 합니다. 완료 후, VM은 하드코딩된 청크를 해제하는 데 사용되었습니다. 이제 ObjFunction이 해당 코드를 소유하므로, 더 이상 그렇게 할 필요가 없으므로 `interpret()`의 끝은 간단히 다음과 같습니다:
 
 ^code end-interpret (2 before, 1 after)
 
-The last piece of code referring to the old VM fields is `runtimeError()`. We'll
-revisit that later in the chapter, but for now let's change it to this:
+이전 VM 필드를 참조하는 마지막 코드 조각은 `runtimeError()`입니다. 이 챕터의 뒷부분에서 다시 방문하겠지만, 지금은 다음과 같이 변경합시다:
 
 ^code runtime-error-temp (2 before, 1 after)
 
-Instead of reading the chunk and `ip` directly from the VM, it pulls those from
-the topmost CallFrame on the stack. That should get the function working again
-and behaving as it did before.
+VM에서 직접 청크와 `ip`를 읽는 대신, 스택의 최상위 CallFrame에서 가져옵니다. 그러면 함수가 다시 작동하고 이전과 같이 동작하게 될 것입니다.
 
-Assuming we did all of that correctly, we got clox back to a runnable
-state. Fire it up and it does... exactly what it did before. We haven't added
-any new features yet, so this is kind of a let down. But all of the
-infrastructure is there and ready for us now. Let's take advantage of it.
+이 모든 것을 올바르게 수행했다고 가정하면, clox를 다시 실행 가능한 상태로 되돌렸습니다. 실행하면... 이전과 똑같이 작동합니다. 아직 새로운 기능을 추가하지 않았으므로, 이것은 약간 실망스럽습니다. 하지만 모든 인프라가 이제 준비되었으므로, 그것을 활용해 봅시다.
 
-## Function Declarations
+## 함수 선언
 
-Before we can do call expressions, we need something to call, so we'll do
-function declarations first. The <span name="fun">fun</span> starts with a
-keyword.
+호출 표현식을 하기 전에, 호출할 것이 필요하므로, 먼저 함수 선언을 할 것입니다. <span name="fun">재미</span>는 키워드로 시작합니다.
 
 <aside name="fun">
 
-Yes, I am going to make a dumb joke about the `fun` keyword every time it
-comes up.
+네, `fun` 키워드가 나올 때마다 바보 같은 농담을 할 겁니다.
 
 </aside>
 
 ^code match-fun (1 before, 1 after)
 
-That passes control to here:
+그러면 제어가 여기로 전달됩니다:
 
 ^code fun-declaration
 
-Functions are first-class values, and a function declaration simply creates and
-stores one in a newly declared variable. So we parse the name just like any
-other variable declaration. A function declaration at the top level will bind
-the function to a global variable. Inside a block or other function, a function
-declaration creates a local variable.
+함수는 일급 값이므로, 함수 선언은 단순히 하나를 생성하여 새로 선언된 변수에 저장합니다. 그래서 다른 변수 선언과 마찬가지로 이름을 파싱합니다. 최상위 수준의 함수 선언은 함수를 전역 변수에 바인딩합니다. 블록이나 다른 함수 내에서, 함수 선언은 지역 변수를 생성합니다.
 
-In an earlier chapter, I explained how variables [get defined in two
-stages][stage]. This ensures you can't access a variable's value inside the
-variable's own initializer. That would be bad because the variable doesn't
-*have* a value yet.
+이전 챕터에서, 변수가 [두 단계로 정의되는][stage] 방법을 설명했습니다. 이는 변수의 값에 자신의 이니셜라이저 내에서 접근할 수 없도록 보장합니다. 변수가 아직 값을 *가지고 있지 않기* 때문에 나쁠 것입니다.
 
 [stage]: local-variables.html#another-scope-edge-case
 
-Functions don't suffer from this problem. It's safe for a function to refer to
-its own name inside its body. You can't *call* the function and execute the body
-until after it's fully defined, so you'll never see the variable in an
-uninitialized state. Practically speaking, it's useful to allow this in order to
-support recursive local functions.
+함수는 이 문제로 고통받지 않습니다. 함수가 본문 내에서 자신의 이름을 참조하는 것은 안전합니다. 완전히 정의된 후에야 함수를 *호출*하고 본문을 실행할 수 있으므로, 초기화되지 않은 상태의 변수를 절대 볼 수 없습니다. 실용적으로, 재귀적인 지역 함수를 지원하기 위해 이것을 허용하는 것이 유용합니다.
 
-To make that work, we mark the function declaration's variable "initialized" as
-soon as we compile the name, before we compile the body. That way the name can
-be referenced inside the body without generating an error.
+그것이 작동하도록 하기 위해, 우리는 이름을 컴파일하자마자, 본문을 컴파일하기 전에, 함수 선언의 변수를 "초기화됨"으로 표시합니다. 그렇게 하면 이름이 오류를 생성하지 않고 본문 내에서 참조될 수 있습니다.
 
-We do need one check, though.
+하지만 한 가지 확인이 필요합니다.
 
 ^code check-depth (1 before, 1 after)
 
-Before, we called `markInitialized()` only when we already knew we were in a
-local scope. Now, a top-level function declaration will also call this function.
-When that happens, there is no local variable to mark initialized -- the
-function is bound to a global variable.
+이전에는, 우리가 이미 지역 범위에 있다는 것을 알 때만 `markInitialized()`를 호출했습니다. 이제, 최상위 함수 선언도 이 함수를 호출할 것입니다. 그럴 때, 초기화할 지역 변수가 없습니다 -- 함수는 전역 변수에 바인딩됩니다.
 
-Next, we compile the function itself -- its parameter list and block body. For
-that, we use a separate helper function. That helper generates code that
-leaves the resulting function object on top of the stack. After that, we call
-`defineVariable()` to store that function back into the variable we declared for
-it.
+다음으로, 함수 자체 -- 매개변수 목록과 블록 본문 -- 를 컴파일합니다. 이를 위해 별도의 헬퍼 함수를 사용합니다. 그 헬퍼는 결과 함수 객체를 스택의 맨 위에 남기는 코드를 생성합니다. 그 후, `defineVariable()`을 호출하여 그 함수를 위해 선언한 변수에 다시 저장합니다.
 
-I split out the code to compile the parameters and body because we'll reuse it
-later for parsing method declarations inside classes. Let's build it
-incrementally, starting with this:
+매개변수와 본문을 컴파일하는 코드를 분리했습니다. 왜냐하면 나중에 클래스 내에서 메서드 선언을 파싱할 때 재사용할 것이기 때문입니다. 이것부터 시작하여 점진적으로 구축해 봅시다:
 
 ^code compile-function
 
 <aside name="no-end-scope">
 
-This `beginScope()` doesn't have a corresponding `endScope()` call. Because we
-end Compiler completely when we reach the end of the function body, there's no
-need to close the lingering outermost scope.
+이 `beginScope()`에는 해당 `endScope()` 호출이 없습니다. 함수 본문의 끝에 도달하면 컴파일러를 완전히 종료하기 때문에, 남아있는 가장 바깥쪽 범위를 닫을 필요가 없습니다.
 
 </aside>
 
-For now, we won't worry about parameters. We parse an empty pair of parentheses
-followed by the body. The body starts with a left curly brace, which we parse
-here. Then we call our existing `block()` function, which knows how to compile
-the rest of a block including the closing brace.
+지금은 매개변수에 대해 걱정하지 않을 것입니다. 빈 괄호 쌍과 그 뒤에 오는 본문을 파싱합니다. 본문은 왼쪽 중괄호로 시작하며, 여기서 파싱합니다. 그런 다음 기존 `block()` 함수를 호출하는데, 이 함수는 닫는 중괄호를 포함한 나머지 블록을 컴파일하는 방법을 알고 있습니다.
 
-### A stack of compilers
+### 컴파일러 스택
 
-The interesting parts are the compiler stuff at the top and bottom. The Compiler
-struct stores data like which slots are owned by which local variables, how many
-blocks of nesting we're currently in, etc. All of that is specific to a single
-function. But now the front end needs to handle compiling multiple functions
-<span name="nested">nested</span> within each other.
+흥미로운 부분은 위와 아래의 컴파일러 부분입니다. 컴파일러 구조체는 어떤 슬롯이 어떤 지역 변수에 의해 소유되는지, 현재 얼마나 많은 블록 중첩에 있는지 등의 데이터를 저장합니다. 이 모든 것은 단일 함수에만 해당됩니다. 하지만 이제 프론트엔드는 서로 <span name="nested">중첩된</span> 여러 함수를 컴파일하는 것을 처리해야 합니다.
 
 <aside name="nested">
 
-Remember that the compiler treats top-level code as the body of an implicit
-function, so as soon as we add *any* function declarations, we're in a world of
-nested functions.
+컴파일러는 최상위 코드를 암시적 함수의 본문으로 취급하므로, *어떤* 함수 선언을 추가하자마자, 우리는 중첩된 함수의 세계에 있게 됩니다.
 
 </aside>
 
-The trick for managing that is to create a separate Compiler for each function
-being compiled. When we start compiling a function declaration, we create a new
-Compiler on the C stack and initialize it. `initCompiler()` sets that Compiler
-to be the current one. Then, as we compile the body, all of the functions that
-emit bytecode write to the chunk owned by the new Compiler's function.
+그것을 관리하는 비결은 컴파일되는 각 함수에 대해 별도의 컴파일러를 생성하는 것입니다. 함수 선언 컴파일을 시작할 때, C 스택에 새로운 컴파일러를 생성하고 초기화합니다. `initCompiler()`는 해당 컴파일러를 현재 컴파일러로 설정합니다. 그런 다음, 본문을 컴파일하면서, 바이트코드를 내보내는 모든 함수는 새로운 컴파일러의 함수가 소유한 청크에 씁니다.
 
-After we reach the end of the function's block body, we call `endCompiler()`.
-That yields the newly compiled function object, which we store as a constant in
-the *surrounding* function's constant table. But, wait, how do we get back to
-the surrounding function? We lost it when `initCompiler()` overwrote the current
-compiler pointer.
+함수의 블록 본문 끝에 도달한 후, `endCompiler()`를 호출합니다. 그러면 새로 컴파일된 함수 객체가 생성되고, 이를 *주변* 함수의 상수 테이블에 상수로 저장합니다. 하지만, 잠깐, 주변 함수로 어떻게 돌아가나요? `initCompiler()`가 현재 컴파일러 포인터를 덮어썼을 때 잃어버렸습니다.
 
-We fix that by treating the series of nested Compiler structs as a stack. Unlike
-the Value and CallFrame stacks in the VM, we won't use an array. Instead, we use
-a linked list. Each Compiler points back to the Compiler for the function that
-encloses it, all the way back to the root Compiler for the top-level code.
+우리는 중첩된 컴파일러 구조체 시리즈를 스택으로 취급하여 이 문제를 해결합니다. VM의 값 및 CallFrame 스택과 달리, 배열을 사용하지 않을 것입니다. 대신, 연결 리스트를 사용합니다. 각 컴파일러는 그것을 둘러싸는 함수에 대한 컴파일러를 다시 가리키며, 최상위 코드에 대한 루트 컴파일러까지 계속됩니다.
 
 ^code enclosing-field (2 before, 1 after)
 
-Inside the Compiler struct, we can't reference the Compiler *typedef* since that
-declaration hasn't finished yet. Instead, we give a name to the struct itself
-and use that for the field's type. C is weird.
+컴파일러 구조체 내에서, 컴파일러 *typedef*를 참조할 수 없습니다. 왜냐하면 해당 선언이 아직 끝나지 않았기 때문입니다. 대신, 구조체 자체에 이름을 부여하고 필드의 유형에 사용합니다. C는 이상합니다.
 
-When initializing a new Compiler, we capture the about-to-no-longer-be-current
-one in that pointer.
+새로운 컴파일러를 초기화할 때, 곧 더 이상 현재가 아닐 컴파일러를 해당 포인터에 캡처합니다.
 
 ^code store-enclosing (1 before, 1 after)
 
-Then when a Compiler finishes, it pops itself off the stack by restoring the
-previous compiler to be the new current one.
+그런 다음 컴파일러가 끝나면, 이전 컴파일러를 새로운 현재 컴파일러로 복원하여 스택에서 자신을 팝합니다.
 
 ^code restore-enclosing (2 before, 1 after)
 
-Note that we don't even need to <span name="compiler">dynamically</span>
-allocate the Compiler structs. Each is stored as a local variable in the C stack
--- either in `compile()` or `function()`. The linked list of Compilers threads
-through the C stack. The reason we can get an unbounded number of them is
-because our compiler uses recursive descent, so `function()` ends up calling
-itself recursively when you have nested function declarations.
+컴파일러 구조체를 <span name="compiler">동적으로</span> 할당할 필요조차 없다는 점에 유의하세요. 각각은 C 스택의 지역 변수로 저장됩니다 -- `compile()` 또는 `function()`에 있습니다. 컴파일러의 연결 리스트는 C 스택을 통과합니다. 무한한 수의 컴파일러를 가질 수 있는 이유는 컴파일러가 재귀 하강을 사용하기 때문입니다. 그래서 중첩된 함수 선언이 있을 때 `function()`이 재귀적으로 자신을 호출하게 됩니다.
 
 <aside name="compiler">
 
-Using the native stack for Compiler structs does mean our compiler has a
-practical limit on how deeply nested function declarations can be. Go too far
-and you could overflow the C stack. If we want the compiler to be more robust
-against pathological or even malicious code -- a real concern for tools like
-JavaScript VMs -- it would be good to have our compiler artificially limit the
-amount of function nesting it permits.
+컴파일러 구조체에 네이티브 스택을 사용한다는 것은 컴파일러가 중첩된 함수 선언의 깊이에 실질적인 제한이 있다는 것을 의미합니다. 너무 깊이 들어가면 C 스택을 오버플로할 수 있습니다. 컴파일러가 병리학적이거나 악의적인 코드에 대해 더 견고하기를 원한다면 -- JavaScript VM과 같은 도구에 대한 실제적인 우려 -- 컴파일러가 허용하는 함수 중첩의 양을 인위적으로 제한하는 것이 좋습니다.
 
 </aside>
 
-### Function parameters
+### 함수 매개변수
 
-Functions aren't very useful if you can't pass arguments to them, so let's do
-parameters next.
+인수를 전달할 수 없다면 함수는 그다지 유용하지 않으므로, 다음으로 매개변수를 처리합시다.
 
 ^code parameters (1 before, 1 after)
 
-Semantically, a parameter is simply a local variable declared in the outermost
-lexical scope of the function body. We get to use the existing compiler support
-for declaring named local variables to parse and compile parameters. Unlike
-local variables, which have initializers, there's no code here to initialize the
-parameter's value. We'll see how they are initialized later when we do argument
-passing in function calls.
+의미상, 매개변수는 단순히 함수 본문의 가장 바깥쪽 어휘 범위에 선언된 지역 변수입니다. 우리는 명명된 지역 변수를 파싱하고 컴파일하기 위해 기존 컴파일러 지원을 사용할 수 있습니다. 이니셜라이저가 있는 지역 변수와 달리, 여기에는 매개변수의 값을 초기화하는 코드가 없습니다. 함수 호출에서 인수 전달을 할 때 그것들이 어떻게 초기화되는지 나중에 볼 것입니다.
 
-While we're at it, we note the function's arity by counting how many parameters
-we parse. The other piece of metadata we store with a function is its name. When
-compiling a function declaration, we call `initCompiler()` right after we parse
-the function's name. That means we can grab the name right then from the
-previous token.
+그 동안, 우리는 파싱하는 매개변수의 수를 세어 함수의 arity를 기록합니다. 함수와 함께 저장하는 다른 메타데이터는 이름입니다. 함수 선언을 컴파일할 때, 함수 이름을 파싱한 직후에 `initCompiler()`를 호출합니다. 이는 이전 토큰에서 바로 이름을 가져올 수 있다는 것을 의미합니다.
 
 ^code init-function-name (1 before, 2 after)
 
-Note that we're careful to create a copy of the name string. Remember, the
-lexeme points directly into the original source code string. That string may get
-freed once the code is finished compiling. The function object we create in the
-compiler outlives the compiler and persists until runtime. So it needs its own
-heap-allocated name string that it can keep around.
+이름 문자열의 복사본을 만드는 데 주의를 기울이고 있다는 점에 유의하세요. 기억하세요, 어휘소는 원래 소스 코드 문자열을 직접 가리킵니다. 코드가 컴파일을 마치면 해당 문자열이 해제될 수 있습니다. 컴파일러에서 생성하는 함수 객체는 컴파일러보다 오래 지속되며 런타임까지 지속됩니다. 따라서 유지할 수 있는 자체 힙 할당 이름 문자열이 필요합니다.
 
-Rad. Now we can compile function declarations, like this:
+좋아요. 이제 다음과 같은 함수 선언을 컴파일할 수 있습니다:
 
 ```lox
 fun areWeHavingItYet() {
@@ -819,66 +517,45 @@ fun areWeHavingItYet() {
 print areWeHavingItYet;
 ```
 
-We just can't do anything <span name="useful">useful</span> with them.
+우리는 단지 그것들로 <span name="useful">유용한</span> 어떤 것도 할 수 없을 뿐입니다.
 
 <aside name="useful">
 
-We can print them! I guess that's not very useful, though.
+우리는 그것들을 출력할 수 있습니다! 그다지 유용하지는 않다고 생각하지만요.
 
 </aside>
 
-## Function Calls
+## 함수 호출
 
-By the end of this section, we'll start to see some interesting behavior. The
-next step is calling functions. We don't usually think of it this way, but a
-function call expression is kind of an infix `(` operator. You have a
-high-precedence expression on the left for the thing being called -- usually
-just a single identifier. Then the `(` in the middle, followed by the argument
-expressions separated by commas, and a final `)` to wrap it up at the end.
+이 섹션이 끝날 무렵, 우리는 몇 가지 흥미로운 행동을 보게 될 것입니다. 다음 단계는 함수 호출입니다. 우리는 보통 이런 식으로 생각하지 않지만, 함수 호출 표현식은 일종의 중위 `(` 연산자입니다. 호출되는 것에 대한 왼쪽에 높은 우선순위 표현식이 있습니다 -- 보통 단일 식별자입니다. 그런 다음 중간에 `(`, 쉼표로 구분된 인수 표현식, 그리고 마지막에 `)`로 마무리합니다.
 
-That odd grammatical perspective explains how to hook the syntax into our
-parsing table.
+그 이상한 문법적 관점은 구문을 파싱 테이블에 연결하는 방법을 설명합니다.
 
 ^code infix-left-paren (1 before, 1 after)
 
-When the parser encounters a left parenthesis following an expression, it
-dispatches to a new parser function.
+파서가 표현식 뒤에 왼쪽 괄호를 만나면, 새로운 파서 함수로 디스패치합니다.
 
 ^code compile-call
 
-We've already consumed the `(` token, so next we compile the arguments using a
-separate `argumentList()` helper. That function returns the number of arguments
-it compiled. Each argument expression generates code that leaves its value on
-the stack in preparation for the call. After that, we emit a new `OP_CALL`
-instruction to invoke the function, using the argument count as an operand.
+우리는 이미 `(` 토큰을 소비했으므로, 다음으로 별도의 `argumentList()` 헬퍼를 사용하여 인수를 컴파일합니다. 그 함수는 컴파일한 인수의 수를 반환합니다. 각 인수 표현식은 호출을 준비하기 위해 스택에 값을 남기는 코드를 생성합니다. 그 후, 함수를 호출하기 위해 새로운 `OP_CALL` 명령어를 내보내고, 인수 개수를 피연산자로 사용합니다.
 
-We compile the arguments using this friend:
+우리는 이 친구를 사용하여 인수를 컴파일합니다:
 
 ^code argument-list
 
-That code should look familiar from jlox. We chew through arguments as long as
-we find commas after each expression. Once we run out, we consume the final
-closing parenthesis and we're done.
+그 코드는 jlox에서 익숙하게 보일 것입니다. 각 표현식 뒤에 쉼표를 찾는 한 인수를 계속 처리합니다. 다 떨어지면, 마지막 닫는 괄호를 소비하고 끝납니다.
 
-Well, almost. Back in jlox, we added a compile-time check that you don't pass
-more than 255 arguments to a call. At the time, I said that was because clox
-would need a similar limit. Now you can see why -- since we stuff the argument
-count into the bytecode as a single-byte operand, we can only go up to 255. We
-need to verify that in this compiler too.
+음, 거의요. jlox로 돌아가서, 호출에 255개 이상의 인수를 전달하지 않는다는 컴파일 시간 검사를 추가했습니다. 그 당시, 저는 clox가 비슷한 제한이 필요할 것이라고 말했습니다. 이제 왜 그런지 알 수 있습니다 -- 인수 개수를 단일 바이트 피연산자로 바이트코드에 넣기 때문에, 255까지만 갈 수 있습니다. 이 컴파일러에서도 그것을 확인해야 합니다.
 
 ^code arg-limit (1 before, 1 after)
 
-That's the front end. Let's skip over to the back end, with a quick stop in the
-middle to declare the new instruction.
+그것이 프론트엔드입니다. 백엔드로 건너뛰기 전에, 중간에 잠시 멈춰 새로운 명령어를 선언합시다.
 
 ^code op-call (1 before, 1 after)
 
-### Binding arguments to parameters
+### 인수를 매개변수에 바인딩하기
 
-Before we get to the implementation, we should think about what the stack looks
-like at the point of a call and what we need to do from there. When we reach the
-call instruction, we have already executed the expression for the function being
-called, followed by its arguments. Say our program looks like this:
+구현에 들어가기 전에, 호출 시점의 스택이 어떻게 생겼는지, 그리고 거기서부터 무엇을 해야 하는지 생각해봐야 합니다. 호출 명령어에 도달했을 때, 우리는 이미 호출되는 함수에 대한 표현식과 그 인수를 실행했습니다. 우리 프로그램이 다음과 같다고 가정해 봅시다:
 
 ```lox
 fun sum(a, b, c) {
@@ -888,195 +565,119 @@ fun sum(a, b, c) {
 print 4 + sum(5, 6, 7);
 ```
 
-If we pause the VM right on the `OP_CALL` instruction for that call to `sum()`,
-the stack looks like this:
+`sum()`에 대한 해당 호출에 대한 `OP_CALL` 명령어에서 VM을 일시 중지하면, 스택은 다음과 같습니다:
 
-<img src="image/calls-and-functions/argument-stack.png" alt="Stack: 4, fn sum, 5, 6, 7." />
+<img src="image/calls-and-functions/argument-stack.png" alt="스택: 4, fn sum, 5, 6, 7." />
 
-Picture this from the perspective of `sum()` itself. When the compiler compiled
-`sum()`, it automatically allocated slot zero. Then, after that, it allocated
-local slots for the parameters `a`, `b`, and `c`, in order. To perform a call to
-`sum()`, we need a CallFrame initialized with the function being called and a
-region of stack slots that it can use. Then we need to collect the arguments
-passed to the function and get them into the corresponding slots for the
-parameters.
+`sum()` 자체의 관점에서 이것을 상상해 보세요. 컴파일러가 `sum()`을 컴파일했을 때, 자동으로 슬롯 0을 할당했습니다. 그런 다음, 그 후에, 매개변수 `a`, `b`, `c`에 대한 지역 슬롯을 순서대로 할당했습니다. `sum()`에 대한 호출을 수행하려면, 호출되는 함수와 사용할 수 있는 스택 슬롯 영역으로 초기화된 CallFrame이 필요합니다. 그런 다음 함수에 전달된 인수를 수집하여 매개변수에 해당하는 슬롯에 넣어야 합니다.
 
-When the VM starts executing the body of `sum()`, we want its stack window to
-look like this:
+VM이 `sum()`의 본문 실행을 시작할 때, 우리는 스택 창이 다음과 같이 보이기를 원합니다:
 
-<img src="image/calls-and-functions/parameter-window.png" alt="The same stack with the sum() function's call frame window surrounding fn sum, 5, 6, and 7." />
+<img src="image/calls-and-functions/parameter-window.png" alt="sum() 함수의 호출 프레임 창이 fn sum, 5, 6, 7을 둘러싸고 있는 동일한 스택." />
 
-Do you notice how the argument slots that the caller sets up and the parameter
-slots the callee needs are both in exactly the right order? How convenient! This
-is no coincidence. When I talked about each CallFrame having its own window into
-the stack, I never said those windows must be *disjoint*. There's nothing
-preventing us from overlapping them, like this:
+호출자가 설정하는 인수 슬롯과 피호출자가 필요로 하는 매개변수 슬롯이 모두 정확히 올바른 순서로 있다는 것을 눈치채셨나요? 얼마나 편리한가요! 이것은 우연이 아닙니다. 각 CallFrame이 스택에 자신만의 창을 가지고 있다고 말했을 때, 그 창들이 *분리되어야* 한다고 말한 적은 없습니다. 다음과 같이 겹치는 것을 막을 수 있는 것은 아무것도 없습니다:
 
-<img src="image/calls-and-functions/overlapping-windows.png" alt="The same stack with the top-level call frame covering the entire stack and the sum() function's call frame window surrounding fn sum, 5, 6, and 7." />
+<img src="image/calls-and-functions/overlapping-windows.png" alt="최상위 호출 프레임이 전체 스택을 덮고 sum() 함수의 호출 프레임 창이 fn sum, 5, 6, 7을 둘러싸고 있는 동일한 스택." />
 
-<span name="lua">The</span> top of the caller's stack contains the function
-being called followed by the arguments in order. We know the caller doesn't have
-any other slots above those in use because any temporaries needed when
-evaluating argument expressions have been discarded by now. The bottom of the
-callee's stack overlaps so that the parameter slots exactly line up with where
-the argument values already live.
+<span name="lua">호출자</span>의 스택 맨 위에는 호출되는 함수와 그 뒤에 순서대로 인수가 포함되어 있습니다. 인수 표현식을 평가하는 데 필요한 임시 변수가 이제 폐기되었기 때문에 호출자가 그 위에 다른 슬롯을 사용하지 않는다는 것을 압니다. 피호출자의 스택 맨 아래는 매개변수 슬롯이 이미 인수 값이 있는 곳과 정확히 일치하도록 겹칩니다.
 
 <aside name="lua">
 
-Different bytecode VMs and real CPU architectures have different *calling
-conventions*, which is the specific mechanism they use to pass arguments, store
-the return address, etc. The mechanism I use here is based on Lua's clean, fast
-virtual machine.
+다른 바이트코드 VM과 실제 CPU 아키텍처는 다른 *호출 규약*을 가지고 있으며, 이는 인수를 전달하고 반환 주소를 저장하는 등의 특정 메커니즘입니다. 제가 여기서 사용하는 메커니즘은 Lua의 깔끔하고 빠른 가상 머신을 기반으로 합니다.
 
 </aside>
 
-This means that we don't need to do *any* work to "bind an argument to a
-parameter". There's no copying values between slots or across environments. The
-arguments are already exactly where they need to be. It's hard to beat that for
-performance.
+이는 "인수를 매개변수에 바인딩"하는 데 *어떤* 작업도 필요하지 않다는 것을 의미합니다. 슬롯 간에 또는 환경 간에 값을 복사할 필요가 없습니다. 인수는 이미 필요한 곳에 정확히 있습니다. 성능 면에서 이보다 더 좋을 수는 없습니다.
 
-Time to implement the call instruction.
+호출 명령어를 구현할 시간입니다.
 
 ^code interpret-call (1 before, 1 after)
 
-We need to know the function being called and the number of arguments passed to
-it. We get the latter from the instruction's operand. That also tells us where
-to find the function on the stack by counting past the argument slots from the
-top of the stack. We hand that data off to a separate `callValue()` function. If
-that returns `false`, it means the call caused some sort of runtime error. When
-that happens, we abort the interpreter.
+호출되는 함수와 전달된 인수의 수를 알아야 합니다. 후자는 명령어의 피연산자에서 가져옵니다. 이는 또한 스택의 맨 위에서 인수 슬롯을 지나 세어 스택에서 함수를 어디에서 찾을 수 있는지 알려줍니다. 그 데이터를 별도의 `callValue()` 함수에 전달합니다. 그것이 `false`를 반환하면, 호출이 어떤 종류의 런타임 오류를 일으켰다는 의미입니다. 그럴 때, 우리는 인터프리터를 중단합니다.
 
-If `callValue()` is successful, there will be a new frame on the CallFrame stack
-for the called function. The `run()` function has its own cached pointer to the
-current frame, so we need to update that.
+`callValue()`가 성공하면, 호출된 함수에 대한 CallFrame 스택에 새로운 프레임이 있을 것입니다. `run()` 함수는 현재 프레임에 대한 자체 캐시된 포인터를 가지고 있으므로, 그것을 업데이트해야 합니다.
 
 ^code update-frame-after-call (2 before, 1 after)
 
-Since the bytecode dispatch loop reads from that `frame` variable, when the VM
-goes to execute the next instruction, it will read the `ip` from the newly
-called function's CallFrame and jump to its code. The work for executing that
-call begins here:
+바이트코드 디스패치 루프가 해당 `frame` 변수에서 읽기 때문에, VM이 다음 명령어를 실행하러 갈 때, 새로 호출된 함수의 CallFrame에서 `ip`를 읽고 그 코드로 점프할 것입니다. 해당 호출을 실행하는 작업은 여기서 시작됩니다:
 
 ^code call-value
 
 <aside name="switch">
 
-Using a `switch` statement to check a single type is overkill now, but will make
-sense when we add cases to handle other callable types.
+단일 유형을 확인하기 위해 `switch` 문을 사용하는 것은 지금은 과도하지만, 다른 호출 가능한 유형을 처리하기 위해 case를 추가할 때 의미가 있을 것입니다.
 
 </aside>
 
-There's more going on here than just initializing a new CallFrame. Because Lox
-is dynamically typed, there's nothing to prevent a user from writing bad code
-like:
+여기에는 새로운 CallFrame을 초기화하는 것 이상의 일이 진행되고 있습니다. Lox는 동적으로 유형이 지정되므로, 사용자가 다음과 같은 잘못된 코드를 작성하는 것을 막을 수 있는 것은 아무것도 없습니다:
 
 ```lox
 var notAFunction = 123;
 notAFunction();
 ```
 
-If that happens, the runtime needs to safely report an error and halt. So the
-first thing we do is check the type of the value that we're trying to call. If
-it's not a function, we error out. Otherwise, the actual call happens here:
+그런 일이 발생하면, 런타임은 안전하게 오류를 보고하고 중지해야 합니다. 그래서 우리가 가장 먼저 하는 일은 호출하려는 값의 유형을 확인하는 것입니다. 함수가 아니면, 오류를 발생시킵니다. 그렇지 않으면, 실제 호출은 여기서 발생합니다:
 
 ^code call
 
-This simply initializes the next CallFrame on the stack. It stores a pointer to
-the function being called and points the frame's `ip` to the beginning of the
-function's bytecode. Finally, it sets up the `slots` pointer to give the frame
-its window into the stack. The arithmetic there ensures that the arguments
-already on the stack line up with the function's parameters:
+이것은 단순히 스택의 다음 CallFrame을 초기화합니다. 호출되는 함수에 대한 포인터를 저장하고 프레임의 `ip`를 함수의 바이트코드 시작 부분을 가리키도록 합니다. 마지막으로, `slots` 포인터를 설정하여 프레임에 스택 창을 제공합니다. 거기서의 산술은 스택에 이미 있는 인수가 함수의 매개변수와 일치하도록 보장합니다:
 
-<img src="image/calls-and-functions/arithmetic.png" alt="The arithmetic to calculate frame-&gt;slots from stackTop and argCount." />
+<img src="image/calls-and-functions/arithmetic.png" alt="stackTop과 argCount에서 frame-&gt;slots를 계산하는 산술." />
 
-The funny little `- 1` is to account for stack slot zero which the compiler set
-aside for when we add methods later. The parameters start at slot one so we
-make the window start one slot earlier to align them with the arguments.
+재미있는 작은 `- 1`은 나중에 메서드를 추가할 때 컴파일러가 따로 둔 스택 슬롯 0을 설명하기 위한 것입니다. 매개변수는 슬롯 1에서 시작하므로 창을 한 슬롯 더 일찍 시작하여 인수와 정렬합니다.
 
-Before we move on, let's add the new instruction to our disassembler.
+계속하기 전에, 새로운 명령어를 디스어셈블러에 추가합시다.
 
 ^code disassemble-call (1 before, 1 after)
 
-And one more quick side trip. Now that we have a handy function for initiating a
-CallFrame, we may as well use it to set up the first frame for executing the
-top-level code.
+그리고 또 다른 빠른 옆길. 이제 CallFrame을 시작하는 편리한 함수가 있으므로, 최상위 코드를 실행하기 위한 첫 번째 프레임을 설정하는 데 사용하는 것이 좋을 것입니다.
 
 ^code interpret (1 before, 2 after)
 
-OK, now back to calls...
+좋아요, 이제 호출로 돌아가서...
 
-### Runtime error checking
+### 런타임 오류 검사
 
-The overlapping stack windows work based on the assumption that a call passes
-exactly one argument for each of the function's parameters. But, again, because
-Lox ain't statically typed, a foolish user could pass too many or too few
-arguments. In Lox, we've defined that to be a runtime error, which we report
-like so:
+겹치는 스택 창은 호출이 함수의 각 매개변수에 대해 정확히 하나의 인수를 전달한다는 가정에 기반하여 작동합니다. 하지만, 다시 말하지만, Lox는 정적으로 유형이 지정되지 않았기 때문에, 어리석은 사용자는 너무 많거나 너무 적은 인수를 전달할 수 있습니다. Lox에서는, 그것을 런타임 오류로 정의했으며, 다음과 같이 보고합니다:
 
 ^code check-arity (1 before, 1 after)
 
-Pretty straightforward. This is why we store the arity of each function inside
-the ObjFunction for it.
+꽤 간단합니다. 이것이 우리가 각 함수의 arity를 그에 대한 ObjFunction 내에 저장하는 이유입니다.
 
-There's another error we need to report that's less to do with the user's
-foolishness than our own. Because the CallFrame array has a fixed size, we need
-to ensure a deep call chain doesn't overflow it.
+사용자의 어리석음보다는 우리 자신의 어리석음과 관련이 있는 또 다른 오류를 보고해야 합니다. CallFrame 배열은 고정된 크기를 가지므로, 깊은 호출 체인이 그것을 오버플로하지 않도록 해야 합니다.
 
 ^code check-overflow (2 before, 1 after)
 
-In practice, if a program gets anywhere close to this limit, there's most likely
-a bug in some runaway recursive code.
+실제로, 프로그램이 이 한계에 가까워지면, 대부분의 경우 폭주하는 재귀 코드에 버그가 있을 가능성이 높습니다.
 
-### Printing stack traces
+### 스택 추적 출력
 
-While we're on the subject of runtime errors, let's spend a little time making
-them more useful. Stopping on a runtime error is important to prevent the VM
-from crashing and burning in some ill-defined way. But simply aborting doesn't
-help the user fix their code that *caused* that error.
+런타임 오류에 대해 이야기하는 동안, 그것들을 더 유용하게 만드는 데 약간의 시간을 할애합시다. 런타임 오류에서 멈추는 것은 VM이 어떤 잘못 정의된 방식으로 충돌하고 타는 것을 방지하는 데 중요합니다. 하지만 단순히 중단하는 것은 사용자가 그 오류를 *일으킨* 코드를 수정하는 데 도움이 되지 않습니다.
 
-The classic tool to aid debugging runtime failures is a **stack trace** -- a
-print out of each function that was still executing when the program died, and
-where the execution was at the point that it died. Now that we have a call stack
-and we've conveniently stored each function's name, we can show that entire
-stack when a runtime error disrupts the harmony of the user's existence. It
-looks like this:
+런타임 실패 디버깅을 돕는 고전적인 도구는 **스택 추적**입니다 -- 프로그램이 죽었을 때 여전히 실행 중이던 각 함수의 출력과, 실행이 죽은 지점에서의 위치입니다. 이제 호출 스택이 있고 각 함수의 이름을 편리하게 저장했으므로, 런타임 오류가 사용자 존재의 조화를 방해할 때 전체 스택을 보여줄 수 있습니다. 다음과 같습니다:
 
 ^code runtime-error-stack (2 before, 2 after)
 
 <aside name="minus">
 
-The `- 1` is because the IP is already sitting on the next instruction to be
-executed but we want the stack trace to point to the previous failed
-instruction.
+`- 1`은 IP가 이미 실행될 다음 명령어에 앉아 있지만, 스택 추적이 이전 실패한 명령어를 가리키기를 원하기 때문입니다.
 
 </aside>
 
-After printing the error message itself, we walk the call stack from <span
-name="top">top</span> (the most recently called function) to bottom (the
-top-level code). For each frame, we find the line number that corresponds to the
-current `ip` inside that frame's function. Then we print that line number along
-with the function name.
+오류 메시지 자체를 출력한 후, 호출 스택을 <span
+name="top">맨 위</span>(가장 최근에 호출된 함수)에서 맨 아래(최상위 코드)까지 걷습니다. 각 프레임에 대해, 해당 프레임의 함수 내에서 현재 `ip`에 해당하는 줄 번호를 찾습니다. 그런 다음 해당 줄 번호를 함수 이름과 함께 출력합니다.
 
 <aside name="top">
 
-There is some disagreement on which order stack frames should be shown in a
-trace. Most put the innermost function as the first line and work their way
-towards the bottom of the stack. Python prints them out in the opposite order.
-So reading from top to bottom tells you how your program got to where it is, and
-the last line is where the error actually occurred.
+추적에서 스택 프레임을 어떤 순서로 표시해야 하는지에 대한 의견 차이가 있습니다. 대부분은 가장 안쪽 함수를 첫 번째 줄에 놓고 스택의 맨 아래로 향합니다. 파이썬은 반대 순서로 출력합니다. 그래서 위에서 아래로 읽으면 프로그램이 어떻게 거기에 도달했는지 알 수 있고, 마지막 줄이 실제로 오류가 발생한 곳입니다.
 
-There's a logic to that style. It ensures you can always see the innermost
-function even if the stack trace is too long to fit on one screen. On the other
-hand, the "[inverted pyramid][]" from journalism tells us we should put the most
-important information *first* in a block of text. In a stack trace, that's the
-function where the error actually occurred. Most other language implementations
-do that.
+그 스타일에 논리가 있습니다. 스택 추적이 한 화면에 맞지 않을 정도로 길더라도 항상 가장 안쪽 함수를 볼 수 있도록 보장합니다. 반면에, 저널리즘의 "[역피라미드][]"는 텍스트 블록에서 가장 중요한 정보를 *먼저* 넣어야 한다고 알려줍니다. 스택 추적에서, 그것은 실제로 오류가 발생한 함수입니다. 대부분의 다른 언어 구현은 그렇게 합니다.
 
 [inverted pyramid]: https://en.wikipedia.org/wiki/Inverted_pyramid_(journalism)
 
 </aside>
 
-For example, if you run this broken program:
+예를 들어, 이 깨진 프로그램을 실행하면:
 
 ```lox
 fun a() { b(); }
@@ -1088,7 +689,7 @@ fun c() {
 a();
 ```
 
-It prints out:
+다음과 같이 출력됩니다:
 
 ```text
 Expected 0 arguments but got 2.
@@ -1098,41 +699,23 @@ Expected 0 arguments but got 2.
 [line 7] in script
 ```
 
-That doesn't look too bad, does it?
+그렇게 나쁘지 않죠?
 
-### Returning from functions
+### 함수에서 반환하기
 
-We're getting close. We can call functions, and the VM will execute them. But we
-can't *return* from them yet. We've had an `OP_RETURN` instruction for quite
-some time, but it's always had some kind of temporary code hanging out in it
-just to get us out of the bytecode loop. The time has arrived for a real
-implementation.
+가까워지고 있습니다. 함수를 호출할 수 있고, VM이 실행할 것입니다. 하지만 아직 *반환*할 수는 없습니다. 꽤 오랫동안 `OP_RETURN` 명령어가 있었지만, 항상 바이트코드 루프에서 벗어나기 위해 어떤 종류의 임시 코드가 걸려 있었습니다. 실제 구현을 할 때가 왔습니다.
 
 ^code interpret-return (1 before, 1 after)
 
-When a function returns a value, that value will be on top of the stack. We're
-about to discard the called function's entire stack window, so we pop that
-return value off and hang on to it. Then we discard the CallFrame for the
-returning function. If that was the very last CallFrame, it means we've finished
-executing the top-level code. The entire program is done, so we pop the main
-script function from the stack and then exit the interpreter.
+함수가 값을 반환하면, 그 값은 스택의 맨 위에 있을 것입니다. 우리는 호출된 함수의 전체 스택 창을 버리려고 하므로, 그 반환 값을 팝하여 보관합니다. 그런 다음 반환하는 함수에 대한 CallFrame을 버립니다. 그것이 마지막 CallFrame이었다면, 최상위 코드 실행을 마쳤다는 의미입니다. 전체 프로그램이 끝났으므로, 주 스크립트 함수를 스택에서 팝하고 인터프리터를 종료합니다.
 
-Otherwise, we discard all of the slots the callee was using for its parameters
-and local variables. That includes the same slots the caller used to pass the
-arguments. Now that the call is done, the caller doesn't need them anymore. This
-means the top of the stack ends up right at the beginning of the returning
-function's stack window.
+그렇지 않으면, 피호출자가 매개변수와 지역 변수에 사용하던 모든 슬롯을 버립니다. 여기에는 호출자가 인수를 전달하는 데 사용한 동일한 슬롯이 포함됩니다. 이제 호출이 끝났으므로, 호출자는 더 이상 필요하지 않습니다. 이는 스택의 맨 위가 반환하는 함수의 스택 창 바로 시작 부분에 오게 된다는 것을 의미합니다.
 
-We push the return value back onto the stack at that new, lower location. Then
-we update the `run()` function's cached pointer to the current frame. Just like
-when we began a call, on the next iteration of the bytecode dispatch loop, the
-VM will read `ip` from that frame, and execution will jump back to the caller,
-right where it left off, immediately after the `OP_CALL` instruction.
+우리는 그 새로운, 더 낮은 위치에 반환 값을 다시 스택에 푸시합니다. 그런 다음 `run()` 함수의 캐시된 포인터를 현재 프레임으로 업데이트합니다. 호출을 시작했을 때와 마찬가지로, 바이트코드 디스패치 루프의 다음 반복에서, VM은 해당 프레임에서 `ip`를 읽고, 실행은 호출자로 다시 점프하여, `OP_CALL` 명령어 바로 뒤에서 중단된 곳에서 바로 재개됩니다.
 
-<img src="image/calls-and-functions/return.png" alt="Each step of the return process: popping the return value, discarding the call frame, pushing the return value." />
+<img src="image/calls-and-functions/return.png" alt="반환 과정의 각 단계: 반환 값 팝, 호출 프레임 버리기, 반환 값 푸시." />
 
-Note that we assume here that the function *did* actually return a value, but
-a function can implicitly return by reaching the end of its body:
+여기서 함수가 실제로 값을 반환했다고 가정하지만, 함수는 본문 끝에 도달하여 암시적으로 반환할 수 있습니다:
 
 ```lox
 fun noReturn() {
@@ -1143,50 +726,29 @@ fun noReturn() {
 print noReturn(); // ???
 ```
 
-We need to handle that correctly too. The language is specified to implicitly
-return `nil` in that case. To make that happen, we add this:
+그것도 올바르게 처리해야 합니다. 언어는 그 경우에 암시적으로 `nil`을 반환하도록 지정되어 있습니다. 그렇게 하기 위해, 이것을 추가합니다:
 
 ^code return-nil (1 before, 2 after)
 
-The compiler calls `emitReturn()` to write the `OP_RETURN` instruction at the
-end of a function body. Now, before that, it emits an instruction to push `nil`
-onto the stack. And with that, we have working function calls! They can even
-take parameters! It almost looks like we know what we're doing here.
+The 컴파일러는 `emitReturn()`을 호출하여 함수 본문 끝에 `OP_RETURN` 명령어를 씁니다. 이제, 그 전에, 스택에 `nil`을 푸시하는 명령어를 내보냅니다. 그리고 이것으로, 우리는 작동하는 함수 호출을 갖게 되었습니다! 매개변수도 받을 수 있습니다! 우리가 여기서 무엇을 하고 있는지 거의 아는 것처럼 보입니다.
 
-## Return Statements
+## Return 문
 
-If you want a function that returns something other than the implicit `nil`, you
-need a `return` statement. Let's get that working.
+암시적인 `nil` 이외의 것을 반환하는 함수를 원한다면, `return` 문이 필요합니다. 그것을 작동시켜 봅시다.
 
 ^code match-return (1 before, 1 after)
 
-When the compiler sees a `return` keyword, it goes here:
+컴파일러가 `return` 키워드를 보면, 여기로 갑니다:
 
 ^code return-statement
 
-The return value expression is optional, so the parser looks for a semicolon
-token to tell if a value was provided. If there is no return value, the
-statement implicitly returns `nil`. We implement that by calling `emitReturn()`,
-which emits an `OP_NIL` instruction. Otherwise, we compile the return value
-expression and return it with an `OP_RETURN` instruction.
+반환 값 표현식은 선택 사항이므로, 파서는 세미콜론 토큰을 찾아 값이 제공되었는지 확인합니다. 반환 값이 없으면, 문은 암시적으로 `nil`을 반환합니다. 우리는 `emitReturn()`을 호출하여 이를 구현하는데, 이는 `OP_NIL` 명령어를 내보냅니다. 그렇지 않으면, 반환 값 표현식을 컴파일하고 `OP_RETURN` 명령어로 반환합니다.
 
-This is the same `OP_RETURN` instruction we've already implemented -- we don't
-need any new runtime code. This is quite a difference from jlox. There, we had
-to use exceptions to unwind the stack when a `return` statement was executed.
-That was because you could return from deep inside some nested blocks. Since
-jlox recursively walks the AST, that meant there were a bunch of Java method
-calls we needed to escape out of.
+이것은 우리가 이미 구현한 것과 동일한 `OP_RETURN` 명령어입니다 -- 새로운 런타임 코드가 필요하지 않습니다. 이것은 jlox와는 상당히 다릅니다. 거기서는 `return` 문이 실행될 때 스택을 풀기 위해 예외를 사용해야 했습니다. 이는 일부 중첩된 블록 깊은 곳에서 반환할 수 있었기 때문입니다. jlox는 AST를 재귀적으로 순회하므로, 우리가 탈출해야 할 많은 Java 메서드 호출이 있다는 것을 의미했습니다.
 
-Our bytecode compiler flattens that all out. We do recursive descent during
-parsing, but at runtime, the VM's bytecode dispatch loop is completely flat.
-There is no recursion going on at the C level at all. So returning, even from
-within some nested blocks, is as straightforward as returning from the end of
-the function's body.
+우리의 바이트코드 컴파일러는 그 모든 것을 평탄화합니다. 파싱 중에 재귀 하강을 하지만, 런타임에, VM의 바이트코드 디스패치 루프는 완전히 평평합니다. C 수준에서는 전혀 재귀가 일어나지 않습니다. 따라서 일부 중첩된 블록 내에서 반환하는 것조차도 함수의 본문 끝에서 반환하는 것만큼 간단합니다.
 
-We're not totally done, though. The new `return` statement gives us a new
-compile error to worry about. Returns are useful for returning from functions
-but the top level of a Lox program is imperative code too. You shouldn't be able
-to <span name="worst">return</span> from there.
+아직 완전히 끝나지는 않았습니다. 새로운 `return` 문은 우리에게 걱정해야 할 새로운 컴파일 오류를 줍니다. 반환은 함수에서 반환하는 데 유용하지만, Lox 프로그램의 최상위 수준도 명령형 코드입니다. 거기서 <span name="worst">반환</span>할 수 없어야 합니다.
 
 ```lox
 return "What?!";
@@ -1194,156 +756,99 @@ return "What?!";
 
 <aside name="worst">
 
-Allowing `return` at the top level isn't the worst idea in the world. It would
-give you a natural way to terminate a script early. You could maybe even use a
-returned number to indicate the process's exit code.
+최상위 수준에서 `return`을 허용하는 것이 세상에서 가장 나쁜 생각은 아닙니다. 스크립트를 조기에 종료하는 자연스러운 방법을 제공할 것입니다. 반환된 숫자를 사용하여 프로세스의 종료 코드를 나타낼 수도 있습니다.
 
 </aside>
 
-We've specified that it's a compile error to have a `return` statement outside
-of any function, which we implement like so:
+우리는 어떤 함수 외부에서 `return` 문을 갖는 것이 컴파일 오류라고 명시했으며, 다음과 같이 구현합니다:
 
 ^code return-from-script (1 before, 1 after)
 
-This is one of the reasons we added that FunctionType enum to the compiler.
+이것이 우리가 컴파일러에 FunctionType 열거형을 추가한 이유 중 하나입니다.
 
-## Native Functions
+## 네이티브 함수
 
-Our VM is getting more powerful. We've got functions, calls, parameters,
-returns. You can define lots of different functions that can call each other in
-interesting ways. But, ultimately, they can't really *do* anything. The only
-user-visible thing a Lox program can do, regardless of its complexity, is print.
-To add more capabilities, we need to expose them to the user.
+우리 VM은 점점 더 강력해지고 있습니다. 함수, 호출, 매개변수, 반환이 있습니다. 흥미로운 방식으로 서로 호출할 수 있는 다양한 함수를 정의할 수 있습니다. 하지만, 궁극적으로, 그들은 실제로 *아무것도* 할 수 없습니다. Lox 프로그램이 할 수 있는 유일한 사용자에게 보이는 것은 복잡성에 관계없이 출력하는 것입니다. 더 많은 기능을 추가하려면, 사용자에게 노출해야 합니다.
 
-A programming language implementation reaches out and touches the material world
-through **native functions**. If you want to be able to write programs that
-check the time, read user input, or access the file system, we need to add
-native functions -- callable from Lox but implemented in C -- that expose those
-capabilities.
+프로그래밍 언어 구현은 **네이티브 함수**를 통해 물질 세계에 손을 뻗고 접촉합니다. 시간을 확인하고, 사용자 입력을 읽고, 파일 시스템에 접근하는 프로그램을 작성하고 싶다면, 이러한 기능을 노출하는 C로 구현되었지만 Lox에서 호출할 수 있는 네이티브 함수를 추가해야 합니다.
 
-At the language level, Lox is fairly complete -- it's got closures, classes,
-inheritance, and other fun stuff. One reason it feels like a toy language is
-because it has almost no native capabilities. We could turn it into a real
-language by adding a long list of them.
+언어 수준에서, Lox는 상당히 완전합니다 -- 클로저, 클래스, 상속 및 기타 재미있는 것들이 있습니다. 장난감 언어처럼 느껴지는 한 가지 이유는 네이티브 기능이 거의 없기 때문입니다. 긴 목록을 추가하여 실제 언어로 바꿀 수 있습니다.
 
-However, grinding through a pile of OS operations isn't actually very
-educational. Once you've seen how to bind one piece of C code to Lox, you get
-the idea. But you do need to see *one*, and even a single native function
-requires us to build out all the machinery for interfacing Lox with C. So we'll
-go through that and do all the hard work. Then, when that's done, we'll add one
-tiny native function just to prove that it works.
+그러나, OS 작업 더미를 갈아치우는 것은 실제로 그다지 교육적이지 않습니다. C 코드 조각 하나를 Lox에 바인딩하는 방법을 본 후에는 아이디어를 얻게 됩니다. 하지만 *하나*는 봐야 하고, 단일 네이티브 함수조차도 Lox와 C를 인터페이스하기 위한 모든 기계를 구축해야 합니다. 그래서 우리는 그것을 거쳐 모든 힘든 일을 할 것입니다. 그런 다음, 그것이 끝나면, 그것이 작동한다는 것을 증명하기 위해 작은 네이티브 함수 하나를 추가할 것입니다.
 
-The reason we need new machinery is because, from the implementation's
-perspective, native functions are different from Lox functions. When they are
-called, they don't push a CallFrame, because there's no bytecode code for that
-frame to point to. They have no bytecode chunk. Instead, they somehow reference
-a piece of native C code.
+새로운 기계가 필요한 이유는, 구현의 관점에서, 네이티브 함수가 Lox 함수와 다르기 때문입니다. 호출될 때, CallFrame을 푸시하지 않습니다. 왜냐하면 해당 프레임이 가리킬 바이트코드 코드가 없기 때문입니다. 바이트코드 청크가 없습니다. 대신, 네이티브 C 코드 조각을 어떻게든 참조합니다.
 
-We handle this in clox by defining native functions as an entirely different
-object type.
+clox에서는 네이티브 함수를 완전히 다른 객체 유형으로 정의하여 이를 처리합니다.
 
 ^code obj-native (1 before, 2 after)
 
-The representation is simpler than ObjFunction -- merely an Obj header and a
-pointer to the C function that implements the native behavior. The native
-function takes the argument count and a pointer to the first argument on the
-stack. It accesses the arguments through that pointer. Once it's done, it
-returns the result value.
+표현은 ObjFunction보다 간단합니다 -- 단지 Obj 헤더와 네이티브 동작을 구현하는 C 함수에 대한 포인터입니다. 네이티브 함수는 인수 개수와 스택의 첫 번째 인수에 대한 포인터를 받습니다. 해당 포인터를 통해 인수에 접근합니다. 끝나면 결과 값을 반환합니다.
 
-As always, a new object type carries some accoutrements with it. To create an
-ObjNative, we declare a constructor-like function.
+언제나처럼, 새로운 객체 유형에는 몇 가지 부속품이 따릅니다. ObjNative를 생성하기 위해, 생성자 같은 함수를 선언합니다.
 
 ^code new-native-h (1 before, 1 after)
 
-We implement that like so:
+다음과 같이 구현합니다:
 
 ^code new-native
 
-The constructor takes a C function pointer to wrap in an ObjNative. It sets up
-the object header and stores the function. For the header, we need a new object
-type.
+생성자는 ObjNative로 래핑할 C 함수 포인터를 받습니다. 객체 헤더를 설정하고 함수를 저장합니다. 헤더에는 새로운 객체 유형이 필요합니다.
 
 ^code obj-type-native (2 before, 2 after)
 
-The VM also needs to know how to deallocate a native function object.
+VM은 또한 네이티브 함수 객체를 할당 해제하는 방법을 알아야 합니다.
 
 ^code free-native (1 before, 1 after)
 
-There isn't much here since ObjNative doesn't own any extra memory. The other
-capability all Lox objects support is being printed.
+ObjNative는 추가 메모리를 소유하지 않으므로 여기에는 별로 없습니다. 모든 Lox 객체가 지원하는 다른 기능은 출력되는 것입니다.
 
 ^code print-native (1 before, 1 after)
 
-In order to support dynamic typing, we have a macro to see if a value is a
-native function.
+동적 타이핑을 지원하기 위해, 값이 네이티브 함수인지 확인하는 매크로가 있습니다.
 
 ^code is-native (1 before, 1 after)
 
-Assuming that returns true, this macro extracts the C function pointer from a
-Value representing a native function:
+그것이 참을 반환한다고 가정하면, 이 매크로는 네이티브 함수를 나타내는 값에서 C 함수 포인터를 추출합니다:
 
 ^code as-native (1 before, 1 after)
 
-All of this baggage lets the VM treat native functions like any other object.
-You can store them in variables, pass them around, throw them birthday parties,
-etc. Of course, the operation we actually care about is *calling* them -- using
-one as the left-hand operand in a call expression.
+이 모든 수하물은 VM이 네이티브 함수를 다른 객체처럼 취급할 수 있게 해줍니다. 변수에 저장하고, 전달하고, 생일 파티를 열어주는 등의 작업을 할 수 있습니다. 물론, 우리가 실제로 신경 쓰는 작업은 *호출*하는 것입니다 -- 호출 표현식에서 왼쪽 피연산자로 사용하는 것입니다.
 
-Over in `callValue()` we add another type case.
+`callValue()`에서 다른 유형 case를 추가합니다.
 
 ^code call-native (2 before, 1 after)
 
-If the object being called is a native function, we invoke the C function right
-then and there. There's no need to muck with CallFrames or anything. We just
-hand off to C, get the result, and stuff it back in the stack. This makes native
-functions as fast as we can get.
+호출되는 객체가 네이티브 함수이면, 바로 C 함수를 호출합니다. CallFrame이나 다른 것을 건드릴 필요가 없습니다. 그냥 C로 넘겨주고, 결과를 얻고, 스택에 다시 넣습니다. 이것은 네이티브 함수를 우리가 얻을 수 있는 한 빠르게 만듭니다.
 
-With this, users should be able to call native functions, but there aren't any
-to call. Without something like a foreign function interface, users can't define
-their own native functions. That's our job as VM implementers. We'll start with
-a helper to define a new native function exposed to Lox programs.
+이것으로, 사용자는 네이티브 함수를 호출할 수 있어야 하지만, 호출할 것이 없습니다. 외부 함수 인터페이스와 같은 것이 없으면, 사용자는 자신의 네이티브 함수를 정의할 수 없습니다. 그것은 VM 구현자로서 우리의 일입니다. Lox 프로그램에 노출된 새로운 네이티브 함수를 정의하는 헬퍼부터 시작하겠습니다.
 
 ^code define-native
 
-It takes a pointer to a C function and the name it will be known as in Lox.
-We wrap the function in an ObjNative and then store that in a global variable
-with the given name.
+C 함수에 대한 포인터와 Lox에서 알려질 이름을 받습니다. 함수를 ObjNative로 래핑한 다음 주어진 이름의 전역 변수에 저장합니다.
 
-You're probably wondering why we push and pop the name and function on the
-stack. That looks weird, right? This is the kind of stuff you have to worry
-about when <span name="worry">garbage</span> collection gets involved. Both
-`copyString()` and `newNative()` dynamically allocate memory. That means once we
-have a GC, they can potentially trigger a collection. If that happens, we need
-to ensure the collector knows we're not done with the name and ObjFunction so
-that it doesn't free them out from under us. Storing them on the value stack
-accomplishes that.
+아마도 왜 이름과 함수를 스택에 푸시하고 팝하는지 궁금할 것입니다. 이상하게 보이죠? 이것은 <span name="worry">가비지</span> 컬렉션이 관련될 때 걱정해야 하는 종류의 것입니다. `copyString()`과 `newNative()`는 모두 동적으로 메모리를 할당합니다. 즉, GC가 있으면 잠재적으로 컬렉션을 트리거할 수 있습니다. 그런 일이 발생하면, 컬렉터가 이름과 ObjFunction을 우리 아래에서 해제하지 않도록 아직 끝나지 않았다는 것을 컬렉터에게 알려야 합니다. 값 스택에 저장하면 그것이 달성됩니다.
 
 <aside name="worry">
 
-Don't worry if you didn't follow all that. It will make a lot more sense once we
-get around to [implementing the GC][gc].
+그 모든 것을 따르지 못했더라도 걱정하지 마세요. [GC를 구현][gc]할 때 훨씬 더 이해가 될 것입니다.
 
 [gc]: garbage-collection.html
 
 </aside>
 
-It feels silly, but after all of that work, we're going to add only one
-little native function.
+어리석게 느껴지지만, 그 모든 작업 후에, 우리는 작은 네이티브 함수 하나만 추가할 것입니다.
 
 ^code clock-native
 
-This returns the elapsed time since the program started running, in seconds. It's
-handy for benchmarking Lox programs. In Lox, we'll name it `clock()`.
+이것은 프로그램이 실행되기 시작한 이후 경과된 시간을 초 단위로 반환합니다. Lox 프로그램을 벤치마킹하는 데 편리합니다. Lox에서는 `clock()`이라고 명명할 것입니다.
 
 ^code define-native-clock (1 before, 1 after)
 
-To get to the C standard library `clock()` function, the "vm" module needs an
-include.
+C 표준 라이브러리 `clock()` 함수에 도달하려면, "vm" 모듈에 include가 필요합니다.
 
 ^code vm-include-time (1 before, 2 after)
 
-That was a lot of material to work through, but we did it! Type this in and try
-it out:
+그것은 많은 자료를 통과해야 했지만, 우리는 해냈습니다! 이것을 입력하고 시도해 보세요:
 
 ```lox
 fun fib(n) {
@@ -1356,58 +861,30 @@ print fib(35);
 print clock() - start;
 ```
 
-We can write a really inefficient recursive Fibonacci function. Even better, we
-can measure just <span name="faster">*how*</span> inefficient it is. This is, of
-course, not the smartest way to calculate a Fibonacci number. But it is a good
-way to stress test a language implementation's support for function calls. On my
-machine, running this in clox is about five times faster than in jlox. That's
-quite an improvement.
+우리는 정말 비효율적인 재귀 피보나치 함수를 작성할 수 있습니다. 더 좋은 점은, 그것이 얼마나 <span name="faster">*비효율적인지*</span> 측정할 수 있다는 것입니다. 이것은 물론 피보나치 수를 계산하는 가장 똑똑한 방법은 아닙니다. 하지만 언어 구현의 함수 호출 지원을 스트레스 테스트하는 좋은 방법입니다. 제 컴퓨터에서, clox에서 이것을 실행하는 것은 jlox보다 약 5배 빠릅니다. 상당한 개선입니다.
 
 <aside name="faster">
 
-It's a little slower than a comparable Ruby program run in Ruby 2.4.3p205, and
-about 3x faster than one run in Python 3.7.3. And we still have a lot of simple
-optimizations we can do in our VM.
+Ruby 2.4.3p205에서 실행되는 비슷한 Ruby 프로그램보다 약간 느리고, Python 3.7.3에서 실행되는 것보다 약 3배 빠릅니다. 그리고 우리 VM에서는 아직 할 수 있는 간단한 최적화가 많이 있습니다.
 
 </aside>
 
 <div class="challenges">
 
-## Challenges
+## 도전 과제
 
-1.  Reading and writing the `ip` field is one of the most frequent operations
-    inside the bytecode loop. Right now, we access it through a pointer to the
-    current CallFrame. That requires a pointer indirection which may force the
-    CPU to bypass the cache and hit main memory. That can be a real performance
-    sink.
+1.  `ip` 필드를 읽고 쓰는 것은 바이트코드 루프 내에서 가장 빈번한 작업 중 하나입니다. 현재, 우리는 현재 CallFrame에 대한 포인터를 통해 접근합니다. 이는 포인터 간접 참조를 필요로 하며, CPU가 캐시를 우회하고 주 메모리를 사용하도록 강제할 수 있습니다. 이는 실제 성능 저하의 원인이 될 수 있습니다.
 
-    Ideally, we'd keep the `ip` in a native CPU register. C doesn't let us
-    *require* that without dropping into inline assembly, but we can structure
-    the code to encourage the compiler to make that optimization. If we store
-    the `ip` directly in a C local variable and mark it `register`, there's a
-    good chance the C compiler will accede to our polite request.
+    이상적으로는, `ip`를 네이티브 CPU 레지스터에 보관하고 싶습니다. C는 인라인 어셈블리로 들어가지 않고는 그것을 *요구*할 수 없지만, 컴파일러가 해당 최적화를 하도록 코드를 구조화할 수 있습니다. `ip`를 C 지역 변수에 직접 저장하고 `register`로 표시하면, C 컴파일러가 우리의 정중한 요청에 동의할 가능성이 높습니다.
 
-    This does mean we need to be careful to load and store the local `ip` back
-    into the correct CallFrame when starting and ending function calls.
-    Implement this optimization. Write a couple of benchmarks and see how it
-    affects the performance. Do you think the extra code complexity is worth it?
+    이는 함수 호출을 시작하고 끝낼 때 지역 `ip`를 올바른 CallFrame에 로드하고 저장하는 데 주의해야 한다는 것을 의미합니다. 이 최적화를 구현하세요. 몇 가지 벤치마크를 작성하고 성능에 어떤 영향을 미치는지 확인하세요. 추가 코드 복잡성이 그만한 가치가 있다고 생각하십니까?
 
-2.  Native function calls are fast in part because we don't validate that the
-    call passes as many arguments as the function expects. We really should, or
-    an incorrect call to a native function without enough arguments could cause
-    the function to read uninitialized memory. Add arity checking.
+2.  네이티브 함수 호출이 빠른 이유는 부분적으로 호출이 함수가 예상하는 만큼의 인수를 전달하는지 확인하지 않기 때문입니다. 우리는 정말로 그래야 합니다. 그렇지 않으면 인수가 충분하지 않은 네이티브 함수에 대한 잘못된 호출로 인해 함수가 초기화되지 않은 메모리를 읽을 수 있습니다. arity 검사를 추가하세요.
 
-3.  Right now, there's no way for a native function to signal a runtime error.
-    In a real implementation, this is something we'd need to support because
-    native functions live in the statically typed world of C but are called
-    from dynamically typed Lox land. If a user, say, tries to pass a string to
-    `sqrt()`, that native function needs to report a runtime error.
+3.  현재, 네이티브 함수가 런타임 오류를 알릴 방법이 없습니다. 실제 구현에서는, 네이티브 함수가 C의 정적으로 유형이 지정된 세계에 살지만 동적으로 유형이 지정된 Lox 랜드에서 호출되기 때문에 이것을 지원해야 합니다. 예를 들어, 사용자가 `sqrt()`에 문자열을 전달하려고 하면, 해당 네이티브 함수는 런타임 오류를 보고해야 합니다.
 
-    Extend the native function system to support that. How does this capability
-    affect the performance of native calls?
+    네이티브 함수 시스템을 확장하여 그것을 지원하세요. 이 기능이 네이티브 호출의 성능에 어떤 영향을 미칩니까?
 
-4.  Add some more native functions to do things you find useful. Write some
-    programs using those. What did you add? How do they affect the feel of the
-    language and how practical it is?
+4.  유용하다고 생각하는 작업을 수행하기 위해 몇 가지 네이티브 함수를 더 추가하세요. 해당 함수를 사용하여 일부 프로그램을 작성하세요. 무엇을 추가했습니까? 그것들이 언어의 느낌과 실용성에 어떤 영향을 미칩니까?
 
 </div>

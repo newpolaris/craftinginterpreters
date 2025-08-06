@@ -1,240 +1,158 @@
-> You can choose your friends but you sho' can't choose your family, an' they're
-> still kin to you no matter whether you acknowledge &rsquo;em or not, and it
-> makes you look right silly when you don't.
+> 친구는 선택할 수 있지만 가족은 선택할 수 없고, 인정하든 안 하든 그들은 여전히 당신의 친척이며, 그렇지 않을 때는 당신을 아주 바보처럼 보이게 만듭니다.
 >
-> <cite>Harper Lee, <em>To Kill a Mockingbird</em></cite>
+> <cite>하퍼 리, <em>앵무새 죽이기</em></cite>
 
-This is the very last chapter where we add new functionality to our VM. We've
-packed almost the entire Lox language in there already. All that remains is
-inheriting methods and calling superclass methods. We have [another
-chapter][optimization] after this one, but it introduces no new behavior. It
-<span name="faster">only</span> makes existing stuff faster. Make it to the end
-of this one, and you'll have a complete Lox implementation.
+이것은 VM에 새로운 기능을 추가하는 마지막 장입니다. 우리는 이미 거의 모든 Lox 언어를 그 안에 담았습니다. 남은 것은 메소드 상속과 슈퍼클래스 메소드 호출뿐입니다. 이 장 이후에 [다른 장][optimization]이 있지만 새로운 동작은 도입하지 않습니다. 기존의 것을 더 <span name="faster">빠르게</span> 만들 뿐입니다. 이 장을 끝내면 완전한 Lox 구현을 갖게 될 것입니다.
 
 <aside name="faster">
 
-That "only" should not imply that making stuff faster isn't important! After
-all, the whole purpose of our entire second virtual machine is better
-performance over jlox. You could argue that *all* of the past fifteen chapters
-are "optimization".
+그 "단지"가 더 빠르게 만드는 것이 중요하지 않다는 것을 의미해서는 안 됩니다! 결국, 우리의 두 번째 가상 머신의 전체 목적은 jlox보다 더 나은 성능입니다. 지난 15개의 장 전체가 "최적화"라고 주장할 수도 있습니다.
 
 </aside>
 
 [optimization]: optimization.html
 
-Some of the material in this chapter will remind you of jlox. The way we resolve
-super calls is pretty much the same, though viewed through clox's more complex
-mechanism for storing state on the stack. But we have an entirely different,
-much faster, way of handling inherited method calls this time around.
+이 장의 일부 내용은 jlox를 떠올리게 할 것입니다. 슈퍼 호출을 해결하는 방식은 거의 동일하지만, clox의 스택에 상태를 저장하는 더 복잡한 메커니즘을 통해 볼 수 있습니다. 하지만 이번에는 상속된 메소드 호출을 처리하는 완전히 다른, 훨씬 빠른 방법이 있습니다.
 
-## Inheriting Methods
+## 메소드 상속
 
-We'll kick things off with method inheritance since it's the simpler piece. To
-refresh your memory, Lox inheritance syntax looks like this:
+더 간단한 부분인 메소드 상속부터 시작하겠습니다. 기억을 되살리기 위해, Lox 상속 구문은 다음과 같습니다:
 
 ```lox
 class Doughnut {
   cook() {
-    print "Dunk in the fryer.";
+    print "프라이어에 담그세요.";
   }
 }
 
 class Cruller < Doughnut {
   finish() {
-    print "Glaze with icing.";
+    print "아이싱으로 윤기를 내세요.";
   }
 }
 ```
 
-Here, the Cruller class inherits from Doughnut and thus, instances of Cruller
-inherit the `cook()` method. I don't know why I'm belaboring this. You know how
-inheritance works. Let's start compiling the new syntax.
+여기서 Cruller 클래스는 Doughnut에서 상속받으므로 Cruller의 인스턴스는 `cook()` 메소드를 상속합니다. 왜 이걸 장황하게 설명하는지 모르겠습니다. 상속이 어떻게 작동하는지 아시잖아요. 새로운 구문 컴파일을 시작하겠습니다.
 
 ^code compile-superclass (2 before, 1 after)
 
-After we compile the class name, if the next token is a `<`, then we found a
-superclass clause. We consume the superclass's identifier token, then call
-`variable()`. That function takes the previously consumed token, treats it as a
-variable reference, and emits code to load the variable's value. In other words,
-it looks up the superclass by name and pushes it onto the stack.
+클래스 이름을 컴파일한 후 다음 토큰이 `<`이면 슈퍼클래스 절을 찾은 것입니다. 슈퍼클래스의 식별자 토큰을 소비한 다음 `variable()`을 호출합니다. 이 함수는 이전에 소비된 토큰을 가져와 변수 참조로 처리하고 변수 값을 로드하는 코드를 내보냅니다. 즉, 이름으로 슈퍼클래스를 조회하고 스택에 푸시합니다.
 
-After that, we call `namedVariable()` to load the subclass doing the inheriting
-onto the stack, followed by an `OP_INHERIT` instruction. That instruction
-wires up the superclass to the new subclass. In the last chapter, we defined an
-`OP_METHOD` instruction to mutate an existing class object by adding a method to
-its method table. This is similar -- the `OP_INHERIT` instruction takes an
-existing class and applies the effect of inheritance to it.
+그런 다음 `namedVariable()`을 호출하여 상속하는 서브클래스를 스택에 로드한 다음 `OP_INHERIT` 명령어를 사용합니다. 이 명령어는 슈퍼클래스를 새 서브클래스에 연결합니다. 지난 장에서는 기존 클래스 객체를 수정하여 메소드 테이블에 메소드를 추가하는 `OP_METHOD` 명령어를 정의했습니다. 이것도 비슷합니다. `OP_INHERIT` 명령어는 기존 클래스를 가져와 상속 효과를 적용합니다.
 
-In the previous example, when the compiler works through this bit of syntax:
+이전 예제에서 컴파일러가 이 구문 비트를 처리할 때:
 
 ```lox
 class Cruller < Doughnut {
 ```
 
-The result is this bytecode:
+결과는 이 바이트코드입니다:
 
-<img src="image/superclasses/inherit-stack.png" alt="The series of bytecode instructions for a Cruller class inheriting from Doughnut." />
+<img src="image/superclasses/inherit-stack.png" alt="Doughnut 클래스에서 상속받는 Cruller 클래스에 대한 일련의 바이트코드 명령어입니다." />
 
-Before we implement the new `OP_INHERIT` instruction, we have an edge case to
-detect.
+새로운 `OP_INHERIT` 명령어를 구현하기 전에 감지해야 할 엣지 케이스가 있습니다.
 
 ^code inherit-self (1 before, 1 after)
 
-<span name="cycle">A</span> class cannot be its own superclass. Unless you have
-access to a deranged nuclear physicist and a very heavily modified DeLorean, you
-cannot inherit from yourself.
+<span name="cycle">클래스</span>는 자신의 슈퍼클래스가 될 수 없습니다. 미친 핵물리학자와 심하게 개조된 들로리안에 접근할 수 없다면 자신에게서 상속할 수 없습니다.
 
 <aside name="cycle">
 
-Interestingly, with the way we implement method inheritance, I don't think
-allowing cycles would actually cause any problems in clox. It wouldn't do
-anything *useful*, but I don't think it would cause a crash or infinite loop.
+흥미롭게도, 우리가 메소드 상속을 구현하는 방식으로는, 순환을 허용하는 것이 clox에서 실제로 어떤 문제도 일으키지 않을 것이라고 생각합니다. *유용한* 것은 아무것도 하지 않겠지만, 충돌이나 무한 루프를 일으키지는 않을 것이라고 생각합니다.
 
 </aside>
 
-### Executing inheritance
+### 상속 실행
 
-Now onto the new instruction.
+이제 새로운 명령어로 넘어갑니다.
 
 ^code inherit-op (1 before, 1 after)
 
-There are no operands to worry about. The two values we need -- superclass and
-subclass -- are both found on the stack. That means disassembling is easy.
+걱정할 피연산자는 없습니다. 필요한 두 값, 즉 슈퍼클래스와 서브클래스는 모두 스택에서 찾을 수 있습니다. 즉, 디스어셈블이 쉽다는 의미입니다.
 
 ^code disassemble-inherit (1 before, 1 after)
 
-The interpreter is where the action happens.
+인터프리터는 액션이 일어나는 곳입니다.
 
 ^code interpret-inherit (1 before, 1 after)
 
-From the top of the stack down, we have the subclass then the superclass. We
-grab both of those and then do the inherit-y bit. This is where clox takes a
-different path than jlox. In our first interpreter, each subclass stored a
-reference to its superclass. On method access, if we didn't find the method in
-the subclass's method table, we recursed through the inheritance chain looking
-at each ancestor's method table until we found it.
+스택 맨 위에서부터 서브클래스, 그 다음 슈퍼클래스가 있습니다. 우리는 그 둘을 모두 잡고 상속 부분을 수행합니다. 여기서 clox는 jlox와 다른 길을 갑니다. 첫 번째 인터프리터에서는 각 서브클래스가 슈퍼클래스에 대한 참조를 저장했습니다. 메소드 접근 시, 서브클래스의 메소드 테이블에서 메소드를 찾지 못하면 상속 체인을 재귀적으로 탐색하여 찾을 때까지 각 조상의 메소드 테이블을 살펴보았습니다.
 
-For example, calling `cook()` on an instance of Cruller sends jlox on this
-journey:
+예를 들어, Cruller의 인스턴스에서 `cook()`을 호출하면 jlox는 이 여정을 시작합니다:
 
-<img src="image/superclasses/jlox-resolve.png" alt="Resolving a call to cook() in an instance of Cruller means walking the superclass chain." />
+<img src="image/superclasses/jlox-resolve.png" alt="Cruller의 인스턴스에서 cook() 호출을 해결하는 것은 슈퍼클래스 체인을 걷는 것을 의미합니다." />
 
-That's a lot of work to perform during method *invocation* time. It's slow, and
-worse, the farther an inherited method is up the ancestor chain, the slower it
-gets. Not a great performance story.
+메소드 *호출* 시간에 수행하기에는 많은 작업입니다. 느리고, 더 나쁜 것은 상속된 메소드가 조상 체인에서 멀리 떨어져 있을수록 더 느려진다는 것입니다. 좋은 성능 이야기는 아닙니다.
 
-The new approach is much faster. When the subclass is declared, we copy all of
-the inherited class's methods down into the subclass's own method table. Later,
-when *calling* a method, any method inherited from a superclass will be found
-right in the subclass's own method table. There is no extra runtime work needed
-for inheritance at all. By the time the class is declared, the work is done.
-This means inherited method calls are exactly as fast as normal method calls --
-a <span name="two">single</span> hash table lookup.
+새로운 접근 방식은 훨씬 빠릅니다. 서브클래스가 선언될 때, 상속된 클래스의 모든 메소드를 서브클래스 자신의 메소드 테이블에 복사합니다. 나중에 메소드를 *호출*할 때, 슈퍼클래스에서 상속된 모든 메소드는 서브클래스 자신의 메소드 테이블에서 바로 찾을 수 있습니다. 상속을 위한 추가 런타임 작업이 전혀 필요하지 않습니다. 클래스가 선언될 때까지 작업이 완료됩니다. 즉, 상속된 메소드 호출은 일반 메소드 호출과 정확히 동일하게 빠릅니다. <span name="two">단일</span> 해시 테이블 조회입니다.
 
-<img src="image/superclasses/clox-resolve.png" alt="Resolving a call to cook() in an instance of Cruller which has the method in its own method table." />
+<img src="image/superclasses/clox-resolve.png" alt="자신의 메소드 테이블에 메소드가 있는 Cruller의 인스턴스에서 cook() 호출을 해결합니다." />
 
 <aside name="two">
 
-Well, two hash table lookups, I guess. Because first we have to make sure a
-field on the instance doesn't shadow the method.
+음, 두 번의 해시 테이블 조회라고 생각합니다. 왜냐하면 먼저 인스턴스의 필드가 메소드를 가리지 않는지 확인해야 하기 때문입니다.
 
 </aside>
 
-I've sometimes heard this technique called "copy-down inheritance". It's simple
-and fast, but, like most optimizations, you get to use it only under certain
-constraints. It works in Lox because Lox classes are *closed*. Once a class
-declaration is finished executing, the set of methods for that class can never
-change.
+저는 이 기술을 "복사-다운 상속"이라고 부르는 것을 들어본 적이 있습니다. 간단하고 빠르지만, 대부분의 최적화와 마찬가지로 특정 제약 조건 하에서만 사용할 수 있습니다. Lox 클래스는 *닫혀* 있기 때문에 Lox에서 작동합니다. 클래스 선언 실행이 끝나면 해당 클래스의 메소드 집합은 절대 변경할 수 없습니다.
 
-In languages like Ruby, Python, and JavaScript, it's possible to <span
-name="monkey">crack</span> open an existing class and jam some new methods into
-it or even remove them. That would break our optimization because if those
-modifications happened to a superclass *after* the subclass declaration
-executed, the subclass would not pick up those changes. That breaks a user's
-expectation that inheritance always reflects the current state of the
-superclass.
+루비, 파이썬, 자바스크립트와 같은 언어에서는 기존 클래스를 <span name="monkey">열어서</span> 새 메소드를 끼워 넣거나 제거할 수도 있습니다. 이러한 수정이 서브클래스 선언이 실행된 *후에* 슈퍼클래스에서 발생하면 서브클래스가 해당 변경 사항을 선택하지 않기 때문에 최적화가 깨질 것입니다. 이는 상속이 항상 슈퍼클래스의 현재 상태를 반영한다는 사용자의 기대를 깨뜨립니다.
 
 <aside name="monkey">
 
-As you can imagine, changing the set of methods a class defines imperatively at
-runtime can make it hard to reason about a program. It is a very powerful tool,
-but also a dangerous tool.
+상상할 수 있듯이, 클래스가 정의하는 메소드 집합을 런타임에 명령적으로 변경하면 프로그램을 추론하기 어려울 수 있습니다. 매우 강력한 도구이지만 위험한 도구이기도 합니다.
 
-Those who find this tool maybe a little *too* dangerous gave it the unbecoming
-name "monkey patching", or the even less decorous "duck punching".
+이 도구가 약간 *너무* 위험하다고 생각하는 사람들은 "원숭이 패치"라는 어울리지 않는 이름을 붙이거나, 훨씬 덜 품위 있는 "오리 펀칭"이라는 이름을 붙였습니다.
 
-<img src="image/superclasses/monkey.png" alt="A monkey with an eyepatch, naturally." />
+<img src="image/superclasses/monkey.png" alt="당연히 안대를 한 원숭이입니다." />
 
 </aside>
 
-Fortunately for us (but not for users who like the feature, I guess), Lox
-doesn't let you patch monkeys or punch ducks, so we can safely apply this
-optimization.
+다행히도 우리에게는 (하지만 이 기능을 좋아하는 사용자에게는 그렇지 않겠지만) Lox는 원숭이를 패치하거나 오리를 펀칭하는 것을 허용하지 않으므로 이 최적화를 안전하게 적용할 수 있습니다.
 
-What about method overrides? Won't copying the superclass's methods into the
-subclass's method table clash with the subclass's own methods? Fortunately, no.
-We emit the `OP_INHERIT` after the `OP_CLASS` instruction that creates the
-subclass but before any method declarations and `OP_METHOD` instructions have
-been compiled. At the point that we copy the superclass's methods down, the
-subclass's method table is empty. Any methods the subclass overrides will
-overwrite those inherited entries in the table.
+메소드 재정의는 어떻습니까? 슈퍼클래스의 메소드를 서브클래스의 메소드 테이블에 복사하는 것이 서브클래스 자신의 메소드와 충돌하지 않을까요? 다행히도 그렇지 않습니다. 서브클래스를 생성하는 `OP_CLASS` 명령어 이후, 그리고 메소드 선언과 `OP_METHOD` 명령어가 컴파일되기 전에 `OP_INHERIT`를 내보냅니다. 슈퍼클래스의 메소드를 복사하는 시점에서 서브클래스의 메소드 테이블은 비어 있습니다. 서브클래스가 재정의하는 모든 메소드는 테이블의 상속된 항목을 덮어씁니다.
 
-### Invalid superclasses
+### 유효하지 않은 슈퍼클래스
 
-Our implementation is simple and fast, which is just the way I like my VM code.
-But it's not robust. Nothing prevents a user from inheriting from an object that
-isn't a class at all:
+우리의 구현은 간단하고 빠르며, 제가 VM 코드를 좋아하는 방식입니다. 하지만 견고하지는 않습니다. 사용자가 전혀 클래스가 아닌 객체에서 상속하는 것을 막는 것은 아무것도 없습니다:
 
 ```lox
-var NotClass = "So not a class";
+var NotClass = "전혀 클래스가 아님";
 class OhNo < NotClass {}
 ```
 
-Obviously, no self-respecting programmer would write that, but we have to guard
-against potential Lox users who have no self respect. A simple runtime check
-fixes that.
+분명히, 자존심 있는 프로그래머는 저렇게 쓰지 않겠지만, 우리는 자존심이 없는 잠재적인 Lox 사용자에 대비해야 합니다. 간단한 런타임 검사로 해결됩니다.
 
 ^code inherit-non-class (1 before, 1 after)
 
-If the value we loaded from the identifier in the superclass clause isn't an
-ObjClass, we report a runtime error to let the user know what we think of them
-and their code.
+슈퍼클래스 절의 식별자에서 로드한 값이 ObjClass가 아니면, 우리는 그들과 그들의 코드에 대해 어떻게 생각하는지 사용자에게 알리기 위해 런타임 오류를 보고합니다.
 
-## Storing Superclasses
+## 슈퍼클래스 저장
 
-Did you notice that when we added method inheritance, we didn't actually add any
-reference from a subclass to its superclass? After we copy the inherited methods
-over, we forget the superclass entirely. We don't need to keep a handle on the
-superclass, so we don't.
+메소드 상속을 추가했을 때, 서브클래스에서 슈퍼클래스로의 참조를 실제로 추가하지 않았다는 것을 눈치채셨나요? 상속된 메소드를 복사한 후에는 슈퍼클래스를 완전히 잊어버립니다. 슈퍼클래스에 대한 핸들을 유지할 필요가 없으므로 그렇게 하지 않습니다.
 
-That won't be sufficient to support super calls. Since a subclass <span
-name="may">may</span> override the superclass method, we need to be able to get
-our hands on superclass method tables. Before we get to that mechanism, I want 
-to refresh your memory on how super calls are statically resolved.
+이것만으로는 슈퍼 호출을 지원하기에 충분하지 않습니다. 서브클래스가 슈퍼클래스 메소드를 <span name="may">재정의</span>할 수 있으므로, 슈퍼클래스 메소드 테이블에 접근할 수 있어야 합니다. 그 메커니즘에 들어가기 전에, 슈퍼 호출이 정적으로 어떻게 해결되는지 기억을 되살리고 싶습니다.
 
 <aside name="may">
 
-"May" might not be a strong enough word. Presumably the method *has* been
-overridden. Otherwise, why are you bothering to use `super` instead of just
-calling it directly?
+"수도 있다"는 충분히 강한 단어가 아닐 수도 있습니다. 아마도 메소드는 *재정의*되었을 것입니다. 그렇지 않다면, 왜 그냥 직접 호출하는 대신 `super`를 사용하는 데 신경을 쓰나요?
 
 </aside>
 
-Back in the halcyon days of jlox, I showed you [this tricky example][example] to
-explain the way super calls are dispatched:
+다시 jlox의 평온했던 시절로 돌아가서, 슈퍼 호출이 전달되는 방식을 설명하기 위해 [이 까다로운 예제][example]를 보여드렸습니다:
 
 [example]: inheritance.html#semantics
 
 ```lox
 class A {
   method() {
-    print "A method";
+    print "A 메소드";
   }
 }
 
 class B < A {
   method() {
-    print "B method";
+    print "B 메소드";
   }
 
   test() {
@@ -247,31 +165,21 @@ class C < B {}
 C().test();
 ```
 
-Inside the body of the `test()` method, `this` is an instance of C. If super
-calls were resolved relative to the superclass of the *receiver*, then we would
-look in C's superclass, B. But super calls are resolved relative to the
-superclass of the *surrounding class where the super call occurs*. In this case,
-we are in B's `test()` method, so the superclass is A, and the program should
-print "A method".
+`test()` 메소드의 본문 내에서 `this`는 C의 인스턴스입니다. 슈퍼 호출이 *수신자*의 슈퍼클래스를 기준으로 해결된다면, C의 슈퍼클래스인 B를 살펴볼 것입니다. 하지만 슈퍼 호출은 *슈퍼 호출이 발생하는 주변 클래스*의 슈퍼클래스를 기준으로 해결됩니다. 이 경우, 우리는 B의 `test()` 메소드 안에 있으므로 슈퍼클래스는 A이고, 프로그램은 "A 메소드"를 출력해야 합니다.
 
-This means that super calls are not resolved dynamically based on the runtime
-instance. The superclass used to look up the method is a static -- practically
-lexical -- property of where the call occurs. When we added inheritance to jlox,
-we took advantage of that static aspect by storing the superclass in the same
-Environment structure we used for all lexical scopes. Almost as if the
-interpreter saw the above program like this:
+이는 슈퍼 호출이 런타임 인스턴스를 기반으로 동적으로 해결되지 않는다는 것을 의미합니다. 메소드를 조회하는 데 사용되는 슈퍼클래스는 호출이 발생하는 위치의 정적, 거의 어휘적 속성입니다. jlox에 상속을 추가했을 때, 우리는 모든 어휘 범위에 사용했던 것과 동일한 환경 구조에 슈퍼클래스를 저장하여 그 정적 측면을 활용했습니다. 마치 인터프리터가 위 프로그램을 다음과 같이 본 것처럼 말입니다:
 
 ```lox
 class A {
   method() {
-    print "A method";
+    print "A 메소드";
   }
 }
 
 var Bs_super = A;
 class B < A {
   method() {
-    print "B method";
+    print "B 메소드";
   }
 
   test() {
@@ -285,112 +193,71 @@ class C < B {}
 C().test();
 ```
 
-Each subclass has a hidden variable storing a reference to its superclass.
-Whenever we need to perform a super call, we access the superclass from that
-variable and tell the runtime to start looking for methods there.
+각 서브클래스는 슈퍼클래스에 대한 참조를 저장하는 숨겨진 변수를 가지고 있습니다. 슈퍼 호출을 수행해야 할 때마다 해당 변수에서 슈퍼클래스에 접근하고 런타임에 거기서부터 메소드를 찾기 시작하도록 지시합니다.
 
-We'll take the same path with clox. The difference is that instead of jlox's
-heap-allocated Environment class, we have the bytecode VM's value stack and
-upvalue system. The machinery is a little different, but the overall effect is
-the same.
+clox에서도 같은 길을 갈 것입니다. 차이점은 jlox의 힙 할당 환경 클래스 대신 바이트코드 VM의 값 스택과 업밸류 시스템이 있다는 것입니다. 메커니즘은 약간 다르지만 전반적인 효과는 동일합니다.
 
-### A superclass local variable
+### 슈퍼클래스 지역 변수
 
-Our compiler already emits code to load the superclass onto the stack. Instead
-of leaving that slot as a temporary, we create a new scope and make it a local
-variable.
+컴파일러는 이미 슈퍼클래스를 스택에 로드하는 코드를 내보냅니다. 해당 슬롯을 임시로 두는 대신, 새 범위를 만들고 지역 변수로 만듭니다.
 
 ^code superclass-variable (2 before, 2 after)
 
-Creating a new lexical scope ensures that if we declare two classes in the same
-scope, each has a different local slot to store its superclass. Since we always
-name this variable "super", if we didn't make a scope for each subclass, the
-variables would collide.
+새로운 어휘 범위를 만들면 동일한 범위에 두 개의 클래스를 선언하더라도 각각 슈퍼클래스를 저장할 다른 지역 슬롯을 갖게 됩니다. 이 변수 이름을 항상 "super"로 지정하기 때문에 각 서브클래스에 대한 범위를 만들지 않으면 변수가 충돌할 것입니다.
 
-We name the variable "super" for the same reason we use "this" as the name of
-the hidden local variable that `this` expressions resolve to: "super" is a
-reserved word, which guarantees the compiler's hidden variable won't collide
-with a user-defined one.
+`this` 표현식이 확인되는 숨겨진 지역 변수의 이름으로 "this"를 사용하는 것과 같은 이유로 변수 이름을 "super"로 지정합니다. "super"는 예약어이므로 컴파일러의 숨겨진 변수가 사용자 정의 변수와 충돌하지 않도록 보장합니다.
 
-The difference is that when compiling `this` expressions, we conveniently have a
-token sitting around whose lexeme is "this". We aren't so lucky here. Instead,
-we add a little helper function to create a synthetic token for the given <span
-name="constant">constant</span> string.
+차이점은 `this` 표현식을 컴파일할 때 어휘소가 "this"인 토큰이 편리하게 있다는 것입니다. 여기서는 운이 좋지 않습니다. 대신, 주어진 <span name="constant">상수</span> 문자열에 대한 합성 토큰을 만드는 작은 도우미 함수를 추가합니다.
 
 ^code synthetic-token
 
 <aside name="constant" class="bottom">
 
-I say "constant string" because tokens don't do any memory management of their
-lexeme. If we tried to use a heap-allocated string for this, we'd end up leaking
-memory because it never gets freed. But the memory for C string literals lives
-in the executable's constant data section and never needs to be freed, so we're
-fine.
+제가 "상수 문자열"이라고 말하는 이유는 토큰이 어휘소에 대한 메모리 관리를 전혀 하지 않기 때문입니다. 힙 할당 문자열을 사용하려고 하면 메모리가 해제되지 않아 메모리 누수가 발생할 것입니다. 하지만 C 문자열 리터럴의 메모리는 실행 파일의 상수 데이터 섹션에 있으며 해제할 필요가 없으므로 괜찮습니다.
 
 </aside>
 
-Since we opened a local scope for the superclass variable, we need to close it.
+슈퍼클래스 변수에 대한 지역 범위를 열었으므로 닫아야 합니다.
 
 ^code end-superclass-scope (1 before, 2 after)
 
-We pop the scope and discard the "super" variable after compiling the class body
-and its methods. That way, the variable is accessible in all of the methods of
-the subclass. It's a somewhat pointless optimization, but we create the scope
-only if there *is* a superclass clause. Thus we need to close the scope only if
-there is one.
+클래스 본문과 메소드를 컴파일한 후 범위를 팝하고 "super" 변수를 버립니다. 이렇게 하면 서브클래스의 모든 메소드에서 변수에 접근할 수 있습니다. 다소 무의미한 최적화이지만, 슈퍼클래스 절이 *있는* 경우에만 범위를 만듭니다. 따라서 슈퍼클래스 절이 있는 경우에만 범위를 닫아야 합니다.
 
-To track that, we could declare a little local variable in `classDeclaration()`.
-But soon, other functions in the compiler will need to know whether the
-surrounding class is a subclass or not. So we may as well give our future selves
-a hand and store this fact as a field in the ClassCompiler now.
+이를 추적하기 위해 `classDeclaration()`에 작은 지역 변수를 선언할 수 있습니다. 하지만 곧 컴파일러의 다른 함수들은 주변 클래스가 서브클래스인지 아닌지 알아야 할 것입니다. 그러니 미래의 자신을 돕고 이 사실을 지금 ClassCompiler의 필드로 저장하는 것이 좋습니다.
 
 ^code has-superclass (2 before, 1 after)
 
-When we first initialize a ClassCompiler, we assume it is not a subclass.
+ClassCompiler를 처음 초기화할 때, 서브클래스가 아니라고 가정합니다.
 
 ^code init-has-superclass (1 before, 1 after)
 
-Then, if we see a superclass clause, we know we are compiling a subclass.
+그런 다음, 슈퍼클래스 절을 보면 서브클래스를 컴파일하고 있다는 것을 알게 됩니다.
 
 ^code set-has-superclass (1 before, 1 after)
 
-This machinery gives us a mechanism at runtime to access the superclass object
-of the surrounding subclass from within any of the subclass's methods -- simply
-emit code to load the variable named "super". That variable is a local outside
-of the method body, but our existing upvalue support enables the VM to capture
-that local inside the body of the method or even in functions nested inside that
-method.
+이 메커니즘은 런타임에 서브클래스의 모든 메소드 내에서 주변 서브클래스의 슈퍼클래스 객체에 접근할 수 있는 메커니즘을 제공합니다. 단순히 "super"라는 이름의 변수를 로드하는 코드를 내보내면 됩니다. 이 변수는 메소드 본문 외부의 지역 변수이지만, 기존 업밸류 지원을 통해 VM은 메소드 본문 내부 또는 해당 메소드 내에 중첩된 함수 내에서 해당 지역 변수를 캡처할 수 있습니다.
 
-## Super Calls
+## 슈퍼 호출
 
-With that runtime support in place, we are ready to implement super calls. As
-usual, we go front to back, starting with the new syntax. A super call <span
-name="last">begins</span>, naturally enough, with the `super` keyword.
+이 런타임 지원이 마련되었으므로 슈퍼 호출을 구현할 준비가 되었습니다. 평소와 같이, 새로운 구문부터 시작하여 앞에서 뒤로 진행합니다. 슈퍼 호출은 당연히 `super` 키워드로 <span name="last">시작</span>합니다.
 
 <aside name="last">
 
-This is it, friend. The very last entry you'll add to the parsing table.
+이것이 마지막입니다, 친구. 파싱 테이블에 추가할 마지막 항목입니다.
 
 </aside>
 
 ^code table-super (1 before, 1 after)
 
-When the expression parser lands on a `super` token, control jumps to a new
-parsing function which starts off like so:
+표현식 파서가 `super` 토큰에 도달하면 제어는 다음과 같이 시작하는 새로운 파싱 함수로 점프합니다:
 
 ^code super
 
-This is pretty different from how we compiled `this` expressions. Unlike `this`,
-a `super` <span name="token">token</span> is not a standalone expression.
-Instead, the dot and method name following it are inseparable parts of the
-syntax. However, the parenthesized argument list is separate. As with normal
-method access, Lox supports getting a reference to a superclass method as a
-closure without invoking it:
+이것은 `this` 표현식을 컴파일하는 방식과 상당히 다릅니다. `this`와 달리, `super` <span name="token">토큰</span>은 독립적인 표현식이 아닙니다. 대신, 그 뒤에 오는 점과 메소드 이름은 구문의 분리할 수 없는 부분입니다. 그러나 괄호로 묶인 인수 목록은 분리되어 있습니다. 일반적인 메소드 접근과 마찬가지로, Lox는 호출하지 않고 슈퍼클래스 메소드에 대한 참조를 클로저로 가져오는 것을 지원합니다:
 
 <aside name="token">
 
-Hypothetical question: If a bare `super` token *was* an expression, what kind of
-object would it evaluate to?
+가상 질문: 만약 맨 `super` 토큰이 표현식이었다면, 어떤 종류의 객체로 평가될까요?
 
 </aside>
 
@@ -404,342 +271,204 @@ class A {
 class B < A {
   method() {
     var closure = super.method;
-    closure(); // Prints "A".
+    closure(); // "A"를 출력합니다.
   }
 }
 ```
 
-In other words, Lox doesn't really have super *call* expressions, it has super
-*access* expressions, which you can choose to immediately invoke if you want. So
-when the compiler hits a `super` token, we consume the subsequent `.` token and
-then look for a method name. Methods are looked up dynamically, so we use
-`identifierConstant()` to take the lexeme of the method name token and store it
-in the constant table just like we do for property access expressions.
+즉, Lox에는 실제로 슈퍼 *호출* 표현식이 없고, 슈퍼 *접근* 표현식이 있으며, 원한다면 즉시 호출할 수 있습니다. 따라서 컴파일러가 `super` 토큰을 만나면 후속 `.` 토큰을 소비한 다음 메소드 이름을 찾습니다. 메소드는 동적으로 조회되므로, 속성 접근 표현식에서와 마찬가지로 `identifierConstant()`를 사용하여 메소드 이름 토큰의 어휘소를 가져와 상수 테이블에 저장합니다.
 
-Here is what the compiler does after consuming those tokens:
+컴파일러가 해당 토큰을 소비한 후 수행하는 작업은 다음과 같습니다:
 
 ^code super-get (1 before, 1 after)
 
-In order to access a *superclass method* on *the current instance*, the runtime
-needs both the receiver *and* the superclass of the surrounding method's class.
-The first `namedVariable()` call generates code to look up the current receiver
-stored in the hidden variable "this" and push it onto the stack. The second
-`namedVariable()` call emits code to look up the superclass from its "super"
-variable and push that on top.
+*현재 인스턴스*에서 *슈퍼클래스 메소드*에 접근하려면 런타임에 수신자와 주변 메소드 클래스의 슈퍼클래스가 모두 필요합니다. 첫 번째 `namedVariable()` 호출은 숨겨진 변수 "this"에 저장된 현재 수신자를 조회하고 스택에 푸시하는 코드를 생성합니다. 두 번째 `namedVariable()` 호출은 "super" 변수에서 슈퍼클래스를 조회하고 그 위에 푸시하는 코드를 내보냅니다.
 
-Finally, we emit a new `OP_GET_SUPER` instruction with an operand for the
-constant table index of the method name. That's a lot to hold in your head. To
-make it tangible, consider this example program:
+마지막으로, 메소드 이름의 상수 테이블 인덱스에 대한 피연산자를 가진 새로운 `OP_GET_SUPER` 명령어를 내보냅니다. 머릿속에 담기에는 많은 내용입니다. 구체적으로 만들기 위해 다음 예제 프로그램을 고려해 보세요:
 
 ```lox
 class Doughnut {
   cook() {
-    print "Dunk in the fryer.";
+    print "프라이어에 담그세요.";
     this.finish("sprinkles");
   }
 
   finish(ingredient) {
-    print "Finish with " + ingredient;
+    print "마무리는 " + ingredient + "(으)로";
   }
 }
 
 class Cruller < Doughnut {
   finish(ingredient) {
-    // No sprinkles, always icing.
+    // 스프링클 없음, 항상 아이싱.
     super.finish("icing");
   }
 }
 ```
 
-The bytecode emitted for the `super.finish("icing")` expression looks and works
-like this:
+`super.finish("icing")` 표현식에 대해 내보내진 바이트코드는 다음과 같이 보이고 작동합니다:
 
-<img src="image/superclasses/super-instructions.png" alt="The series of bytecode instructions for calling super.finish()." />
+<img src="image/superclasses/super-instructions.png" alt="super.finish()를 호출하기 위한 일련의 바이트코드 명령어입니다." />
 
-The first three instructions give the runtime access to the three pieces of
-information it needs to perform the super access:
+처음 세 명령어는 런타임에 슈퍼 접근을 수행하는 데 필요한 세 가지 정보에 대한 접근 권한을 부여합니다:
 
-1.  The first instruction loads **the instance** onto the stack.
+1.  첫 번째 명령어는 **인스턴스**를 스택에 로드합니다.
 
-2.  The second instruction loads **the superclass where the method is
-    resolved**.
+2.  두 번째 명령어는 **메소드가 해결되는 슈퍼클래스**를 로드합니다.
 
-3.  Then the new `OP_GET_SUPER` instuction encodes **the name of the method to
-    access** as an operand.
+3.  그런 다음 새로운 `OP_GET_SUPER` 명령어는 **접근할 메소드의 이름**을 피연산자로 인코딩합니다.
 
-The remaining instructions are the normal bytecode for evaluating an argument
-list and calling a function.
+나머지 명령어는 인수 목록을 평가하고 함수를 호출하기 위한 일반적인 바이트코드입니다.
 
-We're almost ready to implement the new `OP_GET_SUPER` instruction in the
-interpreter. But before we do, the compiler has some errors it is responsible
-for reporting.
+인터프리터에서 새로운 `OP_GET_SUPER` 명령어를 구현할 준비가 거의 되었습니다. 하지만 그 전에 컴파일러가 보고해야 할 오류가 있습니다.
 
 ^code super-errors (1 before, 1 after)
 
-A super call is meaningful only inside the body of a method (or in a function
-nested inside a method), and only inside the method of a class that has a
-superclass. We detect both of these cases using the value of `currentClass`. If
-that's `NULL` or points to a class with no superclass, we report those errors.
+슈퍼 호출은 메소드 본문 내부(또는 메소드 내에 중첩된 함수)에서만, 그리고 슈퍼클래스가 있는 클래스의 메소드 내부에서만 의미가 있습니다. `currentClass`의 값을 사용하여 이 두 경우를 모두 감지합니다. `NULL`이거나 슈퍼클래스가 없는 클래스를 가리키면 해당 오류를 보고합니다.
 
-### Executing super accesses
+### 슈퍼 접근 실행
 
-Assuming the user didn't put a `super` expression where it's not allowed, their
-code passes from the compiler over to the runtime. We've got ourselves a new
-instruction.
+사용자가 허용되지 않는 곳에 `super` 표현식을 넣지 않았다고 가정하면, 코드는 컴파일러에서 런타임으로 전달됩니다. 새로운 명령어가 생겼습니다.
 
 ^code get-super-op (1 before, 1 after)
 
-We disassemble it like other opcodes that take a constant table index operand.
+상수 테이블 인덱스 피연산자를 사용하는 다른 옵코드처럼 디스어셈블합니다.
 
 ^code disassemble-get-super (1 before, 1 after)
 
-You might anticipate something harder, but interpreting the new instruction is
-similar to executing a normal property access.
+더 어려운 것을 예상할 수도 있지만, 새로운 명령어를 해석하는 것은 일반적인 속성 접근을 실행하는 것과 유사합니다.
 
 ^code interpret-get-super (1 before, 1 after)
 
-As with properties, we read the method name from the
-constant table. Then we pass that to `bindMethod()` which looks up the method in
-the given class's method table and creates an ObjBoundMethod to bundle the
-resulting closure to the current instance.
+속성과 마찬가지로 상수 테이블에서 메소드 이름을 읽습니다. 그런 다음 `bindMethod()`에 전달하는데, 이 함수는 주어진 클래스의 메소드 테이블에서 메소드를 조회하고 결과 클로저를 현재 인스턴스에 묶는 ObjBoundMethod를 생성합니다.
 
-The key <span name="field">difference</span> is *which* class we pass to
-`bindMethod()`. With a normal property access, we use the ObjInstances's own
-class, which gives us the dynamic dispatch we want. For a super call, we don't
-use the instance's class. Instead, we use the statically resolved superclass of
-the containing class, which the compiler has conveniently ensured is sitting on
-top of the stack waiting for us.
+핵심 <span name="field">차이점</span>은 `bindMethod()`에 *어떤* 클래스를 전달하는가입니다. 일반적인 속성 접근에서는 ObjInstances 자신의 클래스를 사용하는데, 이는 우리가 원하는 동적 디스패치를 제공합니다. 슈퍼 호출의 경우, 인스턴스의 클래스를 사용하지 않습니다. 대신, 컴파일러가 편리하게 스택 맨 위에 놓고 기다리도록 한, 정적으로 해결된 포함 클래스의 슈퍼클래스를 사용합니다.
 
-We pop that superclass and pass it to `bindMethod()`, which correctly skips over
-any overriding methods in any of the subclasses between that superclass and the
-instance's own class. It also correctly includes any methods inherited by the
-superclass from any of *its* superclasses.
+해당 슈퍼클래스를 팝하고 `bindMethod()`에 전달하면, 해당 슈퍼클래스와 인스턴스 자신의 클래스 사이의 모든 서브클래스에서 재정의하는 메소드를 올바르게 건너뜁니다. 또한 슈퍼클래스가 *자신의* 슈퍼클래스에서 상속한 모든 메소드도 올바르게 포함합니다.
 
-The rest of the behavior is the same. Popping the superclass leaves the instance
-at the top of the stack. When `bindMethod()` succeeds, it pops the instance and
-pushes the new bound method. Otherwise, it reports a runtime error and returns
-`false`. In that case, we abort the interpreter.
+나머지 동작은 동일합니다. 슈퍼클래스를 팝하면 인스턴스가 스택 맨 위에 남습니다. `bindMethod()`가 성공하면 인스턴스를 팝하고 새 바인딩된 메소드를 푸시합니다. 그렇지 않으면 런타임 오류를 보고하고 `false`를 반환합니다. 이 경우 인터프리터를 중단합니다.
 
 <aside name="field">
 
-Another difference compared to `OP_GET_PROPERTY` is that we don't try to look
-for a shadowing field first. Fields are not inherited, so `super` expressions
-always resolve to methods.
+`OP_GET_PROPERTY`와 비교한 또 다른 차이점은 먼저 가리는 필드를 찾으려고 시도하지 않는다는 것입니다. 필드는 상속되지 않으므로 `super` 표현식은 항상 메소드로 확인됩니다.
 
-If Lox were a prototype-based language that used *delegation* instead of
-*inheritance*, then instead of one *class* inheriting from another *class*,
-instances would inherit from ("delegate to") other instances. In that case,
-fields *could* be inherited, and we would need to check for them here.
+Lox가 *상속* 대신 *위임*을 사용하는 프로토타입 기반 언어였다면, 한 *클래스*가 다른 *클래스*에서 상속하는 대신 인스턴스가 다른 인스턴스에서 상속("위임")할 것입니다. 이 경우 필드는 상속될 *수 있으며* 여기서 확인해야 합니다.
 
 </aside>
 
-### Faster super calls
+### 더 빠른 슈퍼 호출
 
-We have superclass method accesses working now. And since the returned object is
-an ObjBoundMethod that you can then invoke, we've got super *calls* working too.
-Just like last chapter, we've reached a point where our VM has the complete,
-correct semantics.
+이제 슈퍼클래스 메소드 접근이 작동합니다. 그리고 반환된 객체는 호출할 수 있는 ObjBoundMethod이므로 슈퍼 *호출*도 작동합니다. 지난 장과 마찬가지로, VM이 완전하고 올바른 의미 체계를 갖춘 지점에 도달했습니다.
 
-But, also like last chapter, it's pretty slow. Again, we're heap allocating an
-ObjBoundMethod for each super call even though most of the time the very next
-instruction is an `OP_CALL` that immediately unpacks that bound method, invokes
-it, and then discards it. In fact, this is even more likely to be true for
-super calls than for regular method calls. At least with method calls there is
-a chance that the user is actually invoking a function stored in a field. With
-super calls, you're *always* looking up a method. The only question is whether
-you invoke it immediately or not.
+하지만 지난 장과 마찬가지로, 꽤 느립니다. 다시 말하지만, 대부분의 경우 바로 다음 명령어가 해당 바인딩된 메소드를 즉시 풀고, 호출하고, 버리는 `OP_CALL`임에도 불구하고 각 슈퍼 호출에 대해 ObjBoundMethod를 힙 할당하고 있습니다. 사실, 이것은 일반적인 메소드 호출보다 슈퍼 호출에 대해 더 사실일 가능성이 높습니다. 적어도 메소드 호출의 경우 사용자가 실제로 필드에 저장된 함수를 호출할 가능성이 있습니다. 슈퍼 호출의 경우, *항상* 메소드를 조회합니다. 유일한 질문은 즉시 호출할지 여부입니다.
 
-The compiler can certainly answer that question for itself if it sees a left
-parenthesis after the superclass method name, so we'll go ahead and perform the
-same optimization we did for method calls. Take out the two lines of code that
-load the superclass and emit `OP_GET_SUPER`, and replace them with this:
+컴파일러는 슈퍼클래스 메소드 이름 뒤에 왼쪽 괄호가 보이면 확실히 그 질문에 스스로 답할 수 있으므로, 메소드 호출에 대해 수행했던 것과 동일한 최적화를 수행할 것입니다. 슈퍼클래스를 로드하고 `OP_GET_SUPER`를 내보내는 두 줄의 코드를 제거하고 다음으로 바꿉니다:
 
 ^code super-invoke (1 before, 1 after)
 
-Now before we emit anything, we look for a parenthesized argument list. If we
-find one, we compile that. Then we load the superclass. After that, we emit a
-new `OP_SUPER_INVOKE` instruction. This <span
-name="superinstruction">superinstruction</span> combines the behavior of
-`OP_GET_SUPER` and `OP_CALL`, so it takes two operands: the constant table index
-of the method name to look up and the number of arguments to pass to it.
+이제 아무것도 내보내기 전에 괄호로 묶인 인수 목록을 찾습니다. 찾으면 컴파일합니다. 그런 다음 슈퍼클래스를 로드합니다. 그 후, 새로운 `OP_SUPER_INVOKE` 명령어를 내보냅니다. 이 <span name="superinstruction">슈퍼 명령어</span>는 `OP_GET_SUPER`와 `OP_CALL`의 동작을 결합하므로 두 개의 피연산자를 사용합니다: 조회할 메소드 이름의 상수 테이블 인덱스와 전달할 인수 개수입니다.
 
 <aside name="superinstruction">
 
-This is a particularly *super* superinstruction, if you get what I'm saying.
-I... I'm sorry for this terrible joke.
+이것은 특히 *슈퍼* 슈퍼 명령어입니다, 제가 무슨 말을 하는지 아시겠다면요. 이... 이 끔찍한 농담에 대해 죄송합니다.
 
 </aside>
 
-Otherwise, if we don't find a `(`, we continue to compile the expression as a
-super access like we did before and emit an `OP_GET_SUPER`.
+그렇지 않고 `(`를 찾지 못하면, 이전처럼 슈퍼 접근으로 표현식을 계속 컴파일하고 `OP_GET_SUPER`를 내보냅니다.
 
-Drifting down the compilation pipeline, our first stop is a new instruction.
+컴파일 파이프라인을 따라 내려가면, 첫 번째 정류장은 새로운 명령어입니다.
 
 ^code super-invoke-op (1 before, 1 after)
 
-And just past that, its disassembler support.
+그리고 바로 그 너머에는 디스어셈블러 지원이 있습니다.
 
 ^code disassemble-super-invoke (1 before, 1 after)
 
-A super invocation instruction has the same set of operands as `OP_INVOKE`, so
-we reuse the same helper to disassemble it. Finally, the pipeline dumps us into
-the interpreter.
+슈퍼 호출 명령어는 `OP_INVOKE`와 동일한 피연산자 집합을 가지므로, 동일한 도우미를 재사용하여 디스어셈블합니다. 마지막으로, 파이프라인은 우리를 인터프리터로 보냅니다.
 
 ^code interpret-super-invoke (2 before, 1 after)
 
-This handful of code is basically our implementation of `OP_INVOKE` mixed
-together with a dash of `OP_GET_SUPER`. There are some differences in how the
-stack is organized, though. With an unoptimized super call, the superclass is
-popped and replaced by the ObjBoundMethod for the resolved function *before* the
-arguments to the call are executed. This ensures that by the time the `OP_CALL`
-is executed, the bound method is *under* the argument list, where the runtime
-expects it to be for a closure call.
+이 소수의 코드는 기본적으로 `OP_INVOKE` 구현에 `OP_GET_SUPER`의 약간을 섞은 것입니다. 하지만 스택이 구성되는 방식에는 몇 가지 차이점이 있습니다. 최적화되지 않은 슈퍼 호출의 경우, 슈퍼클래스는 팝되고 해결된 함수에 대한 ObjBoundMethod로 대체된 *후에* 호출 인수가 실행됩니다. 이렇게 하면 `OP_CALL`이 실행될 때까지 바인딩된 메소드가 인수 목록 *아래*에 있어 런타임이 클로저 호출에 대해 예상하는 위치에 있도록 보장합니다.
 
-With our optimized instructions, things are shuffled a bit:
+최적화된 명령어를 사용하면 상황이 약간 바뀝니다:
 
-<img src="image/superclasses/super-invoke.png" class="wide" alt="The series of bytecode instructions for calling super.finish() using OP_SUPER_INVOKE." />
+<img src="image/superclasses/super-invoke.png" class="wide" alt="OP_SUPER_INVOKE를 사용하여 super.finish()를 호출하기 위한 일련의 바이트코드 명령어입니다." />
 
-Now resolving the superclass method is part of the *invocation*, so the
-arguments need to already be on the stack at the point that we look up the
-method. This means the superclass object is on top of the arguments.
+이제 슈퍼클래스 메소드를 확인하는 것은 *호출*의 일부이므로, 메소드를 조회하는 시점에 인수가 이미 스택에 있어야 합니다. 이는 슈퍼클래스 객체가 인수 위에 있다는 것을 의미합니다.
 
-Aside from that, the behavior is roughly the same as an `OP_GET_SUPER` followed
-by an `OP_CALL`. First, we pull out the method name and argument count operands.
-Then we pop the superclass off the top of the stack so that we can look up the
-method in its method table. This conveniently leaves the stack set up just right
-for a method call.
+그 외에는 동작이 `OP_GET_SUPER` 다음에 `OP_CALL`이 오는 것과 거의 동일합니다. 먼저, 메소드 이름과 인수 개수 피연산자를 꺼냅니다. 그런 다음 스택 맨 위에서 슈퍼클래스를 팝하여 메소드 테이블에서 메소드를 조회할 수 있도록 합니다. 이렇게 하면 메소드 호출에 맞게 스택이 편리하게 설정됩니다.
 
-We pass the superclass, method name, and argument count to our existing
-`invokeFromClass()` function. That function looks up the given method on the
-given class and attempts to create a call to it with the given arity. If a
-method could not be found, it returns `false`, and we bail out of the
-interpreter. Otherwise, `invokeFromClass()` pushes a new CallFrame onto the call
-stack for the method's closure. That invalidates the interpreter's cached
-CallFrame pointer, so we refresh `frame`.
+슈퍼클래스, 메소드 이름, 인수 개수를 기존 `invokeFromClass()` 함수에 전달합니다. 이 함수는 주어진 클래스에서 주어진 메소드를 조회하고 주어진 개수의 인수로 호출을 생성하려고 시도합니다. 메소드를 찾을 수 없으면 `false`를 반환하고 인터프리터에서 빠져나옵니다. 그렇지 않으면 `invokeFromClass()`는 메소드의 클로저에 대한 새 CallFrame을 호출 스택에 푸시합니다. 그러면 인터프리터의 캐시된 CallFrame 포인터가 무효화되므로 `frame`을 새로 고칩니다.
 
-## A Complete Virtual Machine
+## 완전한 가상 머신
 
-Take a look back at what we've created. By my count, we wrote around 2,500 lines
-of fairly clean, straightforward C. That little program contains a complete
-implementation of the -- quite high-level! -- Lox language, with a whole
-precedence table full of expression types and a suite of control flow
-statements. We implemented variables, functions, closures, classes, fields,
-methods, and inheritance.
+우리가 만든 것을 되돌아보세요. 제 계산으로는, 우리는 약 2,500줄의 상당히 깨끗하고 간단한 C 코드를 작성했습니다. 그 작은 프로그램에는 표현식 유형으로 가득 찬 전체 우선순위 테이블과 제어 흐름 문장 모음을 갖춘 매우 높은 수준의 Lox 언어의 완전한 구현이 포함되어 있습니다. 우리는 변수, 함수, 클로저, 클래스, 필드, 메소드 및 상속을 구현했습니다.
 
-Even more impressive, our implementation is portable to any platform with a C
-compiler, and is fast enough for real-world production use. We have a
-single-pass bytecode compiler, a tight virtual machine interpreter for our
-internal instruction set, compact object representations, a stack for storing
-variables without heap allocation, and a precise garbage collector.
+더 인상적인 것은, 우리의 구현은 C 컴파일러가 있는 모든 플랫폼에 이식 가능하며 실제 프로덕션 사용에 충분히 빠르다는 것입니다. 우리는 단일 패스 바이트코드 컴파일러, 내부 명령어 세트를 위한 긴밀한 가상 머신 인터프리터, 컴팩트한 객체 표현, 힙 할당 없는 변수 저장을 위한 스택, 그리고 정밀한 가비지 컬렉터를 가지고 있습니다.
 
-If you go out and start poking around in the implementations of Lua, Python, or
-Ruby, you will be surprised by how much of it now looks familiar to you. You
-have seriously leveled up your knowledge of how programming languages work,
-which in turn gives you a deeper understanding of programming itself. It's like
-you used to be a race car driver, and now you can pop the hood and repair the
-engine too.
+나가서 루아, 파이썬 또는 루비의 구현을 살펴보기 시작하면, 이제 얼마나 많은 부분이 익숙해 보이는지에 놀랄 것입니다. 프로그래밍 언어가 어떻게 작동하는지에 대한 지식을 심각하게 향상시켰으며, 이는 프로그래밍 자체에 대한 더 깊은 이해를 제공합니다. 마치 예전에는 경주용 자동차 운전사였는데, 이제는 후드를 열고 엔진을 수리할 수도 있는 것과 같습니다.
 
-You can stop here if you like. The two implementations of Lox you have are
-complete and full featured. You built the car and can drive it wherever you want
-now. But if you are looking to have more fun tuning and tweaking for even
-greater performance out on the track, there is one more chapter. We don't add
-any new capabilities, but we roll in a couple of classic optimizations to
-squeeze even more perf out. If that sounds fun, [keep reading][opt]...
+원한다면 여기서 멈출 수 있습니다. 여러분이 가진 두 가지 Lox 구현은 완전하고 모든 기능을 갖추고 있습니다. 자동차를 만들었고 이제 원하는 곳 어디든 운전할 수 있습니다. 하지만 트랙에서 더 나은 성능을 위해 튜닝하고 조정하는 데 더 많은 재미를 찾고 있다면, 한 장 더 있습니다. 새로운 기능은 추가하지 않지만, 훨씬 더 많은 성능을 짜내기 위해 몇 가지 고전적인 최적화를 적용합니다. 재미있을 것 같다면, [계속 읽으세요][opt]...
 
 [opt]: optimization.html
 
 <div class="challenges">
 
-## Challenges
+## 도전 과제
 
-1.  A tenet of object-oriented programming is that a class should ensure new
-    objects are in a valid state. In Lox, that means defining an initializer
-    that populates the instance's fields. Inheritance complicates invariants
-    because the instance must be in a valid state according to all of the
-    classes in the object's inheritance chain.
+1.  객체 지향 프로그래밍의 신조 중 하나는 클래스가 새 객체가 유효한 상태에 있도록 보장해야 한다는 것입니다. Lox에서는 인스턴스의 필드를 채우는 초기화자를 정의하는 것을 의미합니다. 상속은 객체의 상속 체인에 있는 모든 클래스에 따라 인스턴스가 유효한 상태여야 하기 때문에 불변성을 복잡하게 만듭니다.
 
-    The easy part is remembering to call `super.init()` in each subclass's
-    `init()` method. The harder part is fields. There is nothing preventing two
-    classes in the inheritance chain from accidentally claiming the same field
-    name. When this happens, they will step on each other's fields and possibly
-    leave you with an instance in a broken state.
+    쉬운 부분은 각 서브클래스의 `init()` 메소드에서 `super.init()`을 호출하는 것을 기억하는 것입니다. 더 어려운 부분은 필드입니다. 상속 체인에 있는 두 클래스가 우연히 동일한 필드 이름을 주장하는 것을 막는 것은 아무것도 없습니다. 이런 일이 발생하면 서로의 필드를 밟고 깨진 상태의 인스턴스를 남길 수 있습니다.
 
-    If Lox was your language, how would you address this, if at all? If you
-    would change the language, implement your change.
+    Lox가 당신의 언어였다면, 이 문제를 어떻게 해결하시겠습니까? 언어를 변경한다면, 변경 사항을 구현하세요.
 
-2.  Our copy-down inheritance optimization is valid only because Lox does not
-    permit you to modify a class's methods after its declaration. This means we
-    don't have to worry about the copied methods in the subclass getting out of
-    sync with later changes to the superclass.
+2.  우리의 복사-다운 상속 최적화는 Lox가 선언 후 클래스의 메소드를 수정하는 것을 허용하지 않기 때문에만 유효합니다. 즉, 서브클래스에 복사된 메소드가 나중에 슈퍼클래스에 대한 변경 사항과 동기화되지 않는 것에 대해 걱정할 필요가 없습니다.
 
-    Other languages, like Ruby, *do* allow classes to be modified after the
-    fact. How do implementations of languages like that support class
-    modification while keeping method resolution efficient?
+    루비와 같은 다른 언어는 사후에 클래스를 수정하는 것을 *허용*합니다. 이와 같은 언어의 구현은 메소드 확인을 효율적으로 유지하면서 클래스 수정을 어떻게 지원합니까?
 
-3.  In the [jlox chapter on inheritance][inheritance], we had a challenge to
-    implement the BETA language's approach to method overriding. Solve the
-    challenge again, but this time in clox. Here's the description of the
-    previous challenge:
+3.  [상속에 대한 jlox 장][inheritance]에서, 우리는 BETA 언어의 메소드 재정의 접근 방식을 구현하는 과제를 가졌습니다. 과제를 다시 해결하되, 이번에는 clox에서 해결하세요. 이전 과제에 대한 설명은 다음과 같습니다:
 
-    In Lox, as in most other object-oriented languages, when looking up a
-    method, we start at the bottom of the class hierarchy and work our way up --
-    a subclass's method is preferred over a superclass's. In order to get to the
-    superclass method from within an overriding method, you use `super`.
+    Lox에서는 대부분의 다른 객체 지향 언어와 마찬가지로 메소드를 조회할 때 클래스 계층의 맨 아래에서 시작하여 위로 올라갑니다. 서브클래스의 메소드가 슈퍼클래스의 메소드보다 우선합니다. 재정의하는 메소드 내에서 슈퍼클래스 메소드에 접근하려면 `super`를 사용합니다.
 
-    The language [BETA][] takes the [opposite approach][inner]. When you call a
-    method, it starts at the *top* of the class hierarchy and works *down*. A
-    superclass method wins over a subclass method. In order to get to the
-    subclass method, the superclass method can call `inner`, which is sort of
-    like the inverse of `super`. It chains to the next method down the
-    hierarchy.
+    [BETA][] 언어는 [반대 접근 방식][inner]을 취합니다. 메소드를 호출하면 클래스 계층의 *맨 위*에서 시작하여 *아래로* 내려갑니다. 슈퍼클래스 메소드가 서브클래스 메소드보다 우선합니다. 서브클래스 메소드에 접근하려면 슈퍼클래스 메소드가 `inner`를 호출할 수 있는데, 이는 `super`의 역과 같습니다. `inner`를 포함하는 클래스와 `this`의 클래스 사이의 상속 체인을 따라 가장 가까운 서브클래스에서 동일한 이름의 메소드를 찾습니다. 일치하는 메소드가 없으면 `inner` 호출은 아무것도 하지 않습니다.
 
-    The superclass method controls when and where the subclass is allowed to
-    refine its behavior. If the superclass method doesn't call `inner` at all,
-    then the subclass has no way of overriding or modifying the superclass's
-    behavior.
+    슈퍼클래스 메소드는 서브클래스가 동작을 구체화할 수 있는 시기와 장소를 제어합니다. 슈퍼클래스 메소드가 `inner`를 전혀 호출하지 않으면 서브클래스는 슈퍼클래스의 동작을 재정의하거나 수정할 방법이 없습니다.
 
-    Take out Lox's current overriding and `super` behavior, and replace it with
-    BETA's semantics. In short:
+    Lox의 현재 재정의 및 `super` 동작을 제거하고 BETA의 의미 체계로 바꾸세요. 요약하면:
 
-    *   When calling a method on a class, the method *highest* on the
-        class's inheritance chain takes precedence.
+    *   클래스에서 메소드를 호출할 때, 클래스의 상속 체인에서 *가장 높은* 메소드가 우선합니다.
 
-    *   Inside the body of a method, a call to `inner` looks for a method with
-        the same name in the nearest subclass along the inheritance chain
-        between the class containing the `inner` and the class of `this`. If
-        there is no matching method, the `inner` call does nothing.
+    *   메소드 본문 내에서 `inner` 호출은 `inner`를 포함하는 클래스와 `this`의 클래스 사이의 상속 체인을 따라 가장 가까운 서브클래스에서 동일한 이름의 메소드를 찾습니다. 일치하는 메소드가 없으면 `inner` 호출은 아무것도 하지 않습니다.
 
-    For example:
+    예를 들어:
 
     ```lox
     class Doughnut {
       cook() {
-        print "Fry until golden brown.";
+        print "황금빛 갈색이 될 때까지 튀기세요.";
         inner();
-        print "Place in a nice box.";
+        print "멋진 상자에 담으세요.";
       }
     }
 
     class BostonCream < Doughnut {
       cook() {
-        print "Pipe full of custard and coat with chocolate.";
+        print "커스터드를 가득 채우고 초콜릿으로 코팅하세요.";
       }
     }
 
     BostonCream().cook();
     ```
 
-    This should print:
+    이것은 다음을 출력해야 합니다:
 
     ```text
-    Fry until golden brown.
-    Pipe full of custard and coat with chocolate.
-    Place in a nice box.
+    황금빛 갈색이 될 때까지 튀기세요.
+    커스터드를 가득 채우고 초콜릿으로 코팅하세요.
+    멋진 상자에 담으세요.
     ```
 
-    Since clox is about not just implementing Lox, but doing so with good
-    performance, this time around try to solve the challenge with an eye towards
-    efficiency.
+    clox는 Lox를 구현하는 것뿐만 아니라 좋은 성능으로 구현하는 것이므로, 이번에는 효율성을 염두에 두고 과제를 해결해 보세요.
 
 [inheritance]: inheritance.html
 [inner]: http://journal.stuffwithstuff.com/2012/12/19/the-impoliteness-of-overriding-methods/

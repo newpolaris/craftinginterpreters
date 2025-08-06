@@ -1,12 +1,8 @@
-> As the man said, for every complex problem there's a simple solution, and it's
-> wrong.
+> 그 남자가 말했듯이, 모든 복잡한 문제에는 간단한 해결책이 있고, 그것은 틀렸다.
 >
-> <cite>Umberto Eco, <em>Foucault's Pendulum</em></cite>
+> <cite>움베르토 에코, <em>푸코의 진자</em></cite>
 
-Thanks to our diligent labor in [the last chapter][last], we have a virtual
-machine with working functions. What it lacks is closures. Aside from global
-variables, which are their own breed of animal, a function has no way to
-reference a variable declared outside of its own body.
+[지난 장][last]의 부지런한 노동 덕분에, 우리는 작동하는 함수가 있는 가상 머신을 갖게 되었습니다. 부족한 것은 클로저입니다. 자체적인 종류의 동물인 전역 변수를 제외하고, 함수는 자체 본문 외부에서 선언된 변수를 참조할 방법이 없습니다.
 
 [last]: calls-and-functions.html
 
@@ -22,14 +18,9 @@ fun outer() {
 outer();
 ```
 
-Run this example now and it prints "global". It's supposed to print "outer". To
-fix this, we need to include the entire lexical scope of all surrounding
-functions when resolving a variable.
+지금 이 예제를 실행하면 "global"을 인쇄합니다. "outer"를 인쇄해야 합니다. 이것을 수정하려면, 변수를 확인할 때 모든 둘러싸는 함수의 전체 어휘 범위를 포함해야 합니다.
 
-This problem is harder in clox than it was in jlox because our bytecode VM
-stores locals on a stack. We used a stack because I claimed locals have stack
-semantics -- variables are discarded in the reverse order that they are created.
-But with closures, that's only *mostly* true.
+이 문제는 jlox에서보다 clox에서 더 어렵습니다. 왜냐하면 우리 바이트코드 VM은 지역 변수를 스택에 저장하기 때문입니다. 저는 지역 변수가 스택 의미를 가지고 있다고 주장했기 때문에 스택을 사용했습니다. 변수는 생성된 역순으로 버려집니다. 하지만 클로저의 경우, 그것은 *대부분* 사실일 뿐입니다.
 
 ```lox
 fun makeClosure() {
@@ -44,80 +35,50 @@ var closure = makeClosure();
 closure();
 ```
 
-The outer function `makeClosure()` declares a variable, `local`. It also creates
-an inner function, `closure()` that captures that variable. Then `makeClosure()`
-returns a reference to that function. Since the closure <span
-name="flying">escapes</span> while holding on to the local variable, `local` must
-outlive the function call where it was created.
+외부 함수 `makeClosure()`는 `local`이라는 변수를 선언합니다. 또한 해당 변수를 캡처하는 내부 함수 `closure()`를 생성합니다. 그런 다음 `makeClosure()`는 해당 함수에 대한 참조를 반환합니다. 클로저가 지역 변수를 잡고 있는 동안 <span
+name="flying">탈출</span>하기 때문에, `local`은 생성된 함수 호출보다 오래 살아야 합니다.
 
 <aside name="flying">
 
-<img src="image/closures/flying.png" class="above" alt="A local variable flying away from the stack."/>
+<img src="image/closures/flying.png" class="above" alt="스택에서 날아가는 지역 변수."/>
 
-Oh no, it's escaping!
+오 안돼, 탈출하고 있어!
 
 </aside>
 
-We could solve this problem by dynamically allocating memory for all local
-variables. That's what jlox does by putting everything in those Environment
-objects that float around in Java's heap. But we don't want to. Using a <span
-name="stack">stack</span> is *really* fast. Most local variables are *not*
-captured by closures and do have stack semantics. It would suck to make all of
-those slower for the benefit of the rare local that is captured.
+모든 지역 변수에 대해 동적으로 메모리를 할당하여 이 문제를 해결할 수 있습니다. 그것이 jlox가 자바의 힙에 떠다니는 Environment 객체에 모든 것을 넣음으로써 하는 일입니다. 하지만 우리는 그렇게 하고 싶지 않습니다. <span
+name="stack">스택</span>을 사용하는 것은 *정말* 빠릅니다. 대부분의 지역 변수는 클로저에 의해 *캡처되지 않으며* 스택 의미를 가지고 있습니다. 캡처되는 드문 지역 변수의 이점을 위해 모든 것을 더 느리게 만드는 것은 짜증날 것입니다.
 
 <aside name="stack">
 
-There is a reason that C and Java use the stack for their local variables, after
-all.
+결국, C와 자바가 지역 변수에 스택을 사용하는 데는 이유가 있습니다.
 
 </aside>
 
-This means a more complex approach than we used in our Java interpreter. Because
-some locals have very different lifetimes, we will have two implementation
-strategies. For locals that aren't used in closures, we'll keep them just as
-they are on the stack. When a local is captured by a closure, we'll adopt
-another solution that lifts them onto the heap where they can live as long as
-needed.
+이것은 자바 인터프리터에서 사용했던 것보다 더 복잡한 접근 방식을 의미합니다. 일부 지역 변수는 매우 다른 수명을 가지기 때문에, 두 가지 구현 전략을 가질 것입니다. 클로저에서 사용되지 않는 지역 변수의 경우, 스택에 있는 그대로 유지할 것입니다. 지역 변수가 클로저에 의해 캡처되면, 필요한 만큼 오래 살 수 있도록 힙으로 들어 올리는 다른 해결책을 채택할 것입니다.
 
-Closures have been around since the early Lisp days when bytes of memory and CPU
-cycles were more precious than emeralds. Over the intervening decades, hackers
-devised all <span name="lambda">manner</span> of ways to compile closures to
-optimized runtime representations. Some are more efficient but require a more
-complex compilation process than we could easily retrofit into clox.
+클로저는 메모리 바이트와 CPU 주기가 에메랄드보다 더 귀중했던 초기 리스프 시절부터 있었습니다. 그 후 수십 년 동안, 해커들은 클로저를 최적화된 런타임 표현으로 컴파일하는 온갖 <span name="lambda">방법</span>을 고안했습니다. 일부는 더 효율적이지만, clox에 쉽게 개조할 수 있는 것보다 더 복잡한 컴파일 프로세스가 필요합니다.
 
 <aside name="lambda">
 
-Search for "closure conversion" or "lambda lifting" to start exploring.
+"클로저 변환" 또는 "람다 리프팅"을 검색하여 탐색을 시작하십시오.
 
 </aside>
 
-The technique I explain here comes from the design of the Lua VM. It is fast,
-parsimonious with memory, and implemented with relatively little code. Even more
-impressive, it fits naturally into the single-pass compilers clox and Lua both
-use. It is somewhat intricate, though. It might take a while before all the
-pieces click together in your mind. We'll build them one step at a time, and
-I'll try to introduce the concepts in stages.
+여기서 설명하는 기술은 루아 VM의 디자인에서 비롯됩니다. 빠르고, 메모리를 아끼며, 비교적 적은 코드로 구현됩니다. 더욱 인상적인 것은, clox와 루아 모두 사용하는 단일 패스 컴파일러에 자연스럽게 들어맞는다는 것입니다. 하지만 다소 복잡합니다. 모든 조각이 머릿속에서 맞춰지기까지 시간이 좀 걸릴 수 있습니다. 한 번에 한 단계씩 만들 것이며, 개념을 단계별로 소개하려고 노력할 것입니다.
 
-## Closure Objects
+## 클로저 객체
 
-Our VM represents functions at runtime using ObjFunction. These objects are
-created by the front end during compilation. At runtime, all the VM does is load
-the function object from a constant table and bind it to a name. There is no
-operation to "create" a function at runtime. Much like string and number <span
-name="literal">literals</span>, they are constants instantiated purely at
-compile time.
+우리 VM은 런타임에 ObjFunction을 사용하여 함수를 나타냅니다. 이러한 객체는 컴파일 중에 프런트 엔드에서 생성됩니다. 런타임에, VM이 하는 일은 상수 테이블에서 함수 객체를 로드하고 이름에 바인딩하는 것뿐입니다. 런타임에 함수를 "생성"하는 작업은 없습니다. 문자열 및 숫자 <span
+name="literal">리터럴</span>과 마찬가지로, 순전히 컴파일 타임에 인스턴스화되는 상수입니다.
 
 <aside name="literal">
 
-In other words, a function declaration in Lox *is* a kind of literal -- a piece
-of syntax that defines a constant value of a built-in type.
+즉, Lox의 함수 선언은 내장 유형의 상수 값을 정의하는 구문의 한 종류인 *리터럴*의 한 종류입니다.
 
 </aside>
 
-That made sense because all of the data that composes a function is known at
-compile time: the chunk of bytecode compiled from the function's body, and the
-constants used in the body. Once we introduce closures, though, that
-representation is no longer sufficient. Take a gander at:
+함수를 구성하는 모든 데이터(함수 본문에서 컴파일된 바이트코드 청크 및 본문에서 사용되는 상수)가 컴파일 타임에 알려져 있기 때문에 그것은 의미가 있었습니다. 하지만 클로저를 도입하면, 해당 표현은 더 이상 충분하지 않습니다. 다음을 보십시오:
 
 ```lox
 fun makeClosure(value) {
@@ -133,238 +94,154 @@ doughnut();
 bagel();
 ```
 
-The `makeClosure()` function defines and returns a function. We call it twice
-and get two closures back. They are created by the same nested function
-declaration, `closure`, but close over different values. When we call the two
-closures, each prints a different string. That implies we need some runtime
-representation for a closure that captures the local variables surrounding the
-function as they exist when the function declaration is *executed*, not just
-when it is compiled.
+`makeClosure()` 함수는 함수를 정의하고 반환합니다. 두 번 호출하고 두 개의 클로저를 다시 받습니다. 동일한 중첩된 함수 선언 `closure`에 의해 생성되지만, 다른 값을 닫습니다. 두 클로저를 호출하면, 각각 다른 문자열을 인쇄합니다. 이것은 함수 선언이 컴파일될 때뿐만 아니라 *실행*될 때 존재하는 주변 지역 변수를 캡처하는 클로저에 대한 런타임 표현이 필요함을 의미합니다.
 
-We'll work our way up to capturing variables, but a good first step is defining
-that object representation. Our existing ObjFunction type represents the <span
-name="raw">"raw"</span> compile-time state of a function declaration, since all
-closures created from a single declaration share the same code and constants. At
-runtime, when we execute a function declaration, we wrap the ObjFunction in a
-new ObjClosure structure. The latter has a reference to the underlying bare
-function along with runtime state for the variables the function closes over.
+변수 캡처까지 작업할 것이지만, 좋은 첫 번째 단계는 해당 객체 표현을 정의하는 것입니다. 기존 ObjFunction 유형은 단일 선언에서 생성된 모든 클로저가 동일한 코드와 상수를 공유하기 때문에 함수 선언의 <span
+name="raw">"원시"</span> 컴파일 타임 상태를 나타냅니다. 런타임에, 함수 선언을 실행할 때, ObjFunction을 새로운 ObjClosure 구조체로 래핑합니다. 후자는 함수가 닫는 변수에 대한 런타임 상태와 함께 기본 맨 함수에 대한 참조를 가지고 있습니다.
 
 <aside name="raw">
 
-The Lua implementation refers to the raw function object containing the bytecode
-as a "prototype", which is a great word to describe this, except that word also
-gets overloaded to refer to [prototypal inheritance][].
+루아 구현은 바이트코드를 포함하는 원시 함수 객체를 "프로토타입"이라고 부르며, 이것을 설명하는 좋은 단어입니다. 단, 해당 단어는 [프로토타입 상속][]을 지칭하기 위해 오버로드되기도 합니다.
 
 [prototypal inheritance]: https://en.wikipedia.org/wiki/Prototype-based_programming
 
 </aside>
 
-<img src="image/closures/obj-closure.png" alt="An ObjClosure with a reference to an ObjFunction."/>
+<img src="image/closures/obj-closure.png" alt="ObjFunction에 대한 참조가 있는 ObjClosure입니다."/>
 
-We'll wrap every function in an ObjClosure, even if the function doesn't
-actually close over and capture any surrounding local variables. This is a
-little wasteful, but it simplifies the VM because we can always assume that the
-function we're calling is an ObjClosure. That new struct starts out like this:
+함수가 실제로 주변 지역 변수를 닫고 캡처하지 않더라도 모든 함수를 ObjClosure로 래핑할 것입니다. 이것은 약간 낭비적이지만, 호출하는 함수가 ObjClosure라고 항상 가정할 수 있기 때문에 VM을 단순화합니다. 해당 새로운 구조체는 다음과 같이 시작합니다:
 
 ^code obj-closure
 
-Right now, it simply points to an ObjFunction and adds the necessary object
-header stuff. Grinding through the usual ceremony for adding a new object type
-to clox, we declare a C function to create a new closure.
+지금은 단순히 ObjFunction을 가리키고 필요한 객체 헤더 내용을 추가합니다. clox에 새로운 객체 유형을 추가하기 위한 일반적인 의식을 거쳐, 새로운 클로저를 생성하는 C 함수를 선언합니다.
 
 ^code new-closure-h (2 before, 1 after)
 
-Then we implement it here:
+그런 다음 여기서 구현합니다:
 
 ^code new-closure
 
-It takes a pointer to the ObjFunction it wraps. It also initializes the type
-field to a new type.
+래핑하는 ObjFunction에 대한 포인터를 사용합니다. 또한 유형 필드를 새로운 유형으로 초기화합니다.
 
 ^code obj-type-closure (1 before, 1 after)
 
-And when we're done with a closure, we release its memory.
+그리고 클로저를 다 사용하면, 메모리를 해제합니다.
 
 ^code free-closure (1 before, 1 after)
 
-We free only the ObjClosure itself, not the ObjFunction. That's because the
-closure doesn't *own* the function. There may be multiple closures that all
-reference the same function, and none of them claims any special privilege over
-it. We can't free the ObjFunction until *all* objects referencing it are gone --
-including even the surrounding function whose constant table contains it.
-Tracking that sounds tricky, and it is! That's why we'll write a garbage
-collector soon to manage it for us.
+ObjClosure 자체만 해제하고, ObjFunction은 해제하지 않습니다. 클로저가 함수를 *소유*하지 않기 때문입니다. 동일한 함수를 참조하는 여러 클로저가 있을 수 있으며, 그 중 어느 것도 특별한 권한을 주장하지 않습니다. 그것을 참조하는 *모든* 객체(상수 테이블에 포함된 주변 함수 포함)가 사라질 때까지 ObjFunction을 해제할 수 없습니다. 그것을 추적하는 것은 까다롭게 들리며, 그렇습니다! 그래서 곧 그것을 관리하기 위해 가비지 수집기를 작성할 것입니다.
 
-We also have the usual <span name="macro">macros</span> for checking a value's
-type.
+또한 값의 유형을 확인하기 위한 일반적인 <span name="macro">매크로</span>가 있습니다.
 
 <aside name="macro">
 
-Perhaps I should have defined a macro to make it easier to generate these
-macros. Maybe that would be a little too meta.
+아마도 이러한 매크로를 더 쉽게 생성하기 위해 매크로를 정의했어야 했을 것입니다. 아마도 그것은 약간 너무 메타일 것입니다.
 
 </aside>
 
 ^code is-closure (2 before, 1 after)
 
-And to cast a value:
+그리고 값을 캐스팅하기 위해:
 
 ^code as-closure (2 before, 1 after)
 
-Closures are first-class objects, so you can print them.
+클로저는 일급 객체이므로, 인쇄할 수 있습니다.
 
 ^code print-closure (1 before, 1 after)
 
-They display exactly as ObjFunction does. From the user's perspective, the
-difference between ObjFunction and ObjClosure is purely a hidden implementation
-detail. With that out of the way, we have a working but empty representation for
-closures.
+ObjFunction과 정확히 동일한 방식으로 표시됩니다. 사용자의 관점에서, ObjFunction과 ObjClosure의 차이점은 순전히 숨겨진 구현 세부 사항입니다. 그것으로, 작동하지만 비어 있는 클로저 표현이 있습니다.
 
-### Compiling to closure objects
+### 클로저 객체로 컴파일
 
-We have closure objects, but our VM never creates them. The next step is getting
-the compiler to emit instructions to tell the runtime when to create a new
-ObjClosure to wrap a given ObjFunction. This happens right at the end of a
-function declaration.
+클로저 객체가 있지만, 우리 VM은 절대 생성하지 않습니다. 다음 단계는 컴파일러가 주어진 ObjFunction을 래핑하기 위해 새로운 ObjClosure를 생성할 시기를 런타임에 알리는 명령어를 내보내도록 하는 것입니다. 이것은 함수 선언의 맨 끝에서 발생합니다.
 
 ^code emit-closure (1 before, 1 after)
 
-Before, the final bytecode for a function declaration was a single `OP_CONSTANT`
-instruction to load the compiled function from the surrounding function's
-constant table and push it onto the stack. Now we have a new instruction.
+이전에는, 함수 선언에 대한 최종 바이트코드는 컴파일된 함수를 주변 함수의 상수 테이블에서 로드하고 스택에 푸시하는 단일 `OP_CONSTANT` 명령어였습니다. 이제 새로운 명령어가 있습니다.
 
 ^code closure-op (1 before, 1 after)
 
-Like `OP_CONSTANT`, it takes a single operand that represents a constant table
-index for the function. But when we get over to the runtime implementation, we
-do something more interesting.
+`OP_CONSTANT`와 마찬가지로, 함수에 대한 상수 테이블 인덱스를 나타내는 단일 피연산자를 사용합니다. 하지만 런타임 구현으로 넘어가면, 더 흥미로운 작업을 합니다.
 
-First, let's be diligent VM hackers and slot in disassembler support for the
-instruction.
+먼저, 부지런한 VM 해커가 되어 명령어에 대한 디스어셈블러 지원을 추가합시다.
 
 ^code disassemble-closure (2 before, 1 after)
 
-There's more going on here than we usually have in the disassembler. By the end
-of the chapter, you'll discover that `OP_CLOSURE` is quite an unusual
-instruction. It's straightforward right now -- just a single byte operand -- but
-we'll be adding to it. This code here anticipates that future.
+여기에는 디스어셈블러에서 보통 가지고 있는 것보다 더 많은 일이 진행 중입니다. 이 장이 끝날 때까지, `OP_CLOSURE`가 매우 특이한 명령어라는 것을 알게 될 것입니다. 지금은 간단합니다. 단일 바이트 피연산자일 뿐이지만, 추가할 것입니다. 여기 이 코드는 그 미래를 예상합니다.
 
-### Interpreting function declarations
+### 함수 선언 해석
 
-Most of the work we need to do is in the runtime. We have to handle the new
-instruction, naturally. But we also need to touch every piece of code in the VM
-that works with ObjFunction and change it to use ObjClosure instead -- function
-calls, call frames, etc. We'll start with the instruction, though.
+우리가 해야 할 대부분의 작업은 런타임에 있습니다. 새로운 명령어를 처리해야 합니다. 하지만 또한 ObjFunction으로 작업하는 VM의 모든 코드 조각을 건드려 ObjClosure를 대신 사용하도록 변경해야 합니다. 함수 호출, 호출 프레임 등입니다. 하지만 명령어부터 시작하겠습니다.
 
 ^code interpret-closure (1 before, 1 after)
 
-Like the `OP_CONSTANT` instruction we used before, first we load the compiled
-function from the constant table. The difference now is that we wrap that
-function in a new ObjClosure and push the result onto the stack.
+이전에 사용했던 `OP_CONSTANT` 명령어와 마찬가지로, 먼저 상수 테이블에서 컴파일된 함수를 로드합니다. 이제 차이점은 해당 함수를 새로운 ObjClosure로 래핑하고 결과를 스택에 푸시한다는 것입니다.
 
-Once you have a closure, you'll eventually want to call it.
+클로저가 있으면, 결국 호출하고 싶을 것입니다.
 
 ^code call-value-closure (1 before, 1 after)
 
-We remove the code for calling objects whose type is `OBJ_FUNCTION`. Since we
-wrap all functions in ObjClosures, the runtime will never try to invoke a bare
-ObjFunction anymore. Those objects live only in constant tables and get
-immediately <span name="naked">wrapped</span> in closures before anything else
-sees them.
+유형이 `OBJ_FUNCTION`인 객체를 호출하는 코드를 제거합니다. 모든 함수를 ObjClosures로 래핑하기 때문에, 런타임은 맨 ObjFunction을 호출하려고 시도하지 않을 것입니다. 해당 객체는 상수 테이블에만 있으며, 다른 것이 보기 전에 즉시 클로저로 <span name="naked">래핑</span>됩니다.
 
 <aside name="naked">
 
-We don't want any naked functions wandering around the VM! What would the
-neighbors say?
+VM에 벌거벗은 함수가 돌아다니는 것을 원하지 않습니다! 이웃들이 뭐라고 할까요?
 
 </aside>
 
-We replace the old code with very similar code for calling a closure instead.
-The only difference is the type of object we pass to `call()`. The real changes
-are over in that function. First, we update its signature.
+이전 코드를 대신 클로저를 호출하기 위한 매우 유사한 코드로 바꿉니다. 유일한 차이점은 `call()`에 전달하는 객체의 유형입니다. 실제 변경 사항은 해당 함수에 있습니다. 먼저, 서명을 업데이트합니다.
 
 ^code call-signature (1 after)
 
-Then, in the body, we need to fix everything that referenced the function to
-handle the fact that we've introduced a layer of indirection. We start with the
-arity checking:
+그런 다음, 본문에서, 함수를 참조하는 모든 것을 수정하여 간접 계층을 도입했다는 사실을 처리해야 합니다. 인자 수 확인부터 시작하겠습니다:
 
 ^code check-arity (1 before, 1 after)
 
-The only change is that we unwrap the closure to get to the underlying function.
-The next thing `call()` does is create a new CallFrame. We change that code to
-store the closure in the CallFrame and get the bytecode pointer from the
-closure's function.
+유일한 변경 사항은 클로저를 언래핑하여 기본 함수에 도달하는 것입니다. `call()`이 하는 다음 일은 새로운 CallFrame을 만드는 것입니다. 해당 코드를 변경하여 CallFrame에 클로저를 저장하고 클로저의 함수에서 바이트코드 포인터를 가져오도록 합니다.
 
 ^code call-init-closure (1 before, 1 after)
 
-This necessitates changing the declaration of CallFrame too.
+이것은 CallFrame의 선언도 변경해야 합니다.
 
 ^code call-frame-closure (1 before, 1 after)
 
-That change triggers a few other cascading changes. Every place in the VM that
-accessed CallFrame's function needs to use a closure instead. First, the macro
-for reading a constant from the current function's constant table:
+해당 변경은 다른 몇 가지 연쇄적인 변경을 트리거합니다. CallFrame의 함수에 액세스하는 VM의 모든 곳은 대신 클로저를 사용해야 합니다. 먼저, 현재 함수의 상수 테이블에서 상수를 읽는 매크로:
 
 ^code read-constant (2 before, 2 after)
 
-When `DEBUG_TRACE_EXECUTION` is enabled, it needs to get to the chunk from the
-closure.
+`DEBUG_TRACE_EXECUTION`이 활성화되면, 클로저에서 청크에 도달해야 합니다.
 
 ^code disassemble-instruction (1 before, 1 after)
 
-Likewise when reporting a runtime error:
+마찬가지로 런타임 오류를 보고할 때:
 
 ^code runtime-error-function (1 before, 1 after)
 
-Almost there. The last piece is the blob of code that sets up the very first
-CallFrame to begin executing the top-level code for a Lox script.
+거의 다 왔습니다. 마지막 부분은 Lox 스크립트에 대한 최상위 코드를 실행하기 시작하기 위해 첫 번째 CallFrame을 설정하는 코드 덩어리입니다.
 
 ^code interpret (1 before, 2 after)
 
-<span name="pop">The</span> compiler still returns a raw ObjFunction when
-compiling a script. That's fine, but it means we need to wrap it in an
-ObjClosure here, before the VM can execute it.
+<span name="pop">컴파일러</span>는 스크립트를 컴파일할 때 여전히 원시 ObjFunction을 반환합니다. 괜찮습니다. 하지만 VM이 실행하기 전에 여기서 ObjClosure로 래핑해야 함을 의미합니다.
 
 <aside name="pop">
 
-The code looks a little silly because we still push the original ObjFunction
-onto the stack. Then we pop it after creating the closure, only to then push the
-closure. Why put the ObjFunction on there at all? As usual, when you see weird
-stack stuff going on, it's to keep the [forthcoming garbage collector][gc] aware
-of some heap-allocated objects.
+코드는 여전히 원래 ObjFunction을 스택에 푸시하기 때문에 약간 어리석어 보입니다. 그런 다음 클로저를 만든 후 팝하고, 그런 다음 클로저를 푸시합니다. 왜 ObjFunction을 거기에 넣을까요? 평소와 같이, 이상한 스택 작업이 진행 중일 때, 그것은 [다가오는 가비지 수집기][gc]가 일부 힙 할당 객체를 인식하도록 하기 위함입니다.
 
 [gc]: garbage-collection.html
 
 </aside>
 
-We are back to a working interpreter. The *user* can't tell any difference, but
-the compiler now generates code telling the VM to create a closure for each
-function declaration. Every time the VM executes a function declaration, it
-wraps the ObjFunction in a new ObjClosure. The rest of the VM now handles those
-ObjClosures floating around. That's the boring stuff out of the way. Now we're
-ready to make these closures actually *do* something.
+작동하는 인터프리터로 돌아왔습니다. *사용자*는 어떤 차이도 알 수 없지만, 컴파일러는 이제 각 함수 선언에 대해 클로저를 생성하도록 VM에 지시하는 코드를 생성합니다. VM이 함수 선언을 실행할 때마다, ObjFunction을 새로운 ObjClosure로 래핑합니다. 나머지 VM은 이제 떠다니는 ObjClosures를 처리합니다. 그것이 지루한 부분입니다. 이제 이러한 클로저가 실제로 *무언가*를 하도록 할 준비가 되었습니다.
 
-## Upvalues
+## 업밸류
 
-Our existing instructions for reading and writing local variables are limited to
-a single function's stack window. Locals from a surrounding function are outside
-of the inner function's window. We're going to need some new instructions.
+기존의 지역 변수를 읽고 쓰는 명령어는 단일 함수의 스택 창으로 제한됩니다. 둘러싸는 함수의 지역 변수는 내부 함수의 창 외부에 있습니다. 새로운 명령어가 필요할 것입니다.
 
-The easiest approach might be an instruction that takes a relative stack slot
-offset that can reach *before* the current function's window. That would work if
-closed-over variables were always on the stack. But as we saw earlier, these
-variables sometimes outlive the function where they are declared. That means
-they won't always be on the stack.
+가장 쉬운 접근 방식은 현재 함수의 창 *앞*에 도달할 수 있는 상대적인 스택 슬롯 오프셋을 사용하는 명령어일 수 있습니다. 닫힌 변수가 항상 스택에 있다면 그것은 작동할 것입니다. 하지만 이전에 보았듯이, 이러한 변수는 때때로 선언된 함수보다 오래 삽니다. 즉, 항상 스택에 있지는 않을 것입니다.
 
-The next easiest approach, then, would be to take any local variable that gets
-closed over and have it always live on the heap. When the local variable
-declaration in the surrounding function is executed, the VM would allocate
-memory for it dynamically. That way it could live as long as needed.
+다음으로 가장 쉬운 접근 방식은, 닫힌 모든 지역 변수를 가져와 항상 힙에 있도록 하는 것입니다. 둘러싸는 함수의 지역 변수 선언이 실행될 때, VM은 그것을 위해 동적으로 메모리를 할당할 것입니다. 그렇게 하면 필요한 만큼 오래 살 수 있습니다.
 
-This would be a fine approach if clox didn't have a single-pass compiler. But
-that restriction we chose in our implementation makes things harder. Take a look
-at this example:
+clox에 단일 패스 컴파일러가 없었다면 이것은 좋은 접근 방식일 것입니다. 하지만 구현에서 선택한 해당 제한은 일을 더 어렵게 만듭니다. 이 예제를 보십시오:
 
 ```lox
 fun outer() {
@@ -377,26 +254,13 @@ fun outer() {
 }
 ```
 
-Here, the compiler compiles the declaration of `x` at `(1)` and emits code for
-the assignment at `(2)`. It does that before reaching the declaration of
-`inner()` at `(3)` and discovering that `x` is in fact closed over. We don't
-have an easy way to go back and fix that already-emitted code to treat `x`
-specially. Instead, we want a solution that allows a closed-over variable to
-live on the stack exactly like a normal local variable *until the point that it
-is closed over*.
+여기서, 컴파일러는 `(1)`에서 `x`의 선언을 컴파일하고 `(2)`에서 할당에 대한 코드를 내보냅니다. `(3)`에서 `inner()`의 선언에 도달하고 `x`가 실제로 닫혔다는 것을 발견하기 전에 그렇게 합니다. 이미 내보낸 코드를 다시 수정하여 `x`를 특별하게 처리할 쉬운 방법이 없습니다. 대신, 닫힌 변수가 *닫힐 때까지* 일반 지역 변수처럼 스택에 살 수 있도록 하는 해결책을 원합니다.
 
-Fortunately, thanks to the Lua dev team, we have a solution. We use a level of
-indirection that they call an **upvalue**. An upvalue refers to a local variable
-in an enclosing function. Every closure maintains an array of upvalues, one for
-each surrounding local variable that the closure uses.
+다행히도, 루아 개발팀 덕분에 해결책이 있습니다. 그들이 **업밸류**라고 부르는 간접 계층을 사용합니다. 업밸류는 둘러싸는 함수의 지역 변수를 참조합니다. 모든 클로저는 클로저가 사용하는 각 주변 지역 변수에 대해 하나씩, 업밸류 배열을 유지합니다.
 
-The upvalue points back into the stack to where the variable it captured lives.
-When the closure needs to access a closed-over variable, it goes through the
-corresponding upvalue to reach it. When a function declaration is first executed
-and we create a closure for it, the VM creates the array of upvalues and wires
-them up to "capture" the surrounding local variables that the closure needs.
+업밸류는 캡처한 변수가 있는 스택을 다시 가리킵니다. 클로저가 닫힌 변수에 액세스해야 할 때, 해당 업밸류를 통해 도달합니다. 함수 선언이 처음 실행되고 그것에 대한 클로저를 만들 때, VM은 업밸류 배열을 만들고 클로저가 필요로 하는 주변 지역 변수를 "캡처"하도록 연결합니다.
 
-For example, if we throw this program at clox,
+예를 들어, 이 프로그램을 clox에 던지면,
 
 ```lox
 {
@@ -407,69 +271,38 @@ For example, if we throw this program at clox,
 }
 ```
 
-the compiler and runtime will conspire together to build up a set of objects in
-memory like this:
+컴파일러와 런타임은 함께 공모하여 메모리에 다음과 같은 객체 집합을 만듭니다:
 
-<img src="image/closures/open-upvalue.png" alt="The object graph of the stack, ObjClosure, ObjFunction, and upvalue array."/>
+<img src="image/closures/open-upvalue.png" alt="스택, ObjClosure, ObjFunction 및 업밸류 배열의 객체 그래프입니다."/>
 
 
-That might look overwhelming, but fear not. We'll work our way through it. The
-important part is that upvalues serve as the layer of indirection needed to
-continue to find a captured local variable even after it moves off the stack.
-But before we get to all that, let's focus on compiling captured variables.
+압도적으로 보일 수 있지만, 두려워하지 마십시오. 우리는 그것을 통해 작업할 것입니다. 중요한 부분은 업밸류가 스택에서 이동한 후에도 캡처된 지역 변수를 계속 찾기 위해 필요한 간접 계층 역할을 한다는 것입니다. 하지만 그 모든 것에 도달하기 전에, 캡처된 변수 컴파일에 집중합시다.
 
-### Compiling upvalues
+### 업밸류 컴파일
 
-As usual, we want to do as much work as possible during compilation to keep
-execution simple and fast. Since local variables are lexically scoped in Lox, we
-have enough knowledge at compile time to resolve which surrounding local
-variables a function accesses and where those locals are declared. That, in
-turn, means we know *how many* upvalues a closure needs, *which* variables they
-capture, and *which stack slots* contain those variables in the declaring
-function's stack window.
+평소와 같이, 실행을 간단하고 빠르게 유지하기 위해 컴파일 중에 가능한 한 많은 작업을 하고 싶습니다. Lox에서 지역 변수는 어휘적으로 범위가 지정되므로, 컴파일 타임에 함수가 어떤 주변 지역 변수에 액세스하고 해당 지역 변수가 어디에 선언되었는지 확인하기에 충분한 지식이 있습니다. 그것은 차례로 클로저가 *얼마나 많은* 업밸류가 필요한지, *어떤* 변수를 캡처하는지, 그리고 선언하는 함수의 스택 창에서 *어떤 스택 슬롯*에 해당 변수가 포함되어 있는지 알 수 있음을 의미합니다.
 
-Currently, when the compiler resolves an identifier, it walks the block scopes
-for the current function from innermost to outermost. If we don't find the
-variable in that function, we assume the variable must be a global. We don't
-consider the local scopes of enclosing functions -- they get skipped right over.
-The first change, then, is inserting a resolution step for those outer local
-scopes.
+현재, 식별자를 확인할 때, 현재 함수의 블록 범위를 가장 안쪽에서 가장 바깥쪽으로 걷습니다. 해당 함수에서 변수를 찾지 못하면, 변수가 전역이라고 가정합니다. 둘러싸는 함수의 지역 범위를 고려하지 않습니다. 그것들은 바로 건너뜁니다. 따라서 첫 번째 변경 사항은 해당 외부 지역 범위에 대한 확인 단계를 삽입하는 것입니다.
 
 ^code named-variable-upvalue (3 before, 1 after)
 
-This new `resolveUpvalue()` function looks for a local variable declared in any
-of the surrounding functions. If it finds one, it returns an "upvalue index" for
-that variable. (We'll get into what that means later.) Otherwise, it returns -1
-to indicate the variable wasn't found. If it was found, we use these two new
-instructions for reading or writing to the variable through its upvalue:
+이 새로운 `resolveUpvalue()` 함수는 둘러싸는 함수에서 선언된 지역 변수를 찾습니다. 하나를 찾으면, 해당 변수에 대한 "업밸류 인덱스"를 반환합니다. (나중에 그것이 무엇을 의미하는지 알게 될 것입니다.) 그렇지 않으면, 변수를 찾지 못했음을 나타내기 위해 -1을 반환합니다. 찾았으면, 업밸류를 통해 변수를 읽거나 쓰기 위해 이 두 개의 새로운 명령어를 사용합니다:
 
 ^code upvalue-ops (1 before, 1 after)
 
-We're implementing this sort of top-down, so I'll show you how these work at
-runtime soon. The part to focus on now is how the compiler actually resolves the
-identifier.
+이것을 하향식으로 구현하고 있으므로, 런타임에 이것들이 어떻게 작동하는지 곧 보여드리겠습니다. 지금 집중할 부분은 컴파일러가 실제로 식별자를 확인하는 방법입니다.
 
 ^code resolve-upvalue
 
-We call this after failing to resolve a local variable in the current function's
-scope, so we know the variable isn't in the current compiler. Recall that
-Compiler stores a pointer to the Compiler for the enclosing function, and these
-pointers form a linked chain that goes all the way to the root Compiler for the
-top-level code. Thus, if the enclosing Compiler is `NULL`, we know we've reached
-the outermost function without finding a local variable. The variable must be
-<span name="undefined">global</span>, so we return -1.
+현재 함수의 범위에서 지역 변수를 확인하지 못한 후에 이것을 호출하므로, 변수가 현재 컴파일러에 없다는 것을 압니다. Compiler가 둘러싸는 함수에 대한 Compiler에 대한 포인터를 저장하고, 이러한 포인터가 최상위 코드에 대한 루트 Compiler까지 이어지는 연결 리스트를 형성한다는 것을 기억하십시오. 따라서, 둘러싸는 Compiler가 `NULL`이면, 지역 변수를 찾지 않고 가장 바깥쪽 함수에 도달했다는 것을 압니다. 변수는 <span name="undefined">전역</span>이어야 하므로, -1을 반환합니다.
 
 <aside name="undefined">
 
-It might end up being an entirely undefined variable and not even global. But in
-Lox, we don't detect that error until runtime, so from the compiler's
-perspective, it's "hopefully global".
+전혀 정의되지 않은 변수이고 전역이 아닐 수도 있습니다. 하지만 Lox에서는, 런타임까지 해당 오류를 감지하지 않으므로, 컴파일러의 관점에서, "바라건대 전역"입니다.
 
 </aside>
 
-Otherwise, we try to resolve the identifier as a *local* variable in the
-*enclosing* compiler. In other words, we look for it right outside the current
-function. For example:
+그렇지 않으면, 식별자를 *둘러싸는* 컴파일러에서 *지역* 변수로 확인하려고 시도합니다. 즉, 현재 함수 바로 밖에서 찾습니다. 예를 들어:
 
 ```lox
 fun outer() {
@@ -481,88 +314,53 @@ fun outer() {
 }
 ```
 
-When compiling the identifier expression at `(1)`, `resolveUpvalue()` looks for
-a local variable `x` declared in `outer()`. If found -- like it is in this
-example -- then we've successfully resolved the variable. We create an upvalue
-so that the inner function can access the variable through that. The upvalue is
-created here:
+`(1)`에서 식별자 표현식을 컴파일할 때, `resolveUpvalue()`는 `outer()`에서 선언된 지역 변수 `x`를 찾습니다. 이 예제에서처럼 찾으면, 변수를 성공적으로 확인했습니다. 내부 함수가 해당 변수에 액세스할 수 있도록 업밸류를 만듭니다. 업밸류는 여기서 생성됩니다:
 
 ^code add-upvalue
 
-The compiler keeps an array of upvalue structures to track the closed-over
-identifiers that it has resolved in the body of each function. Remember how the
-compiler's Local array mirrors the stack slot indexes where locals live at
-runtime? This new upvalue array works the same way. The indexes in the
-compiler's array match the indexes where upvalues will live in the ObjClosure at
-runtime.
+컴파일러는 각 함수의 본문에서 확인한 닫힌 식별자를 추적하기 위해 업밸류 구조체 배열을 유지합니다. 컴파일러의 Local 배열이 런타임에 지역 변수가 있는 스택 슬롯 인덱스를 미러링하는 방법을 기억하십니까? 이 새로운 업밸류 배열도 동일하게 작동합니다. 컴파일러의 배열 인덱스는 런타임에 ObjClosure에서 업밸류가 있을 인덱스와 일치합니다.
 
-This function adds a new upvalue to that array. It also keeps track of the
-number of upvalues the function uses. It stores that count directly in the
-ObjFunction itself because we'll also <span name="bridge">need</span> that
-number for use at runtime.
+이 함수는 해당 배열에 새로운 업밸류를 추가합니다. 또한 함수가 사용하는 업밸류 수를 추적합니다. 런타임에도 해당 숫자가 <span name="bridge">필요</span>하기 때문에 해당 카운트를 ObjFunction 자체에 직접 저장합니다.
 
 <aside name="bridge">
 
-Like constants and function arity, the upvalue count is another one of those
-little pieces of data that form the bridge between the compiler and runtime.
+상수 및 함수 인자 수와 마찬가지로, 업밸류 카운트는 컴파일러와 런타임 사이의 다리를 형성하는 또 다른 작은 데이터 조각입니다.
 
 </aside>
 
-The `index` field tracks the closed-over local variable's slot index. That way
-the compiler knows *which* variable in the enclosing function needs to be
-captured. We'll circle back to what that `isLocal` field is for before too long.
-Finally, `addUpvalue()` returns the index of the created upvalue in the
-function's upvalue list. That index becomes the operand to the `OP_GET_UPVALUE`
-and `OP_SET_UPVALUE` instructions.
+`index` 필드는 닫힌 지역 변수의 슬롯 인덱스를 추적합니다. 그렇게 하면 컴파일러는 둘러싸는 함수에서 *어떤* 변수를 캡처해야 하는지 알 수 있습니다. `isLocal` 필드가 무엇을 위한 것인지 곧 다시 살펴볼 것입니다. 마지막으로, `addUpvalue()`는 함수의 업밸류 목록에서 생성된 업밸류의 인덱스를 반환합니다. 해당 인덱스는 `OP_GET_UPVALUE` 및 `OP_SET_UPVALUE` 명령어의 피연산자가 됩니다.
 
-That's the basic idea for resolving upvalues, but the function isn't fully
-baked. A closure may reference the same variable in a surrounding function
-multiple times. In that case, we don't want to waste time and memory creating a
-separate upvalue for each identifier expression. To fix that, before we add a
-new upvalue, we first check to see if the function already has an upvalue that
-closes over that variable.
+그것이 업밸류를 확인하는 기본 아이디어이지만, 함수가 완전히 구워지지는 않았습니다. 클로저는 둘러싸는 함수에서 동일한 변수를 여러 번 참조할 수 있습니다. 그 경우, 각 식별자 표현식에 대해 별도의 업밸류를 생성하는 데 시간과 메모리를 낭비하고 싶지 않습니다. 그것을 수정하기 위해, 새로운 업밸류를 추가하기 전에, 함수에 이미 해당 변수를 닫는 업밸류가 있는지 먼저 확인합니다.
 
 ^code existing-upvalue (1 before, 1 after)
 
-If we find an upvalue in the array whose slot index matches the one we're
-adding, we just return that *upvalue* index and reuse it. Otherwise, we fall
-through and add the new upvalue.
+슬롯 인덱스가 추가하려는 것과 일치하는 배열에서 업밸류를 찾으면, 해당 *업밸류* 인덱스를 반환하고 재사용합니다. 그렇지 않으면, 새로운 업밸류를 추가합니다.
 
-These two functions access and modify a bunch of new state, so let's define
-that. First, we add the upvalue count to ObjFunction.
+이 두 함수는 많은 새로운 상태에 액세스하고 수정하므로, 그것을 정의합시다. 먼저, ObjFunction에 업밸류 카운트를 추가합니다.
 
 ^code upvalue-count (1 before, 1 after)
 
-We're conscientious C programmers, so we zero-initialize that when an
-ObjFunction is first allocated.
+우리는 양심적인 C 프로그래머이므로, ObjFunction이 처음 할당될 때 0으로 초기화합니다.
 
 ^code init-upvalue-count (1 before, 1 after)
 
-In the compiler, we add a field for the upvalue array.
+컴파일러에서, 업밸류 배열에 대한 필드를 추가합니다.
 
 ^code upvalues-array (1 before, 1 after)
 
-For simplicity, I gave it a fixed size. The `OP_GET_UPVALUE` and
-`OP_SET_UPVALUE` instructions encode an upvalue index using a single byte
-operand, so there's a restriction on how many upvalues a function can have --
-how many unique variables it can close over. Given that, we can afford a static
-array that large. We also need to make sure the compiler doesn't overflow that
-limit.
+단순함을 위해, 고정된 크기를 부여했습니다. `OP_GET_UPVALUE` 및 `OP_SET_UPVALUE` 명령어는 단일 바이트 피연산자를 사용하여 업밸류 인덱스를 인코딩하므로, 함수가 가질 수 있는 업밸류 수, 즉 닫을 수 있는 고유한 변수 수에 대한 제한이 있습니다. 그것을 감안할 때, 그렇게 큰 정적 배열을 감당할 수 있습니다. 또한 컴파일러가 해당 제한을 초과하지 않도록 해야 합니다.
 
 ^code too-many-upvalues (5 before, 1 after)
 
-Finally, the Upvalue struct type itself.
+마지막으로, Upvalue 구조체 자체입니다.
 
 ^code upvalue-struct
 
-The `index` field stores which local slot the upvalue is capturing. The
-`isLocal` field deserves its own section, which we'll get to next.
+`index` 필드는 업밸류가 캡처하는 지역 슬롯을 저장합니다. `isLocal` 필드는 다음 섹션에서 다룰 자체 섹션이 있습니다.
 
-### Flattening upvalues
+### 업밸류 평탄화
 
-In the example I showed before, the closure is accessing a variable declared in
-the immediately enclosing function. Lox also supports accessing local variables
-declared in *any* enclosing scope, as in:
+이전에 보여드린 예제에서, 클로저는 즉시 둘러싸는 함수에서 선언된 변수에 액세스하고 있습니다. Lox는 또한 *모든* 둘러싸는 범위에서 선언된 지역 변수에 액세스하는 것을 지원합니다. 다음과 같이:
 
 ```lox
 fun outer() {
@@ -575,18 +373,12 @@ fun outer() {
 }
 ```
 
-Here, we're accessing `x` in `inner()`. That variable is defined not in
-`middle()`, but all the way out in `outer()`. We need to handle cases like this
-too. You *might* think that this isn't much harder since the variable will
-simply be somewhere farther down on the stack. But consider this <span
-name="devious">devious</span> example:
+여기서, `inner()`에서 `x`에 액세스하고 있습니다. 해당 변수는 `middle()`이 아니라, `outer()`에서 정의됩니다. 이와 같은 경우도 처리해야 합니다. 변수가 단순히 스택에서 더 아래에 있을 것이기 때문에 이것이 그리 어렵지 않다고 *생각*할 수 있습니다. 하지만 이 <span
+name="devious">교활한</span> 예제를 고려하십시오:
 
 <aside name="devious">
 
-If you work on programming languages long enough, you will develop a
-finely honed skill at creating bizarre programs like this that are technically
-valid but likely to trip up an implementation written by someone with a less
-perverse imagination than you.
+프로그래밍 언어에서 충분히 오래 일하면, 기술적으로 유효하지만 당신보다 덜 변태적인 상상력을 가진 사람이 작성한 구현을 넘어뜨릴 가능성이 있는 기괴한 프로그램을 만드는 데 능숙해질 것입니다.
 
 </aside>
 
@@ -611,7 +403,7 @@ var in = mid();
 in();
 ```
 
-When you run this, it should print:
+이것을 실행하면 다음과 같이 인쇄되어야 합니다:
 
 ```text
 return from outer
@@ -619,124 +411,67 @@ create inner closure
 value
 ```
 
-I know, it's convoluted. The important part is that `outer()` -- where `x` is
-declared -- returns and pops all of its variables off the stack before the
-*declaration* of `inner()` executes. So, at the point in time that we create the
-closure for `inner()`, `x` is already off the stack.
+알아요, 복잡합니다. 중요한 부분은 `x`가 선언된 `outer()`가 `inner()`의 *선언*이 실행되기 전에 반환하고 모든 변수를 스택에서 팝한다는 것입니다. 그래서, `inner()`에 대한 클로저를 만드는 시점에서, `x`는 이미 스택에서 벗어났습니다.
 
-Here, I traced out the execution flow for you:
+여기서, 실행 흐름을 추적했습니다:
 
-<img src="image/closures/execution-flow.png" alt="Tracing through the previous example program."/>
+<img src="image/closures/execution-flow.png" alt="이전 예제 프로그램을 통해 추적합니다."/>
 
-See how `x` is popped &#9312; before it is captured &#9313; and then later
-accessed &#9314;? We really have two problems:
+`x`가 &#9313;에서 캡처되기 전에 &#9312;에서 팝되고, 나중에 &#9314;에서 액세스되는 것을 보십시오. 실제로 두 가지 문제가 있습니다:
 
-1.  We need to resolve local variables that are declared in surrounding
-    functions beyond the immediately enclosing one.
+1.  즉시 둘러싸는 것 이상의 둘러싸는 함수에서 선언된 지역 변수를 확인해야 합니다.
 
-2.  We need to be able to capture variables that have already left the stack.
+2.  이미 스택을 떠난 변수를 캡처할 수 있어야 합니다.
 
-Fortunately, we're in the middle of adding upvalues to the VM, and upvalues are
-explicitly designed for tracking variables that have escaped the stack. So, in a
-clever bit of self-reference, we can use upvalues to allow upvalues to capture
-variables declared outside of the immediately surrounding function.
+다행히도, 우리는 VM에 업밸류를 추가하는 중이며, 업밸류는 스택을 벗어난 변수를 추적하기 위해 명시적으로 설계되었습니다. 그래서, 영리한 자기 참조 비트에서, 업밸류를 사용하여 업밸류가 즉시 둘러싸는 함수 외부에서 선언된 변수를 캡처하도록 허용할 수 있습니다.
 
-The solution is to allow a closure to capture either a local variable or *an
-existing upvalue* in the immediately enclosing function. If a deeply nested
-function references a local variable declared several hops away, we'll thread it
-through all of the intermediate functions by having each function capture an
-upvalue for the next function to grab.
+해결책은 클로저가 즉시 둘러싸는 함수에서 지역 변수 또는 *기존 업밸류*를 캡처하도록 허용하는 것입니다. 깊이 중첩된 함수가 몇 단계 떨어진 곳에서 선언된 지역 변수를 참조하면, 각 함수가 다음 함수가 잡을 업밸류를 캡처하도록 하여 모든 중간 함수를 통해 스레딩할 것입니다.
 
-<img src="image/closures/linked-upvalues.png" alt="An upvalue in inner() points to an upvalue in middle(), which points to a local variable in outer()."/>
+<img src="image/closures/linked-upvalues.png" alt="inner()의 업밸류는 middle()의 업밸류를 가리키고, 이는 outer()의 지역 변수를 가리킵니다."/>
 
-In the above example, `middle()` captures the local variable `x` in the
-immediately enclosing function `outer()` and stores it in its own upvalue. It
-does this even though `middle()` itself doesn't reference `x`. Then, when the
-declaration of `inner()` executes, its closure grabs the *upvalue* from the
-ObjClosure for `middle()` that captured `x`. A function captures -- either a
-local or upvalue -- *only* from the immediately surrounding function, which is
-guaranteed to still be around at the point that the inner function declaration
-executes.
+위 예제에서, `middle()`은 즉시 둘러싸는 함수 `outer()`에서 지역 변수 `x`를 캡처하고 자체 업밸류에 저장합니다. `middle()` 자체가 `x`를 참조하지 않더라도 그렇게 합니다. 그런 다음, `inner()`의 선언이 실행될 때, 그 클로저는 `x`를 캡처한 `middle()`에 대한 ObjClosure에서 *업밸류*를 잡습니다. 함수는 *오직* 즉시 둘러싸는 함수에서만(지역 변수 또는 업밸류) 캡처하며, 이는 내부 함수 선언이 실행되는 시점에 여전히 존재함이 보장됩니다.
 
-In order to implement this, `resolveUpvalue()` becomes recursive.
+이것을 구현하기 위해, `resolveUpvalue()`는 재귀적이 됩니다.
 
 ^code resolve-upvalue-recurse (4 before, 1 after)
 
-It's only another three lines of code, but I found this function really
-challenging to get right the first time. This in spite of the fact that I wasn't
-inventing anything new, just porting the concept over from Lua. Most recursive
-functions either do all their work before the recursive call (a **pre-order
-traversal**, or "on the way down"), or they do all the work after the recursive
-call (a **post-order traversal**, or "on the way back up"). This function does
-both. The recursive call is right in the middle.
+단지 세 줄의 코드이지만, 처음에는 이 함수를 올바르게 만드는 것이 정말 어려웠습니다. 이것은 제가 새로운 것을 발명하는 것이 아니라, 루아에서 개념을 이식하는 것임에도 불구하고 그렇습니다. 대부분의 재귀 함수는 재귀 호출 전에 모든 작업을 수행하거나(**전위 순회**, 또는 "내려가는 길에"), 재귀 호출 후에 모든 작업을 수행합니다(**후위 순회**, 또는 "올라오는 길에"). 이 함수는 둘 다 합니다. 재귀 호출은 바로 중간에 있습니다.
 
-We'll walk through it slowly. First, we look for a matching local variable in
-the enclosing function. If we find one, we capture that local and return. That's
-the <span name="base">base</span> case.
+천천히 살펴보겠습니다. 먼저, 둘러싸는 함수에서 일치하는 지역 변수를 찾습니다. 찾으면, 해당 지역 변수를 캡처하고 반환합니다. 그것이 <span name="base">기본</span> 경우입니다.
 
 <aside name="base">
 
-The other base case, of course, is if there is no enclosing function. In that
-case, the variable can't be resolved lexically and is treated as global.
+다른 기본 경우는, 물론, 둘러싸는 함수가 없는 경우입니다. 그 경우, 변수는 어휘적으로 확인할 수 없으며 전역으로 취급됩니다.
 
 </aside>
 
-Otherwise, we look for a local variable beyond the immediately enclosing
-function. We do that by recursively calling `resolveUpvalue()` on the
-*enclosing* compiler, not the current one. This series of `resolveUpvalue()`
-calls works its way along the chain of nested compilers until it hits one of
-the base cases -- either it finds an actual local variable to capture or it
-runs out of compilers.
+그렇지 않으면, 즉시 둘러싸는 함수 너머의 지역 변수를 찾습니다. *현재* 컴파일러가 아닌 *둘러싸는* 컴파일러에서 `resolveUpvalue()`를 재귀적으로 호출하여 그렇게 합니다. 이 일련의 `resolveUpvalue()` 호출은 중첩된 컴파일러 체인을 따라 기본 경우 중 하나에 도달할 때까지 작동합니다. 즉, 캡처할 실제 지역 변수를 찾거나 컴파일러가 부족해집니다.
 
-When a local variable is found, the most deeply <span name="outer">nested</span>
-call to `resolveUpvalue()` captures it and returns the upvalue index. That
-returns to the next call for the inner function declaration. That call captures
-the *upvalue* from the surrounding function, and so on. As each nested call to
-`resolveUpvalue()` returns, we drill back down into the innermost function
-declaration where the identifier we are resolving appears. At each step along
-the way, we add an upvalue to the intervening function and pass the resulting
-upvalue index down to the next call.
+지역 변수가 발견되면, 가장 깊이 <span name="outer">중첩된</span> `resolveUpvalue()` 호출이 그것을 캡처하고 업밸류 인덱스를 반환합니다. 그것은 내부 함수 선언에 대한 다음 호출로 반환됩니다. 해당 호출은 둘러싸는 함수에서 *업밸류*를 캡처하는 식입니다. 중첩된 각 `resolveUpvalue()` 호출이 반환될 때, 우리가 확인하는 식별자가 나타나는 가장 안쪽 함수 선언으로 다시 드릴 다운합니다. 그 과정의 각 단계에서, 중간 함수에 업밸류를 추가하고 결과 업밸류 인덱스를 다음 호출로 전달합니다.
 
 <aside name="outer">
 
-Each recursive call to `resolveUpvalue()` walks *out* one level of function
-nesting. So an inner *recursive call* refers to an *outer* nested declaration.
-The innermost recursive call to `resolveUpvalue()` that finds the local variable
-will be for the *outermost* function, just inside the enclosing function where
-that variable is actually declared.
+`resolveUpvalue()`에 대한 각 재귀 호출은 함수 중첩의 한 수준 *밖으로* 걷습니다. 따라서 내부 *재귀 호출*은 *외부* 중첩된 선언을 참조합니다. 지역 변수를 찾는 가장 안쪽 재귀 `resolveUpvalue()` 호출은 해당 변수가 실제로 선언된 둘러싸는 함수 바로 안의 *가장 바깥쪽* 함수에 대한 것입니다.
 
 </aside>
 
-It might help to walk through the original example when resolving `x`:
+원래 예제를 통해 `x`를 확인할 때 도움이 될 수 있습니다:
 
-<img src="image/closures/recursion.png" alt="Tracing through a recursive call to resolveUpvalue()."/>
+<img src="image/closures/recursion.png" alt="resolveUpvalue()에 대한 재귀 호출을 통해 추적합니다."/>
 
-Note that the new call to `addUpvalue()` passes `false` for the `isLocal`
-parameter. Now you see that that flag controls whether the closure captures a
-local variable or an upvalue from the surrounding function.
+`addUpvalue()`에 대한 새로운 호출이 `isLocal` 매개변수에 `false`를 전달한다는 점에 유의하십시오. 이제 해당 플래그가 클로저가 지역 변수를 캡처하는지 또는 둘러싸는 함수에서 업밸류를 캡처하는지 제어한다는 것을 알 수 있습니다.
 
-By the time the compiler reaches the end of a function declaration, every
-variable reference has been resolved as either a local, an upvalue, or a global.
-Each upvalue may in turn capture a local variable from the surrounding function,
-or an upvalue in the case of transitive closures. We finally have enough data to
-emit bytecode which creates a closure at runtime that captures all of the
-correct variables.
+컴파일러가 함수 선언의 끝에 도달할 때까지, 모든 변수 참조는 지역, 업밸류 또는 전역으로 확인되었습니다. 각 업밸류는 차례로 둘러싸는 함수에서 지역 변수를 캡처하거나, 전이적 클로저의 경우 업밸류를 캡처할 수 있습니다. 마침내 런타임에 모든 올바른 변수를 캡처하는 클로저를 생성하는 바이트코드를 내보낼 만큼 충분한 데이터가 있습니다.
 
 ^code capture-upvalues (1 before, 1 after)
 
-The `OP_CLOSURE` instruction is unique in that it has a variably sized encoding.
-For each upvalue the closure captures, there are two single-byte operands. Each
-pair of operands specifies what that upvalue captures. If the first byte is one,
-it captures a local variable in the enclosing function. If zero, it captures one
-of the function's upvalues. The next byte is the local slot or upvalue index to
-capture.
+`OP_CLOSURE` 명령어는 가변 크기 인코딩을 가지고 있다는 점에서 독특합니다. 클로저가 캡처하는 각 업밸류에 대해, 두 개의 단일 바이트 피연산자가 있습니다. 각 피연산자 쌍은 해당 업밸류가 무엇을 캡처하는지 지정합니다. 첫 번째 바이트가 1이면, 둘러싸는 함수에서 지역 변수를 캡처합니다. 0이면, 함수의 업밸류 중 하나를 캡처합니다. 다음 바이트는 캡처할 지역 슬롯 또는 업밸류 인덱스입니다.
 
-This odd encoding means we need some bespoke support in the disassembly code
-for `OP_CLOSURE`.
+이 이상한 인코딩은 `OP_CLOSURE`에 대한 디스어셈블리 코드에 약간의 맞춤형 지원이 필요함을 의미합니다.
 
 ^code disassemble-upvalues (1 before, 1 after)
 
-For example, take this script:
+예를 들어, 이 스크립트를 보십시오:
 
 ```lox
 fun outer() {
@@ -752,8 +487,7 @@ fun outer() {
 }
 ```
 
-If we disassemble the instruction that creates the closure for `inner()`, it
-prints this:
+`inner()`에 대한 클로저를 생성하는 명령어를 디스어셈블하면, 다음과 같이 인쇄됩니다:
 
 ```text
 0004    9 OP_CLOSURE          2 <fn inner>
@@ -763,42 +497,27 @@ prints this:
 0012      |                     local 2
 ```
 
-We have two other, simpler instructions to add disassembler support for.
+디스어셈블러 지원을 추가할 다른, 더 간단한 명령어가 두 개 있습니다.
 
 ^code disassemble-upvalue-ops (2 before, 1 after)
 
-These both have a single-byte operand, so there's nothing exciting going on. We
-do need to add an include so the debug module can get to `AS_FUNCTION()`.
+이것들은 모두 단일 바이트 피연산자를 가지고 있으므로, 흥미로운 일이 없습니다. 디버그 모듈이 `AS_FUNCTION()`에 도달할 수 있도록 포함을 추가해야 합니다.
 
 ^code debug-include-object (1 before, 1 after)
 
-With that, our compiler is where we want it. For each function declaration, it
-outputs an `OP_CLOSURE` instruction followed by a series of operand byte pairs
-for each upvalue it needs to capture at runtime. It's time to hop over to that
-side of the VM and get things running.
+그것으로, 우리 컴파일러는 우리가 원하는 곳에 있습니다. 각 함수 선언에 대해, `OP_CLOSURE` 명령어를 출력하고, 그 뒤에 런타임에 캡처해야 하는 각 업밸류에 대한 일련의 피연산자 바이트 쌍이 옵니다. VM의 해당 측면으로 넘어가서 일을 시작할 시간입니다.
 
-## Upvalue Objects
+## 업밸류 객체
 
-Each `OP_CLOSURE` instruction is now followed by the series of bytes that
-specify the upvalues the ObjClosure should own. Before we process those
-operands, we need a runtime representation for upvalues.
+각 `OP_CLOSURE` 명령어 뒤에는 ObjClosure가 소유해야 하는 업밸류를 지정하는 일련의 바이트가 옵니다. 해당 피연산자를 처리하기 전에, 업밸류에 대한 런타임 표현이 필요합니다.
 
 ^code obj-upvalue
 
-We know upvalues must manage closed-over variables that no longer live on the
-stack, which implies some amount of dynamic allocation. The easiest way to do
-that in our VM is by building on the object system we already have. That way,
-when we implement a garbage collector in [the next chapter][gc], the GC can
-manage memory for upvalues too.
+업밸류가 더 이상 스택에 없는 닫힌 변수를 관리해야 한다는 것을 알고 있으며, 이는 어느 정도의 동적 할당을 의미합니다. 우리 VM에서 그렇게 하는 가장 쉬운 방법은 이미 가지고 있는 객체 시스템을 기반으로 구축하는 것입니다. 그렇게 하면, [다음 장][gc]에서 가비지 수집기를 구현할 때, GC가 업밸류에 대한 메모리도 관리할 수 있습니다.
 
 [gc]: garbage-collection.html
 
-Thus, our runtime upvalue structure is an ObjUpvalue with the typical Obj header
-field. Following that is a `location` field that points to the closed-over
-variable. Note that this is a *pointer* to a Value, not a Value itself. It's a
-reference to a *variable*, not a *value*. This is important because it means
-that when we assign to the variable the upvalue captures, we're assigning to the
-actual variable, not a copy. For example:
+따라서, 우리 런타임 업밸류 구조는 일반적인 Obj 헤더 필드가 있는 ObjUpvalue입니다. 그 뒤에는 닫힌 변수를 가리키는 `location` 필드가 있습니다. 이것은 Value 자체가 아니라 Value에 대한 *포인터*라는 점에 유의하십시오. *값*이 아니라 *변수*에 대한 참조입니다. 이것은 업밸류가 캡처하는 변수에 할당할 때, 복사본이 아니라 실제 변수에 할당하고 있음을 의미하기 때문에 중요합니다. 예를 들어:
 
 ```lox
 fun outer() {
@@ -812,153 +531,95 @@ fun outer() {
 outer();
 ```
 
-This program should print "assigned" even though the closure assigns to `x` and
-the surrounding function accesses it.
+이 프로그램은 클로저가 `x`에 할당하고 둘러싸는 함수가 그것에 액세스하더라도 "assigned"를 인쇄해야 합니다.
 
-Because upvalues are objects, we've got all the usual object machinery, starting
-with a constructor-like function:
+업밸류는 객체이므로, 생성자 같은 함수부터 시작하여 일반적인 모든 객체 기계 장치가 있습니다:
 
 ^code new-upvalue-h (1 before, 1 after)
 
-It takes the address of the slot where the closed-over variable lives. Here is
-the implementation:
+닫힌 변수가 있는 슬롯의 주소를 사용합니다. 구현은 다음과 같습니다:
 
 ^code new-upvalue
 
-We simply initialize the object and store the pointer. That requires a new
-object type.
+단순히 객체를 초기화하고 포인터를 저장합니다. 새로운 객체 유형이 필요합니다.
 
 ^code obj-type-upvalue (1 before, 1 after)
 
-And on the back side, a destructor-like function:
+그리고 뒷면에는 소멸자 같은 함수가 있습니다:
 
 ^code free-upvalue (3 before, 1 after)
 
-Multiple closures can close over the same variable, so ObjUpvalue does not own
-the variable it references. Thus, the only thing to free is the ObjUpvalue
-itself.
+여러 클로저가 동일한 변수를 닫을 수 있으므로, ObjUpvalue는 참조하는 변수를 소유하지 않습니다. 따라서, 해제할 유일한 것은 ObjUpvalue 자체입니다.
 
-And, finally, to print:
+그리고, 마지막으로, 인쇄하기 위해:
 
 ^code print-upvalue (3 before, 1 after)
 
-Printing isn't useful to end users. Upvalues are objects only so that we can
-take advantage of the VM's memory management. They aren't first-class values
-that a Lox user can directly access in a program. So this code will never
-actually execute... but it keeps the compiler from yelling at us about an
-unhandled switch case, so here we are.
+인쇄는 최종 사용자에게 유용하지 않습니다. 업밸류는 VM의 메모리 관리를 활용할 수 있도록 하기 위해서만 객체입니다. Lox 사용자가 프로그램에서 직접 액세스할 수 있는 일급 값이 아닙니다. 그래서 이 코드는 실제로 실행되지 않을 것입니다... 하지만 컴파일러가 처리되지 않은 스위치 케이스에 대해 소리치는 것을 막아주므로, 여기 있습니다.
 
-### Upvalues in closures
+### 클로저의 업밸류
 
-When I first introduced upvalues, I said each closure has an array of them.
-We've finally worked our way back to implementing that.
+처음 업밸류를 소개했을 때, 각 클로저에는 그것들의 배열이 있다고 말했습니다. 마침내 그것을 구현하기 위해 돌아왔습니다.
 
 ^code upvalue-fields (1 before, 1 after)
 
-<span name="count">Different</span> closures may have different numbers of
-upvalues, so we need a dynamic array. The upvalues themselves are dynamically
-allocated too, so we end up with a double pointer -- a pointer to a dynamically
-allocated array of pointers to upvalues. We also store the number of elements in
-the array.
+<span name="count">다른</span> 클로저는 다른 수의 업밸류를 가질 수 있으므로, 동적 배열이 필요합니다. 업밸류 자체도 동적으로 할당되므로, 이중 포인터, 즉 업밸류에 대한 포인터의 동적으로 할당된 배열에 대한 포인터로 끝납니다. 또한 배열의 요소 수도 저장합니다.
 
 <aside name="count">
 
-Storing the upvalue count in the closure is redundant because the ObjFunction
-that the ObjClosure references also keeps that count. As usual, this weird code
-is to appease the GC. The collector may need to know an ObjClosure's upvalue
-array size after the closure's corresponding ObjFunction has already been freed.
+클로저에 업밸류 카운트를 저장하는 것은 ObjClosure가 참조하는 ObjFunction도 해당 카운트를 유지하기 때문에 중복됩니다. 평소와 같이, 이 이상한 코드는 GC를 달래기 위함입니다. 수집기는 클로저의 해당 ObjFunction이 이미 해제된 후에도 ObjClosure의 업밸류 배열 크기를 알아야 할 수 있습니다.
 
 </aside>
 
-When we create an ObjClosure, we allocate an upvalue array of the proper size,
-which we determined at compile time and stored in the ObjFunction.
+ObjClosure를 만들 때, 컴파일 타임에 결정하고 ObjFunction에 저장한 적절한 크기의 업밸류 배열을 할당합니다.
 
 ^code allocate-upvalue-array (1 before, 1 after)
 
-Before creating the closure object itself, we allocate the array of upvalues and
-initialize them all to `NULL`. This weird ceremony around memory is a careful
-dance to please the (forthcoming) garbage collection deities. It ensures the
-memory manager never sees uninitialized memory.
+클로저 객체 자체를 만들기 전에, 업밸류 배열을 할당하고 모두 `NULL`로 초기화합니다. 이 이상한 메모리 의식은 (다가오는) 가비지 수집 신들을 기쁘게 하기 위한 신중한 춤입니다. 메모리 관리자가 초기화되지 않은 메모리를 절대 보지 않도록 보장합니다.
 
-Then we store the array in the new closure, as well as copy the count over from
-the ObjFunction.
+그런 다음 새로운 클로저에 배열을 저장하고, ObjFunction에서 카운트를 복사합니다.
 
 ^code init-upvalue-fields (1 before, 1 after)
 
-When we free an ObjClosure, we also free the upvalue array.
+ObjClosure를 해제할 때, 업밸류 배열도 해제합니다.
 
 ^code free-upvalues (1 before, 1 after)
 
-ObjClosure does not own the ObjUpvalue objects themselves, but it does own *the
-array* containing pointers to those upvalues.
+ObjClosure는 ObjUpvalue 객체 자체를 소유하지 않지만, 해당 업밸류에 대한 포인터를 포함하는 *배열*은 소유합니다.
 
-We fill the upvalue array over in the interpreter when it creates a closure.
-This is where we walk through all of the operands after `OP_CLOSURE` to see what
-kind of upvalue each slot captures.
+인터프리터에서 클로저를 만들 때 업밸류 배열을 채웁니다. 이것이 `OP_CLOSURE` 뒤의 모든 피연산자를 걷어 각 슬롯이 어떤 종류의 업밸류를 캡처하는지 확인하는 곳입니다.
 
 ^code interpret-capture-upvalues (1 before, 1 after)
 
-This code is the magic moment when a closure comes to life. We iterate over each
-upvalue the closure expects. For each one, we read a pair of operand bytes. If
-the upvalue closes over a local variable in the enclosing function, we let
-`captureUpvalue()` do the work.
+이 코드는 클로저가 살아나는 마법의 순간입니다. 클로저가 기대하는 각 업밸류를 반복합니다. 각 업밸류에 대해, 한 쌍의 피연산자 바이트를 읽습니다. 업밸류가 둘러싸는 함수에서 지역 변수를 닫으면, `captureUpvalue()`가 작업을 하도록 합니다.
 
-Otherwise, we capture an upvalue from the surrounding function. An `OP_CLOSURE`
-instruction is emitted at the end of a function declaration. At the moment that
-we are executing that declaration, the *current* function is the surrounding
-one. That means the current function's closure is stored in the CallFrame at the
-top of the callstack. So, to grab an upvalue from the enclosing function, we can
-read it right from the `frame` local variable, which caches a reference to that
-CallFrame.
+그렇지 않으면, 둘러싸는 함수에서 업밸류를 캡처합니다. `OP_CLOSURE` 명령어는 함수 선언의 끝에서 내보내집니다. 해당 선언을 실행하는 순간, *현재* 함수는 둘러싸는 함수입니다. 즉, 현재 함수의 클로저는 호출 스택 맨 위의 CallFrame에 저장됩니다. 따라서, 둘러싸는 함수에서 업밸류를 잡으려면, 해당 CallFrame에 대한 참조를 캐시하는 `frame` 지역 변수에서 바로 읽을 수 있습니다.
 
-Closing over a local variable is more interesting. Most of the work happens in a
-separate function, but first we calculate the argument to pass to it. We need to
-grab a pointer to the captured local's slot in the surrounding function's stack
-window. That window begins at `frame->slots`, which points to slot zero. Adding
-`index` offsets that to the local slot we want to capture. We pass that pointer
-here:
+지역 변수를 닫는 것은 더 흥미롭습니다. 대부분의 작업은 별도의 함수에서 발생하지만, 먼저 그것에 전달할 인수를 계산합니다. 둘러싸는 함수의 스택 창에서 캡처된 지역 변수의 슬롯에 대한 포인터를 잡아야 합니다. 해당 창은 슬롯 0을 가리키는 `frame->slots`에서 시작합니다. `index`를 추가하면 캡처하려는 지역 슬롯으로 오프셋됩니다. 해당 포인터를 여기에 전달합니다:
 
 ^code capture-upvalue
 
-This seems a little silly. All it does is create a new ObjUpvalue that captures
-the given stack slot and returns it. Did we need a separate function for this?
-Well, no, not *yet*. But you know we are going to end up sticking more code in
-here.
+이것은 약간 어리석어 보입니다. 그것이 하는 일은 주어진 스택 슬롯을 캡처하는 새로운 ObjUpvalue를 만들고 반환하는 것뿐입니다. 이것을 위해 별도의 함수가 필요했습니까? 음, 아니요, *아직은* 아닙니다. 하지만 결국 여기에 더 많은 코드를 넣게 될 것이라는 것을 알고 있습니다.
 
-First, let's wrap up what we're working on. Back in the interpreter code for
-handling `OP_CLOSURE`, we eventually finish iterating through the upvalue
-array and initialize each one. When that completes, we have a new closure with
-an array full of upvalues pointing to variables.
+먼저, 작업 중인 것을 마무리합시다. `OP_CLOSURE`를 처리하기 위한 인터프리터 코드로 돌아가서, 결국 업밸류 배열을 반복하고 각각을 초기화하는 것을 마칩니다. 그것이 완료되면, 변수를 가리키는 업밸류로 가득 찬 배열이 있는 새로운 클로저가 있습니다.
 
-With that in hand, we can implement the instructions that work with those
-upvalues.
+그것으로, 해당 업밸류로 작업하는 명령어를 구현할 수 있습니다.
 
 ^code interpret-get-upvalue (1 before, 1 after)
 
-The operand is the index into the current function's upvalue array. So we simply
-look up the corresponding upvalue and dereference its location pointer to read
-the value in that slot. Setting a variable is similar.
+피연산자는 현재 함수의 업밸류 배열에 대한 인덱스입니다. 그래서 단순히 해당 업밸류를 조회하고 해당 슬롯의 값을 읽기 위해 위치 포인터를 역참조합니다. 변수를 설정하는 것도 비슷합니다.
 
 ^code interpret-set-upvalue (1 before, 1 after)
 
-We <span name="assign">take</span> the value on top of the stack and store it
-into the slot pointed to by the chosen upvalue. Just as with the instructions
-for local variables, it's important that these instructions are fast. User
-programs are constantly reading and writing variables, so if that's slow,
-everything is slow. And, as usual, the way we make them fast is by keeping them
-simple. These two new instructions are pretty good: no control flow, no complex
-arithmetic, just a couple of pointer indirections and a `push()`.
+스택 맨 위에서 값을 <span name="assign">가져와</span> 선택한 업밸류가 가리키는 슬롯에 저장합니다. 지역 변수에 대한 명령어와 마찬가지로, 이러한 명령어가 빠르다는 것이 중요합니다. 사용자 프로그램은 끊임없이 변수를 읽고 쓰므로, 그것이 느리면 모든 것이 느립니다. 그리고, 평소와 같이, 그것들을 빠르게 만드는 방법은 단순하게 유지하는 것입니다. 이 두 개의 새로운 명령어는 꽤 좋습니다: 제어 흐름 없음, 복잡한 산술 없음, 단지 몇 개의 포인터 간접 참조와 `push()`뿐입니다.
 
 <aside name="assign">
 
-The set instruction doesn't *pop* the value from the stack because, remember,
-assignment is an expression in Lox. So the result of the assignment -- the
-assigned value -- needs to remain on the stack for the surrounding expression.
+set 명령어는 스택에서 값을 *팝*하지 않습니다. 왜냐하면, 기억하십시오, Lox에서 할당은 표현식이기 때문입니다. 그래서 할당의 결과, 즉 할당된 값은 주변 표현식을 위해 스택에 남아 있어야 합니다.
 
 </aside>
 
-This is a milestone. As long as all of the variables remain on the stack, we
-have working closures. Try this:
+이것은 이정표입니다. 모든 변수가 스택에 남아 있는 한, 작동하는 클로저가 있습니다. 시도해 보십시오:
 
 ```lox
 fun outer() {
@@ -971,13 +632,11 @@ fun outer() {
 outer();
 ```
 
-Run this, and it correctly prints "outside".
+이것을 실행하면, 올바르게 "outside"를 인쇄합니다.
 
-## Closed Upvalues
+## 닫힌 업밸류
 
-Of course, a key feature of closures is that they hold on to the variable as
-long as needed, even after the function that declares the variable has returned.
-Here's another example that *should* work:
+물론, 클로저의 핵심 기능은 변수가 선언된 함수가 반환된 후에도 필요한 만큼 변수를 유지한다는 것입니다. *작동해야* 하는 또 다른 예는 다음과 같습니다:
 
 ```lox
 fun outer() {
@@ -993,23 +652,16 @@ var closure = outer();
 closure();
 ```
 
-But if you run it right now... who knows what it does? At runtime, it will end
-up reading from a stack slot that no longer contains the closed-over variable.
-Like I've mentioned a few times, the crux of the issue is that variables in
-closures don't have stack semantics. That means we've got to hoist them off the
-stack when the function where they were declared returns. This final section of
-the chapter does that.
+하지만 지금 실행하면... 무엇을 하는지 누가 알겠습니까? 런타임에, 더 이상 닫힌 변수를 포함하지 않는 스택 슬롯에서 읽게 될 것입니다. 몇 번 언급했듯이, 문제의 핵심은 클로저의 변수가 스택 의미를 가지고 있지 않다는 것입니다. 즉, 선언된 함수가 반환될 때 스택에서 그것들을 들어 올려야 합니다. 이 장의 마지막 섹션이 그것을 합니다.
 
-### Values and variables
+### 값과 변수
 
-Before we get to writing code, I want to dig into an important semantic point.
-Does a closure close over a *value* or a *variable?* This isn't purely an <span
-name="academic">academic</span> question. I'm not just splitting hairs.
-Consider:
+코드를 작성하기 전에, 중요한 의미론적 요점을 파고들고 싶습니다. 클로저는 *값*을 닫습니까, 아니면 *변수*를 닫습니까? 이것은 순전히 <span
+name="academic">학문적인</span> 질문이 아닙니다. 저는 단지 머리카락을 쪼개는 것이 아닙니다. 다음을 고려하십시오:
 
 <aside name="academic">
 
-If Lox didn't allow assignment, it *would* be an academic question.
+Lox가 할당을 허용하지 않았다면, 그것은 학문적인 질문일 것입니다.
 
 </aside>
 
@@ -1032,227 +684,132 @@ globalSet();
 globalGet();
 ```
 
-The outer `main()` function creates two closures and stores them in <span
-name="global">global</span> variables so that they outlive the execution of
-`main()` itself. Both of those closures capture the same variable. The first
-closure assigns a new value to it and the second closure reads the variable.
+외부 `main()` 함수는 두 개의 클로저를 만들고 <span
+name="global">전역</span> 변수에 저장하여 `main()` 자체의 실행보다 오래 살도록 합니다. 두 클로저 모두 동일한 변수를 캡처합니다. 첫 번째 클로저는 새로운 값을 할당하고, 두 번째 클로저는 변수를 읽습니다.
 
 <aside name="global">
 
-The fact that I'm using a couple of global variables isn't significant. I needed
-some way to return two values from a function, and without any kind of
-collection type in Lox, my options were limited.
+제가 몇 개의 전역 변수를 사용하고 있다는 사실은 중요하지 않습니다. 함수에서 두 개의 값을 반환할 방법이 필요했고, Lox에 어떤 종류의 컬렉션 유형도 없었기 때문에, 제 옵션은 제한적이었습니다.
 
 </aside>
 
-What does the call to `globalGet()` print? If closures capture *values* then
-each closure gets its own copy of `a` with the value that `a` had at the point
-in time that the closure's function declaration executed. The call to
-`globalSet()` will modify `set()`'s copy of `a`, but `get()`'s copy will be
-unaffected. Thus, the call to `globalGet()` will print "initial".
+`globalGet()` 호출은 무엇을 인쇄합니까? 클로저가 *값*을 캡처하면, 각 클로저는 클로저의 함수 선언이 실행된 시점의 `a` 값을 가진 자체 복사본을 얻습니다. `globalSet()` 호출은 `set()`의 `a` 복사본을 수정하지만, `get()`의 복사본은 영향을 받지 않습니다. 따라서, `globalGet()` 호출은 "initial"을 인쇄할 것입니다.
 
-If closures close over variables, then `get()` and `set()` will both capture --
-reference -- the *same mutable variable*. When `set()` changes `a`, it changes
-the same `a` that `get()` reads from. There is only one `a`. That, in turn,
-implies the call to `globalGet()` will print "updated".
+클로저가 변수를 닫으면, `get()`과 `set()`은 모두 동일한 가변 변수를 캡처, 즉 참조할 것입니다. `set()`이 `a`를 변경하면, `get()`이 읽는 동일한 `a`를 변경합니다. `a`는 하나뿐입니다. 그것은 차례로 `globalGet()` 호출이 "updated"를 인쇄할 것임을 의미합니다.
 
-Which is it? The answer for Lox and most other languages I know with closures is
-the latter. Closures capture variables. You can think of them as capturing *the
-place the value lives*. This is important to keep in mind as we deal with
-closed-over variables that are no longer on the stack. When a variable moves to
-the heap, we need to ensure that all closures capturing that variable retain a
-reference to its *one* new location. That way, when the variable is mutated, all
-closures see the change.
+어느 것입니까? Lox와 제가 아는 대부분의 다른 클로저가 있는 언어에 대한 대답은 후자입니다. 클로저는 변수를 캡처합니다. 값이 있는 *장소*를 캡처한다고 생각할 수 있습니다. 이것은 스택에서 더 이상 없는 닫힌 변수를 다룰 때 명심해야 할 중요한 점입니다. 변수가 힙으로 이동할 때, 해당 변수를 캡처하는 모든 클로저가 *하나의* 새로운 위치에 대한 참조를 유지하도록 해야 합니다. 그렇게 하면, 변수가 변경될 때, 모든 클로저가 변경 사항을 봅니다.
 
-### Closing upvalues
+### 업밸류 닫기
 
-We know that local variables always start out on the stack. This is faster, and
-lets our single-pass compiler emit code before it discovers the variable has
-been captured. We also know that closed-over variables need to move to the heap
-if the closure outlives the function where the captured variable is declared.
+지역 변수는 항상 스택에서 시작한다는 것을 알고 있습니다. 이것은 더 빠르며, 단일 패스 컴파일러가 변수가 캡처되었음을 발견하기 전에 코드를 내보낼 수 있게 해줍니다. 또한 닫힌 변수는 캡처된 변수가 선언된 함수보다 오래 살면 힙으로 이동해야 한다는 것도 알고 있습니다.
 
-Following Lua, we'll use **open upvalue** to refer to an upvalue that points to
-a local variable still on the stack. When a variable moves to the heap, we are
-*closing* the upvalue and the result is, naturally, a **closed upvalue**. The
-two questions we need to answer are:
+루아를 따라, 스택에 여전히 있는 지역 변수를 가리키는 업밸류를 **열린 업밸류**라고 부를 것입니다. 변수가 힙으로 이동하면, 업밸류를 *닫고* 있으며, 결과는 당연히 **닫힌 업밸류**입니다. 우리가 답해야 할 두 가지 질문은 다음과 같습니다:
 
-1.  Where on the heap does the closed-over variable go?
+1.  닫힌 변수는 힙의 어디로 갑니까?
 
-2.  When do we close the upvalue?
+2.  언제 업밸류를 닫습니까?
 
-The answer to the first question is easy. We already have a convenient object on
-the heap that represents a reference to a variable -- ObjUpvalue itself. The
-closed-over variable will move into a new field right inside the ObjUpvalue
-struct. That way we don't need to do any additional heap allocation to close an
-upvalue.
+첫 번째 질문에 대한 답은 쉽습니다. 이미 변수에 대한 참조를 나타내는 힙에 편리한 객체, 즉 ObjUpvalue 자체가 있습니다. 닫힌 변수는 ObjUpvalue 구조체 내의 새로운 필드로 바로 이동할 것입니다. 그렇게 하면 업밸류를 닫기 위해 추가 힙 할당을 할 필요가 없습니다.
 
-The second question is straightforward too. As long as the variable is on the
-stack, there may be code that refers to it there, and that code must work
-correctly. So the logical time to hoist the variable to the heap is as late as
-possible. If we move the local variable right when it goes out of scope, we are
-certain that no code after that point will try to access it from the stack.
-<span name="after">After</span> the variable is out of scope, the compiler will
-have reported an error if any code tried to use it.
+두 번째 질문도 간단합니다. 변수가 스택에 있는 한, 그것을 참조하는 코드가 있을 수 있으며, 해당 코드는 올바르게 작동해야 합니다. 따라서 변수를 힙으로 올리는 논리적인 시간은 가능한 한 늦게입니다. 지역 변수가 범위를 벗어날 때 바로 이동하면, 그 이후의 어떤 코드도 스택에서 액세스하려고 시도하지 않을 것이라고 확신합니다. 변수가 범위를 벗어난 <span name="after">후</span>, 코드가 그것을 사용하려고 시도하면 컴파일러가 오류를 보고했을 것입니다.
 
 <aside name="after">
 
-By "after" here, I mean in the lexical or textual sense -- code past the `}`
-for the block containing the declaration of the closed-over variable.
+여기서 "후"는 어휘적 또는 텍스트적 의미에서, 닫힌 변수의 선언을 포함하는 블록에 대한 `}` 뒤의 코드를 의미합니다.
 
 </aside>
 
-The compiler already emits an `OP_POP` instruction when a local variable goes
-out of scope. If a variable is captured by a closure, we will instead emit a
-different instruction to hoist that variable out of the stack and into its
-corresponding upvalue. To do that, the compiler needs to know which <span
-name="param">locals</span> are closed over.
+컴파일러는 지역 변수가 범위를 벗어날 때 이미 `OP_POP` 명령어를 내보냅니다. 변수가 클로저에 의해 캡처되면, 대신 해당 변수를 스택에서 꺼내 해당 업밸류로 올리는 다른 명령어를 내보낼 것입니다. 그렇게 하려면, 컴파일러는 어떤 <span
+name="param">지역 변수</span>가 닫혔는지 알아야 합니다.
 
 <aside name="param">
 
-The compiler doesn't pop parameters and locals declared immediately inside the
-body of a function. We'll handle those too, in the runtime.
+컴파일러는 함수 본문 내에서 즉시 선언된 매개변수 및 지역 변수를 팝하지 않습니다. 런타임에 그것들도 처리할 것입니다.
 
 </aside>
 
-The compiler already maintains an array of Upvalue structs for each local
-variable in the function to track exactly that state. That array is good for
-answering "Which variables does this closure use?" But it's poorly suited for
-answering, "Does *any* function capture this local variable?" In particular,
-once the Compiler for some closure has finished, the Compiler for the enclosing
-function whose variable has been captured no longer has access to any of the
-upvalue state.
+컴파일러는 이미 각 지역 변수에 대해 Upvalue 구조체 배열을 유지하여 해당 상태를 정확하게 추적합니다. 해당 배열은 "이 클로저가 어떤 변수를 사용하는가?"에 답하는 데는 좋지만, "*어떤* 함수가 이 지역 변수를 캡처하는가?"에 답하는 데는 적합하지 않습니다. 특히, 일부 클로저에 대한 Compiler가 완료되면, 변수가 캡처된 둘러싸는 함수의 Compiler는 더 이상 업밸류 상태에 액세스할 수 없습니다.
 
-In other words, the compiler maintains pointers from upvalues to the locals they
-capture, but not in the other direction. So we first need to add some extra
-tracking inside the existing Local struct so that we can tell if a given local
-is captured by a closure.
+즉, 컴파일러는 업밸류에서 캡처하는 지역 변수로의 포인터를 유지하지만, 다른 방향으로는 그렇지 않습니다. 그래서 먼저, 주어진 지역 변수가 클로저에 의해 캡처되었는지 여부를 알 수 있도록 기존 Local 구조체 내에 일부 추가 추적을 추가해야 합니다.
 
 ^code is-captured-field (1 before, 1 after)
 
-This field is `true` if the local is captured by any later nested function
-declaration. Initially, all locals are not captured.
+이 필드는 지역 변수가 나중에 중첩된 함수 선언에 의해 캡처되면 `true`입니다. 처음에는, 모든 지역 변수는 캡처되지 않습니다.
 
 ^code init-is-captured (1 before, 1 after)
 
-<span name="zero">Likewise</span>, the special "slot zero local" that the
-compiler implicitly declares is not captured.
+<span name="zero">마찬가지로</span>, 컴파일러가 암시적으로 선언하는 특수 "슬롯 0 지역 변수"는 캡처되지 않습니다.
 
 <aside name="zero">
 
-Later in the book, it *will* become possible for a user to capture this
-variable. Just building some anticipation here.
+나중에 책에서, 사용자가 이 변수를 캡처하는 것이 *가능*해질 것입니다. 단지 여기서 약간의 기대를 쌓고 있을 뿐입니다.
 
 </aside>
 
 ^code init-zero-local-is-captured (1 before, 1 after)
 
-When resolving an identifier, if we end up creating an upvalue for a local
-variable, we mark it as captured.
+식별자를 확인할 때, 지역 변수에 대한 업밸류를 생성하게 되면, 캡처된 것으로 표시합니다.
 
 ^code mark-local-captured (1 before, 1 after)
 
-Now, at the end of a block scope when the compiler emits code to free the stack
-slots for the locals, we can tell which ones need to get hoisted onto the heap.
-We'll use a new instruction for that.
+이제, 블록 범위의 끝에서 컴파일러가 지역 변수에 대한 스택 슬롯을 해제하는 코드를 내보낼 때, 어떤 것이 힙으로 올려져야 하는지 알 수 있습니다. 그것을 위해 새로운 명령어를 사용할 것입니다.
 
 ^code end-scope (3 before, 2 after)
 
-The instruction requires no operand. We know that the variable will always be
-right on top of the stack at the point that this instruction executes. We
-declare the instruction.
+명령어에는 피연산자가 필요하지 않습니다. 이 명령어가 실행되는 시점에 변수가 항상 스택 맨 위에 있을 것이라는 것을 알고 있습니다. 명령어를 선언합니다.
 
 ^code close-upvalue-op (1 before, 1 after)
 
-And add trivial disassembler support for it:
+그리고 사소한 디스어셈블러 지원을 추가합니다:
 
 ^code disassemble-close-upvalue (1 before, 1 after)
 
-Excellent. Now the generated bytecode tells the runtime exactly when each
-captured local variable must move to the heap. Better, it does so only for the
-locals that *are* used by a closure and need this special treatment. This aligns
-with our general performance goal that we want users to pay only for
-functionality that they use. Variables that aren't used by closures live and die
-entirely on the stack just as they did before.
+훌륭합니다. 이제 생성된 바이트코드는 런타임에 각 캡처된 지역 변수가 언제 힙으로 이동해야 하는지 정확하게 알려줍니다. 더 좋은 점은, 클로저에 의해 *사용되는* 지역 변수에 대해서만 이 특별한 처리를 한다는 것입니다. 이것은 사용자가 사용하는 기능에 대해서만 비용을 지불하기를 원하는 우리의 일반적인 성능 목표와 일치합니다. 클로저에 의해 사용되지 않는 변수는 이전과 같이 스택에서만 살고 죽습니다.
 
-### Tracking open upvalues
+### 열린 업밸류 추적
 
-Let's move over to the runtime side. Before we can interpret `OP_CLOSE_UPVALUE`
-instructions, we have an issue to resolve. Earlier, when I talked about whether
-closures capture variables or values, I said it was important that if multiple
-closures access the same variable that they end up with a reference to the
-exact same storage location in memory. That way if one closure writes to the
-variable, the other closure sees the change.
+런타임 측면으로 넘어갑시다. `OP_CLOSE_UPVALUE` 명령어를 해석하기 전에, 해결해야 할 문제가 있습니다. 이전에, 클로저가 변수를 캡처하는지 값을 캡처하는지에 대해 이야기했을 때, 여러 클로저가 동일한 변수에 액세스하면 메모리에서 정확히 동일한 저장 위치에 대한 참조로 끝나야 한다는 것이 중요하다고 말했습니다.
 
-Right now, if two closures capture the same <span name="indirect">local</span>
-variable, the VM creates a separate Upvalue for each one. The necessary sharing
-is missing. When we move the variable off the stack, if we move it into only one
-of the upvalues, the other upvalue will have an orphaned value.
+지금은, 두 클로저가 동일한 <span name="indirect">지역</span> 변수를 캡처하면, VM은 각각에 대해 별도의 Upvalue를 만듭니다. 필요한 공유가 없습니다. 변수를 스택에서 이동할 때, 업밸류 중 하나에만 이동하면, 다른 업밸류는 고아 값을 갖게 됩니다.
 
 <aside name="indirect">
 
-The VM *does* share upvalues if one closure captures an *upvalue* from a
-surrounding function. The nested case works correctly. But if two *sibling*
-closures capture the same local variable, they each create a separate
-ObjUpvalue.
+VM은 클로저가 둘러싸는 함수에서 *업밸류*를 캡처하면 업밸류를 *공유*합니다. 중첩된 경우는 올바르게 작동합니다. 하지만 두 *형제* 클로저가 동일한 지역 변수를 캡처하면, 각각 별도의 ObjUpvalue를 만듭니다.
 
 </aside>
 
-To fix that, whenever the VM needs an upvalue that captures a particular local
-variable slot, we will first search for an existing upvalue pointing to that
-slot. If found, we reuse that. The challenge is that all of the previously
-created upvalues are squirreled away inside the upvalue arrays of the various
-closures. Those closures could be anywhere in the VM's memory.
+이것을 수정하기 위해, VM이 특정 지역 변수 슬롯을 캡처하는 업밸류가 필요할 때마다, 먼저 해당 슬롯을 가리키는 기존 업밸류를 검색할 것입니다. 찾으면, 그것을 재사용합니다. 과제는 이전에 생성된 모든 업밸류가 다양한 클로저의 업밸류 배열 내에 숨겨져 있다는 것입니다. 해당 클로저는 VM의 메모리 어디에나 있을 수 있습니다.
 
-The first step is to give the VM its own list of all open upvalues that point to
-variables still on the stack. Searching a list each time the VM needs an upvalue
-sounds like it might be slow, but in practice, it's not bad. The number of
-variables on the stack that actually get closed over tends to be small. And
-function declarations that <span name="create">create</span> closures are rarely
-on performance critical execution paths in the user's program.
+첫 번째 단계는 VM에 스택에 여전히 있는 변수를 가리키는 모든 열린 업밸류의 자체 목록을 제공하는 것입니다. VM이 업밸류가 필요할 때마다 목록을 검색하는 것은 느리게 들릴 수 있지만, 실제로는 나쁘지 않습니다. 실제로 닫히는 스택의 변수 수는 적은 경향이 있습니다. 그리고 클로저를 <span name="create">생성</span>하는 함수 선언은 사용자 프로그램의 성능에 중요한 실행 경로에 거의 없습니다.
 
 <aside name="create">
 
-Closures are frequently *invoked* inside hot loops. Think about the closures
-passed to typical higher-order functions on collections like [`map()`][map] and
-[`filter()`][filter]. That should be fast. But the function declaration that
-*creates* the closure happens only once and is usually outside of the loop.
+클로저는 핫 루프 내에서 자주 *호출*됩니다. [`map()`][map] 및 [`filter()`][filter]와 같은 컬렉션에 대한 일반적인 고차 함수에 전달되는 클로저를 생각해 보십시오. 그것은 빨라야 합니다. 하지만 클로저를 *생성*하는 함수 선언은 한 번만 발생하며 보통 루프 외부에 있습니다.
 
 [map]: https://en.wikipedia.org/wiki/Map_(higher-order_function)
 [filter]: https://en.wikipedia.org/wiki/Filter_(higher-order_function)
 
 </aside>
 
-Even better, we can order the list of open upvalues by the stack slot index they
-point to. The common case is that a slot has *not* already been captured --
-sharing variables between closures is uncommon -- and closures tend to capture
-locals near the top of the stack. If we store the open upvalue array in stack
-slot order, as soon as we step past the slot where the local we're capturing
-lives, we know it won't be found. When that local is near the top of the stack,
-we can exit the loop pretty early.
+더 좋은 점은, 열린 업밸류 목록을 가리키는 스택 슬롯 인덱스 순서로 정렬할 수 있다는 것입니다. 일반적인 경우는 슬롯이 아직 캡처되지 않았다는 것입니다. 클로저 간에 변수를 공유하는 것은 드뭅니다. 그리고 클로저는 스택 맨 위 근처의 지역 변수를 캡처하는 경향이 있습니다. 열린 업밸류 배열을 스택 슬롯 순서로 저장하면, 캡처하는 지역 변수가 있는 슬롯을 지나자마자 찾을 수 없다는 것을 알고 루프를 꽤 일찍 종료할 수 있습니다.
 
-Maintaining a sorted list requires inserting elements in the middle efficiently.
-That suggests using a linked list instead of a dynamic array. Since we defined
-the ObjUpvalue struct ourselves, the easiest implementation is an intrusive list
-that puts the next pointer right inside the ObjUpvalue struct itself.
+정렬된 목록을 유지하려면 중간에 요소를 효율적으로 삽입해야 합니다. 그것은 동적 배열 대신 연결 리스트를 사용하는 것을 제안합니다. ObjUpvalue 구조체를 직접 정의했으므로, 가장 쉬운 구현은 다음 포인터를 ObjUpvalue 구조체 자체에 바로 넣는 침입 리스트입니다.
 
 ^code next-field (1 before, 1 after)
 
-When we allocate an upvalue, it is not attached to any list yet so the link is
-`NULL`.
+업밸류를 할당할 때, 아직 어떤 리스트에도 연결되어 있지 않으므로 링크는 `NULL`입니다.
 
 ^code init-next (1 before, 1 after)
 
-The VM owns the list, so the head pointer goes right inside the main VM struct.
+VM은 리스트를 소유하므로, 헤드 포인터는 주 VM 구조체에 바로 들어갑니다.
 
 ^code open-upvalues-field (1 before, 1 after)
 
-The list starts out empty.
+리스트는 처음에는 비어 있습니다.
 
 ^code init-open-upvalues (1 before, 1 after)
 
-Starting with the first upvalue pointed to by the VM, each open upvalue points
-to the next open upvalue that references a local variable farther down the
-stack. This script, for example,
+VM이 가리키는 첫 번째 업밸류부터 시작하여, 각 열린 업밸류는 스택에서 더 아래에 있는 지역 변수를 참조하는 다음 열린 업밸류를 가리킵니다. 예를 들어, 이 스크립트는,
 
 ```lox
 {
@@ -1271,228 +828,125 @@ stack. This script, for example,
 }
 ```
 
-should produce a series of linked upvalues like so:
+다음과 같은 연결된 업밸류 시리즈를 생성해야 합니다:
 
-<img src="image/closures/linked-list.png" alt="Three upvalues in a linked list."/>
+<img src="image/closures/linked-list.png" alt="연결 리스트에 있는 세 개의 업밸류."/>
 
-Whenever we close over a local variable, before creating a new upvalue, we look
-for an existing one in the list.
+지역 변수를 닫을 때마다, 새로운 업밸류를 만들기 전에, 목록에서 기존 업밸류를 찾습니다.
 
 ^code look-for-existing-upvalue (1 before, 1 after)
 
-We start at the <span name="head">head</span> of the list, which is the upvalue
-closest to the top of the stack. We walk through the list, using a little
-pointer comparison to iterate past every upvalue pointing to slots above the one
-we're looking for. While we do that, we keep track of the preceding upvalue on
-the list. We'll need to update that node's `next` pointer if we end up inserting
-a node after it.
+스택 맨 위에 가장 가까운 업밸류인 리스트의 <span name="head">헤드</span>에서 시작합니다. 리스트를 걷고, 작은 포인터 비교를 사용하여 우리가 찾고 있는 슬롯 위의 슬롯을 가리키는 모든 업밸류를 지나 반복합니다. 그렇게 하는 동안, 리스트의 이전 업밸류를 계속 추적합니다. 나중에 그 뒤에 노드를 삽입하게 되면 해당 노드의 `next` 포인터를 업데이트해야 합니다.
 
 <aside name="head">
 
-It's a singly linked list. It's not like we have any other choice than to start
-at the head and go forward from there.
+단일 연결 리스트입니다. 헤드에서 시작하여 앞으로 나아가는 것 외에는 다른 선택의 여지가 없습니다.
 
 </aside>
 
-There are three reasons we can exit the loop:
+루프를 종료하는 세 가지 이유가 있습니다:
 
-1.  **The local slot we stopped at *is* the slot we're looking for.** We found
-    an existing upvalue capturing the variable, so we reuse that upvalue.
+1.  **우리가 멈춘 지역 슬롯은 우리가 찾고 있는 슬롯입니다.** 변수를 캡처하는 기존 업밸류를 찾았으므로, 해당 업밸류를 재사용합니다.
 
-2.  **We ran out of upvalues to search.** When `upvalue` is `NULL`, it means
-    every open upvalue in the list points to locals above the slot we're looking
-    for, or (more likely) the upvalue list is empty. Either way, we didn't find
-    an upvalue for our slot.
+2.  **검색할 업밸류가 부족했습니다.** `upvalue`가 `NULL`이면, 목록의 모든 열린 업밸류가 우리가 찾고 있는 슬롯 위의 지역 변수를 가리키거나, (더 가능성이 높은) 업밸류 목록이 비어 있음을 의미합니다. 어느 쪽이든, 우리 슬롯에 대한 업밸류를 찾지 못했습니다.
 
-3.  **We found an upvalue whose local slot is *below* the one we're looking
-    for.** Since the list is sorted, that means we've gone past the slot we are
-    closing over, and thus there must not be an existing upvalue for it.
+3.  **우리가 찾고 있는 것 *아래*에 있는 지역 슬롯을 가진 업밸류를 찾았습니다.** 목록이 정렬되어 있으므로, 우리가 닫고 있는 슬롯을 지나갔다는 것을 의미하며, 따라서 그것에 대한 기존 업밸류가 없어야 합니다.
 
-In the first case, we're done and we've returned. Otherwise, we create a new
-upvalue for our local slot and insert it into the list at the right location.
+첫 번째 경우, 끝났고 반환했습니다. 그렇지 않으면, 우리 지역 슬롯에 대한 새로운 업밸류를 만들고 올바른 위치에 목록에 삽입합니다.
 
 ^code insert-upvalue-in-list (1 before, 1 after)
 
-The current incarnation of this function already creates the upvalue, so we only
-need to add code to insert the upvalue into the list. We exited the list
-traversal by either going past the end of the list, or by stopping on the first
-upvalue whose stack slot is below the one we're looking for. In either case,
-that means we need to insert the new upvalue *before* the object pointed at by
-`upvalue` (which may be `NULL` if we hit the end of the list).
+이 함수의 현재 화신은 이미 업밸류를 생성하므로, 업밸류를 목록에 삽입하는 코드만 추가하면 됩니다. 리스트의 끝을 지나거나, 우리가 찾고 있는 것 아래에 있는 첫 번째 업밸류에서 멈춤으로써 리스트 순회를 종료했습니다. 어느 경우든, `upvalue`가 가리키는 객체(리스트의 끝에 도달하면 `NULL`일 수 있음) *전에* 새로운 업밸류를 삽입해야 함을 의미합니다.
 
-As you may have learned in Data Structures 101, to insert a node into a linked
-list, you set the `next` pointer of the previous node to point to your new one.
-We have been conveniently keeping track of that preceding node as we walked the
-list. We also need to handle the <span name="double">special</span> case where
-we are inserting a new upvalue at the head of the list, in which case the "next"
-pointer is the VM's head pointer.
+데이터 구조 101에서 배웠을 수 있듯이, 연결 리스트에 노드를 삽입하려면, 이전 노드의 `next` 포인터를 새로운 노드를 가리키도록 설정합니다. 리스트를 걷는 동안 편리하게 해당 이전 노드를 추적해 왔습니다. 또한 리스트의 헤드에 새로운 업밸류를 삽입하는 <span name="double">특별한</span> 경우도 처리해야 하며, 그 경우 "next" 포인터는 VM의 헤드 포인터입니다.
 
 <aside name="double">
 
-There is a shorter implementation that handles updating either the head pointer
-or the previous upvalue's `next` pointer uniformly by using a pointer to a
-pointer, but that kind of code confuses almost everyone who hasn't reached some
-Zen master level of pointer expertise. I went with the basic `if` statement
-approach.
+헤드 포인터 또는 이전 업밸류의 `next` 포인터를 균일하게 업데이트하는 더 짧은 구현이 있습니다. 포인터에 대한 포인터를 사용하여. 하지만 그런 종류의 코드는 포인터 전문 지식의 어떤 선사 수준에 도달하지 않은 거의 모든 사람을 혼란스럽게 합니다. 저는 기본적인 `if` 문 접근 방식을 사용했습니다.
 
 </aside>
 
-With this updated function, the VM now ensures that there is only ever a single
-ObjUpvalue for any given local slot. If two closures capture the same variable,
-they will get the same upvalue. We're ready to move those upvalues off the
-stack now.
+이 업데이트된 함수를 사용하면, VM은 이제 모든 주어진 지역 슬롯에 대해 단일 ObjUpvalue만 있도록 보장합니다. 두 클로저가 동일한 변수를 캡처하면, 동일한 업밸류를 얻게 됩니다. 이제 해당 업밸류를 스택에서 이동할 준비가 되었습니다.
 
-### Closing upvalues at runtime
+### 런타임에 업밸류 닫기
 
-The compiler helpfully emits an `OP_CLOSE_UPVALUE` instruction to tell the VM
-exactly when a local variable should be hoisted onto the heap. Executing that
-instruction is the interpreter's responsibility.
+컴파일러는 `OP_CLOSE_UPVALUE` 명령어를 내보내어 VM에 각 캡처된 지역 변수가 언제 힙으로 올려져야 하는지 정확하게 알려줍니다. 해당 명령어를 실행하는 것은 인터프리터의 책임입니다.
 
 ^code interpret-close-upvalue (1 before, 1 after)
 
-When we reach the instruction, the variable we are hoisting is right on top of
-the stack. We call a helper function, passing the address of that stack slot.
-That function is responsible for closing the upvalue and moving the local from
-the stack to the heap. After that, the VM is free to discard the stack slot,
-which it does by calling `pop()`.
+명령어에 도달하면, 우리가 올리는 변수는 스택 맨 위에 있습니다. 도우미 함수를 호출하여 해당 스택 슬롯의 주소를 전달합니다. 해당 함수는 업밸류를 닫고 지역 변수를 스택에서 힙으로 이동하는 책임이 있습니다. 그 후, VM은 `pop()`을 호출하여 스택 슬롯을 자유롭게 버릴 수 있습니다.
 
-The fun stuff happens here:
+재미있는 일은 여기서 발생합니다:
 
 ^code close-upvalues
 
-This function takes a pointer to a stack slot. It closes every open upvalue it
-can find that points to that slot or any slot above it on the stack. Right now,
-we pass a pointer only to the top slot on the stack, so the "or above it" part
-doesn't come into play, but it will soon.
+이 함수는 스택 슬롯에 대한 포인터를 받습니다. 해당 슬롯 또는 스택 위의 모든 슬롯을 가리키는 모든 열린 업밸류를 닫습니다. 지금은 스택 맨 위의 슬롯에 대한 포인터만 전달하므로, "또는 그 위" 부분은 작용하지 않지만, 곧 그렇게 될 것입니다.
 
-To do this, we walk the VM's list of open upvalues, again from top to bottom. If
-an upvalue's location points into the range of slots we're closing, we close the
-upvalue. Otherwise, once we reach an upvalue outside of the range, we know the
-rest will be too, so we stop iterating.
+이렇게 하려면, VM의 열린 업밸류 목록을 다시 위에서 아래로 걷습니다. 업밸류의 위치가 닫고 있는 슬롯 범위 내를 가리키면, 업밸류를 닫습니다. 그렇지 않으면, 범위 밖의 업밸류에 도달하면, 나머지도 그럴 것이라는 것을 알고 반복을 중지합니다.
 
-The way an upvalue gets closed is pretty <span name="cool">cool</span>. First,
-we copy the variable's value into the `closed` field in the ObjUpvalue. That's
-where closed-over variables live on the heap. The `OP_GET_UPVALUE` and
-`OP_SET_UPVALUE` instructions need to look for the variable there after it's
-been moved. We could add some conditional logic in the interpreter code for
-those instructions to check some flag for whether the upvalue is open or closed.
+업밸류가 닫히는 방식은 꽤 <span name="cool">멋집니다</span>. 먼저, 변수의 값을 ObjUpvalue의 `closed` 필드에 복사합니다. 그것이 닫힌 변수가 힙에 있는 곳입니다. `OP_GET_UPVALUE` 및 `OP_SET_UPVALUE` 명령어는 이동한 후 변수를 거기서 찾아야 합니다. 해당 명령어에 대한 인터프리터 코드에 업밸류가 열려 있는지 닫혀 있는지 확인하기 위한 일부 조건부 논리를 추가할 수 있습니다.
 
-But there is already a level of indirection in play -- those instructions
-dereference the `location` pointer to get to the variable's value. When the
-variable moves from the stack to the `closed` field, we simply update that
-`location` to the address of the ObjUpvalue's *own* `closed` field.
+하지만 이미 간접 계층이 있습니다. 해당 명령어는 변수의 값에 도달하기 위해 `location` 포인터를 역참조합니다. 변수가 스택에서 `closed` 필드로 이동할 때, 단순히 해당 `location`을 ObjUpvalue의 *자체* `closed` 필드의 주소로 업데이트합니다.
 
 <aside name="cool">
 
-I'm not praising myself here. This is all the Lua dev team's innovation.
+여기서 저를 칭찬하는 것이 아닙니다. 이것은 모두 루아 개발팀의 혁신입니다.
 
 </aside>
 
-<img src="image/closures/closing.png" alt="Moving a value from the stack to the upvalue's 'closed' field and then pointing the 'value' field to it."/>
+<img src="image/closures/closing.png" alt="값을 스택에서 업밸류의 'closed' 필드로 이동한 다음 'value' 필드를 그것을 가리키도록 합니다."/>
 
-We don't need to change how `OP_GET_UPVALUE` and `OP_SET_UPVALUE` are
-interpreted at all. That keeps them simple, which in turn keeps them fast. We do
-need to add the new field to ObjUpvalue, though.
+`OP_GET_UPVALUE` 및 `OP_SET_UPVALUE`가 해석되는 방식을 전혀 변경할 필요가 없습니다. 그것은 그것들을 단순하게 유지하며, 차례로 그것들을 빠르게 유지합니다. 하지만 ObjUpvalue에 새로운 필드를 추가해야 합니다.
 
 ^code closed-field (1 before, 1 after)
 
-And we should zero it out when we create an ObjUpvalue so there's no
-uninitialized memory floating around.
+그리고 ObjUpvalue를 만들 때 0으로 초기화하여 초기화되지 않은 메모리가 떠다니지 않도록 해야 합니다.
 
 ^code init-closed (1 before, 1 after)
 
-Whenever the compiler reaches the end of a block, it discards all local
-variables in that block and emits an `OP_CLOSE_UPVALUE` for each local variable
-that was closed over. The compiler <span name="close">does</span> *not* emit any
-instructions at the end of the outermost block scope that defines a function
-body. That scope contains the function's parameters and any locals declared
-immediately inside the function. Those need to get closed too.
+컴파일러가 블록의 끝에 도달할 때마다, 해당 블록의 모든 지역 변수를 버리고 닫힌 각 지역 변수에 대해 `OP_CLOSE_UPVALUE`를 내보냅니다. 컴파일러는 함수 본문을 정의하는 가장 바깥쪽 블록 범위의 끝에서 어떤 명령어<span name="close">도</span> 내보내지 *않습니다*. 해당 범위에는 함수의 매개변수와 함수 내에서 즉시 선언된 모든 지역 변수가 포함됩니다. 그것들도 닫아야 합니다.
 
 <aside name="close">
 
-There's nothing *preventing* us from closing the outermost function scope in the
-compiler and emitting `OP_POP` and `OP_CLOSE_UPVALUE` instructions. Doing so is
-just unnecessary because the runtime discards all of the stack slots used by the
-function implicitly when it pops the call frame.
+컴파일러에서 가장 바깥쪽 함수 범위를 닫고 `OP_POP` 및 `OP_CLOSE_UPVALUE` 명령어를 내보내는 것을 *막는* 것은 없습니다. 그렇게 하는 것은 런타임이 호출 프레임을 팝할 때 함수에서 사용하는 모든 스택 슬롯을 암시적으로 버리기 때문에 불필요할 뿐입니다.
 
 </aside>
 
-This is the reason `closeUpvalues()` accepts a pointer to a stack slot. When a
-function returns, we call that same helper and pass in the first stack slot
-owned by the function.
+이것이 `closeUpvalues()`가 스택 슬롯에 대한 포인터를 받는 이유입니다. 함수가 반환될 때, 동일한 도우미를 호출하고 함수가 소유한 첫 번째 스택 슬롯을 전달합니다.
 
 ^code return-close-upvalues (1 before, 1 after)
 
-By passing the first slot in the function's stack window, we close every
-remaining open upvalue owned by the returning function. And with that, we now
-have a fully functioning closure implementation. Closed-over variables live as
-long as they are needed by the functions that capture them.
+함수의 스택 창에서 첫 번째 슬롯을 전달함으로써, 반환하는 함수가 소유한 모든 남은 열린 업밸류를 닫습니다. 그리고 그것으로, 이제 완전히 작동하는 클로저 구현이 있습니다. 닫힌 변수는 캡처하는 함수가 필요한 만큼 오래 삽니다.
 
-This was a lot of work! In jlox, closures fell out naturally from our
-environment representation. In clox, we had to add a lot of code -- new bytecode
-instructions, more data structures in the compiler, and new runtime objects. The
-VM very much treats variables in closures as different from other variables.
+이것은 많은 작업이었습니다! jlox에서는, 클로저가 우리 환경 표현에서 자연스럽게 나왔습니다. clox에서는, 많은 코드를 추가해야 했습니다. 새로운 바이트코드 명령어, 컴파일러의 더 많은 데이터 구조, 그리고 새로운 런타임 객체입니다. VM은 클로저의 변수를 다른 변수와 매우 다르게 취급합니다.
 
-There is a rationale for that. In terms of implementation complexity, jlox gave
-us closures "for free". But in terms of *performance*, jlox's closures are
-anything but. By allocating *all* environments on the heap, jlox pays a
-significant performance price for *all* local variables, even the majority which
-are never captured by closures.
+그것에 대한 근거가 있습니다. 구현 복잡성 측면에서, jlox는 우리에게 클로저를 "무료로" 제공했습니다. 하지만 *성능* 측면에서, jlox의 클로저는 결코 그렇지 않습니다. *모든* 환경을 힙에 할당함으로써, jlox는 클로저에 의해 캡처되지 않는 대부분의 지역 변수를 포함하여 *모든* 지역 변수에 대해 상당한 성능 비용을 지불합니다.
 
-With clox, we have a more complex system, but that allows us to tailor the
-implementation to fit the two use patterns we observe for local variables. For
-most variables which do have stack semantics, we allocate them entirely on the
-stack which is simple and fast. Then, for the few local variables where that
-doesn't work, we have a second slower path we can opt in to as needed.
+clox를 사용하면, 더 복잡한 시스템이 있지만, 그것은 우리가 지역 변수에 대해 관찰하는 두 가지 사용 패턴에 맞게 구현을 조정할 수 있게 해줍니다. 스택 의미를 가진 대부분의 변수의 경우, 스택에 완전히 할당하며, 이는 간단하고 빠릅니다. 그런 다음, 그것이 작동하지 않는 몇 안 되는 지역 변수의 경우, 필요에 따라 선택할 수 있는 두 번째 느린 경로가 있습니다.
 
-Fortunately, users don't perceive the complexity. From their perspective, local
-variables in Lox are simple and uniform. The *language itself* is as simple as
-jlox's implementation. But under the hood, clox is watching what the user does
-and optimizing for their specific uses. As your language implementations grow in
-sophistication, you'll find yourself doing this more. A large fraction of
-"optimization" is about adding special case code that detects certain uses and
-provides a custom-built, faster path for code that fits that pattern.
+다행히도, 사용자는 복잡성을 인식하지 못합니다. 그들의 관점에서, Lox의 지역 변수는 간단하고 균일합니다. *언어 자체*는 jlox의 구현만큼 간단합니다. 하지만 내부적으로, clox는 사용자가 하는 일을 지켜보고 특정 용도에 맞게 최적화합니다. 언어 구현이 정교해짐에 따라, 이것을 더 많이 하게 될 것입니다. "최적화"의 상당 부분은 특정 용도를 감지하고 해당 패턴에 맞는 맞춤형, 더 빠른 경로를 제공하는 특수 사례 코드를 추가하는 것에 관한 것입니다.
 
-We have lexical scoping fully working in clox now, which is a major milestone.
-And, now that we have functions and variables with complex lifetimes, we also
-have a *lot* of objects floating around in clox's heap, with a web of pointers
-stringing them together. The [next step][] is figuring out how to manage that
-memory so that we can free some of those objects when they're no longer needed.
+이제 clox에서 어휘 범위가 완전히 작동하며, 이는 주요 이정표입니다. 그리고, 이제 복잡한 수명을 가진 함수와 변수가 있으므로, clox의 힙에 떠다니는 *많은* 객체가 있으며, 그것들을 연결하는 포인터 웹이 있습니다. [다음 단계][]는 해당 메모리를 관리하여 더 이상 필요하지 않을 때 해당 객체 중 일부를 해제하는 방법을 알아내는 것입니다.
 
 [next step]: garbage-collection.html
 
 <div class="challenges">
 
-## Challenges
+## 도전 과제
 
-1.  Wrapping every ObjFunction in an ObjClosure introduces a level of
-    indirection that has a performance cost. That cost isn't necessary for
-    functions that do not close over any variables, but it does let the runtime
-    treat all calls uniformly.
+1.  모든 ObjFunction을 ObjClosure로 래핑하면 성능 비용이 발생하는 간접 계층이 도입됩니다. 해당 비용은 변수를 닫지 않는 함수에는 필요하지 않지만, 런타임이 모든 호출을 균일하게 처리할 수 있게 해줍니다.
 
-    Change clox to only wrap functions in ObjClosures that need upvalues. How
-    does the code complexity and performance compare to always wrapping
-    functions? Take care to benchmark programs that do and do not use closures.
-    How should you weight the importance of each benchmark? If one gets slower
-    and one faster, how do you decide what trade-off to make to choose an
-    implementation strategy?
+    clox를 변경하여 업밸류가 필요한 함수만 ObjClosures로 래핑하도록 하십시오. 코드 복잡성과 성능은 항상 함수를 래핑하는 것과 어떻게 비교됩니까? 클로저를 사용하는 프로그램과 사용하지 않는 프로그램을 벤치마킹하도록 주의하십시오. 각 벤치마크의 중요성을 어떻게 가중해야 합니까? 하나가 더 느려지고 하나가 더 빨라지면, 구현 전략을 선택하기 위해 어떤 절충안을 만들어야 합니까?
 
-2.  Read the design note below. I'll wait. Now, how do you think Lox *should*
-    behave? Change the implementation to create a new variable for each loop
-    iteration.
+2.  아래 디자인 노트를 읽으십시오. 기다리겠습니다. 이제, Lox가 *어떻게* 동작해야 한다고 생각하십니까? 각 루프 반복에 대해 새로운 변수를 생성하도록 구현을 변경하십시오.
 
-3.  A [famous koan][koan] teaches us that "objects are a poor man's closure"
-    (and vice versa). Our VM doesn't support objects yet, but now that we have
-    closures we can approximate them. Using closures, write a Lox program that
-    models two-dimensional vector "objects". It should:
+3.  [유명한 공안][koan]은 "객체는 가난한 사람의 클로저"라고 가르칩니다(그리고 그 반대도 마찬가지입니다). 우리 VM은 아직 객체를 지원하지 않지만, 이제 클로저가 있으므로 그것들을 근사할 수 있습니다. 클로저를 사용하여, 2차원 벡터 "객체"를 모델링하는 Lox 프로그램을 작성하십시오. 다음을 수행해야 합니다:
 
-    *   Define a "constructor" function to create a new vector with the given
-        *x* and *y* coordinates.
+    *   주어진 *x* 및 *y* 좌표로 새로운 벡터를 생성하는 "생성자" 함수를 정의합니다.
 
-    *   Provide "methods" to access the *x* and *y* coordinates of values
-        returned from that constructor.
+    *   해당 생성자에서 반환된 값의 *x* 및 *y* 좌표에 액세스하는 "메소드"를 제공합니다.
 
-    *   Define an addition "method" that adds two vectors and produces a third.
+    *   두 벡터를 더하고 세 번째 벡터를 생성하는 덧셈 "메소드"를 정의합니다.
 
 
 [koan]: http://wiki.c2.com/?ClosuresAndObjectsAreEquivalent
@@ -1501,12 +955,9 @@ memory so that we can free some of those objects when they're no longer needed.
 
 <div class="design-note">
 
-## Design Note: Closing Over the Loop Variable
+## 디자인 노트: 루프 변수 닫기
 
-Closures capture variables. When two closures capture the same variable, they
-share a reference to the same underlying storage location. This fact is visible
-when new values are assigned to the variable. Obviously, if two closures capture
-*different* variables, there is no sharing.
+클로저는 변수를 캡처합니다. 두 클로저가 동일한 변수를 캡처하면, 동일한 기본 저장 위치에 대한 참조를 공유합니다. 이 사실은 변수에 새로운 값이 할당될 때 보입니다. 분명히, 두 클로저가 *다른* 변수를 캡처하면, 공유가 없습니다.
 
 ```lox
 var globalOne;
@@ -1535,8 +986,7 @@ globalOne();
 globalTwo();
 ```
 
-This prints "one" then "two". In this example, it's pretty clear that the two
-`a` variables are different. But it's not always so obvious. Consider:
+이것은 "one"을 인쇄한 다음 "two"를 인쇄합니다. 이 예제에서, 두 `a` 변수가 다르다는 것은 꽤 명확합니다. 하지만 항상 그렇게 명백하지는 않습니다. 다음을 고려하십시오:
 
 ```lox
 var globalOne;
@@ -1560,17 +1010,11 @@ globalOne();
 globalTwo();
 ```
 
-The code is convoluted because Lox has no collection types. The important part
-is that the `main()` function does two iterations of a `for` loop. Each time
-through the loop, it creates a closure that captures the loop variable. It
-stores the first closure in `globalOne` and the second in `globalTwo`.
+코드는 Lox에 컬렉션 유형이 없기 때문에 복잡합니다. 중요한 부분은 `main()` 함수가 `for` 루프의 두 번의 반복을 수행한다는 것입니다. 루프를 통과할 때마다, 루프 변수를 캡처하는 클로저를 만듭니다. 첫 번째 클로저를 `globalOne`에 저장하고 두 번째를 `globalTwo`에 저장합니다.
 
-There are definitely two different closures. Do they close over two different
-variables? Is there only one `a` for the entire duration of the loop, or does
-each iteration get its own distinct `a` variable?
+분명히 두 개의 다른 클로저가 있습니다. 두 개의 다른 변수를 닫습니까? 루프 전체 기간 동안 단 하나의 `a`만 있습니까, 아니면 각 반복이 자체의 고유한 `a` 변수를 얻습니까?
 
-The script here is strange and contrived, but this does show up in real code
-in languages that aren't as minimal as clox. Here's a JavaScript example:
+여기 스크립트는 이상하고 인위적이지만, clox만큼 최소한이 아닌 언어의 실제 코드에서 나타납니다. 자바스크립트 예는 다음과 같습니다:
 
 ```js
 var closures = [];
@@ -1582,23 +1026,15 @@ closures[0]();
 closures[1]();
 ```
 
-Does this print "1" then "2", or does it print <span name="three">"3"</span>
-twice? You may be surprised to hear that it prints "3" twice. In this JavaScript
-program, there is only a single `i` variable whose lifetime includes all
-iterations of the loop, including the final exit.
+이것은 "1"을 인쇄한 다음 "2"를 인쇄합니까, 아니면 <span name="three">"3"</span>을 두 번 인쇄합니까? "3"을 두 번 인쇄한다는 것을 들으면 놀랄 수 있습니다. 이 자바스크립트 프로그램에서는, 루프의 모든 반복, 최종 종료를 포함하여 수명이 있는 단일 `i` 변수만 있습니다.
 
 <aside name="three">
 
-You're wondering how *three* enters the picture? After the second iteration,
-`i++` is executed, which increments `i` to three. That's what causes `i <= 2` to
-evaluate to false and end the loop. If `i` never reached three, the loop would
-run forever.
+*세*가 어떻게 그림에 들어오는지 궁금하십니까? 두 번째 반복 후, `i++`가 실행되어 `i`를 3으로 증가시킵니다. 그것이 `i <= 2`가 false로 평가되고 루프가 끝나는 원인입니다. `i`가 3에 도달하지 않으면, 루프는 영원히 실행될 것입니다.
 
 </aside>
 
-If you're familiar with JavaScript, you probably know that variables declared
-using `var` are implicitly *hoisted* to the surrounding function or top-level
-scope. It's as if you really wrote this:
+자바스크립트에 익숙하다면, `var`를 사용하여 선언된 변수가 암시적으로 주변 함수나 최상위 범위로 *호이스팅*된다는 것을 아마도 알고 있을 것입니다. 실제로 다음과 같이 작성한 것과 같습니다:
 
 ```js
 var closures = [];
@@ -1611,8 +1047,7 @@ closures[0]();
 closures[1]();
 ```
 
-At that point, it's clearer that there is only a single `i`. Now consider if
-you change the program to use the newer `let` keyword:
+그 시점에서, 단일 `i`만 있다는 것이 더 명확합니다. 이제 프로그램을 변경하여 새로운 `let` 키워드를 사용한다고 생각해 보십시오:
 
 ```js
 var closures = [];
@@ -1624,12 +1059,9 @@ closures[0]();
 closures[1]();
 ```
 
-Does this new program behave the same? Nope. In this case, it prints "1" then
-"2". Each closure gets its own `i`. That's sort of strange when you think about
-it. The increment clause is `i++`. That looks very much like it is assigning to
-and mutating an existing variable, not creating a new one.
+이 새로운 프로그램은 동일하게 동작합니까? 아니요. 이 경우, "1"을 인쇄한 다음 "2"를 인쇄합니다. 각 클로저는 자체 `i`를 얻습니다. 그것은 생각해 보면 좀 이상합니다. 증가 절은 `i++`입니다. 그것은 기존 변수에 할당하고 변경하는 것처럼 보이며, 새로운 변수를 만드는 것처럼 보이지 않습니다.
 
-Let's try some other languages. Here's Python:
+다른 언어를 시도해 봅시다. 파이썬은 다음과 같습니다:
 
 ```python
 closures = []
@@ -1640,14 +1072,9 @@ closures[0]()
 closures[1]()
 ```
 
-Python doesn't really have block scope. Variables are implicitly declared and
-are automatically scoped to the surrounding function. Kind of like hoisting in
-JS, now that I think about it. So both closures capture the same variable.
-Unlike C, though, we don't exit the loop by incrementing `i` *past* the last
-value, so this prints "2" twice.
+파이썬에는 실제로 블록 범위가 없습니다. 변수는 암시적으로 선언되고 자동으로 주변 함수에 범위가 지정됩니다. JS의 호이스팅과 비슷합니다. 이제 생각해보니. 그래서 두 클로저 모두 동일한 변수를 캡처합니다. 하지만 C와 달리, `i`를 마지막 값 *지나서* 증가시켜 루프를 종료하지 않으므로, 이것은 "2"를 두 번 인쇄합니다.
 
-What about Ruby? Ruby has two typical ways to iterate numerically. Here's the
-classic imperative style:
+루비는 어떻습니까? 루비에는 숫자를 반복하는 두 가지 일반적인 방법이 있습니다. 고전적인 명령형 스타일은 다음과 같습니다:
 
 ```ruby
 closures = []
@@ -1659,8 +1086,7 @@ closures[0].call
 closures[1].call
 ```
 
-This, like Python, prints "2" twice. But the more idiomatic Ruby style is using
-a higher-order `each()` method on range objects:
+이것은 파이썬처럼 "2"를 두 번 인쇄합니다. 하지만 더 관용적인 루비 스타일은 범위 객체에서 고차 `each()` 메소드를 사용하는 것입니다:
 
 ```ruby
 closures = []
@@ -1672,39 +1098,16 @@ closures[0].call
 closures[1].call
 ```
 
-If you're not familiar with Ruby, the `do |i| ... end` part is basically a
-closure that gets created and passed to the `each()` method. The `|i|` is the
-parameter signature for the closure. The `each()` method invokes that closure
-twice, passing in 1 for `i` the first time and 2 the second time.
+루비에 익숙하지 않다면, `do |i| ... end` 부분은 기본적으로 생성되어 `each()` 메소드에 전달되는 클로저입니다. `|i|`는 클로저에 대한 매개변수 서명입니다. `each()` 메소드는 해당 클로저를 두 번 호출하며, 첫 번째에는 `i`에 1을, 두 번째에는 2를 전달합니다.
 
-In this case, the "loop variable" is really a function parameter. And, since
-each iteration of the loop is a separate invocation of the function, those are
-definitely separate variables for each call. So this prints "1" then "2".
+이 경우, "루프 변수"는 실제로 함수 매개변수입니다. 그리고, 루프의 각 반복은 함수의 별도 호출이므로, 각 호출에 대해 별도의 변수입니다. 그래서 이것은 "1"을 인쇄한 다음 "2"를 인쇄합니다.
 
-If a language has a higher-level iterator-based looping structure like `foreach`
-in C#, Java's "enhanced for", `for-of` in JavaScript, `for-in` in Dart, etc.,
-then I think it's natural to the reader to have each iteration create a new
-variable. The code *looks* like a new variable because the loop header looks
-like a variable declaration. And there's no increment expression that looks like
-it's mutating that variable to advance to the next step.
+언어에 C#의 `foreach`, 자바의 "향상된 for", 자바스크립트의 `for-of`, 다트의 `for-in` 등과 같은 더 높은 수준의 반복자 기반 반복 구조가 있다면, 각 반복이 새로운 변수를 생성하는 것이 독자에게 자연스럽다고 생각합니다. 코드는 변수 선언처럼 보이기 때문에 새로운 변수처럼 *보입니다*. 그리고 다음 단계로 진행하기 위해 해당 변수를 변경하는 것처럼 보이는 증가 표현식이 없습니다.
 
-If you dig around StackOverflow and other places, you find evidence that this is
-what users expect, because they are very surprised when they *don't* get it. In
-particular, C# originally did *not* create a new loop variable for each
-iteration of a `foreach` loop. This was such a frequent source of user confusion
-that they took the very rare step of shipping a breaking change to the language.
-In C# 5, each iteration creates a fresh variable.
+StackOverflow 및 다른 곳을 둘러보면, 사용자가 이것을 기대한다는 증거를 찾을 수 있습니다. 왜냐하면 그것을 *얻지 못했을* 때 매우 놀라기 때문입니다. 특히, C#은 원래 `foreach` 루프의 각 반복에 대해 새로운 루프 변수를 생성하지 *않았습니다*. 이것은 사용자 혼란의 빈번한 원인이었기 때문에, 언어에 대한 매우 드문 단계인 주요 변경 사항을 배포했습니다. C# 5에서는, 각 반복이 새로운 변수를 생성합니다.
 
-Old C-style `for` loops are harder. The increment clause really does look like
-mutation. That implies there is a single variable that's getting updated each
-step. But it's almost never *useful* for each iteration to share a loop
-variable. The only time you can even detect this is when closures capture it.
-And it's rarely helpful to have a closure that references a variable whose value
-is whatever value caused you to exit the loop.
+오래된 C 스타일 `for` 루프는 더 어렵습니다. 증가 절은 정말로 돌연변이처럼 보입니다. 그것은 각 단계마다 업데이트되는 단일 변수가 있음을 의미합니다. 하지만 각 반복이 루프 변수를 공유하는 것은 거의 *유용하지 않습니다*. 이것을 감지할 수 있는 유일한 경우는 클로저가 그것을 캡처할 때입니다. 그리고 루프를 종료하게 한 값이 무엇이든 그 값을 참조하는 클로저를 갖는 것은 거의 도움이 되지 않습니다.
 
-The pragmatically useful answer is probably to do what JavaScript does with
-`let` in `for` loops. Make it look like mutation but actually create a new
-variable each time, because that's what users want. It is kind of weird when you
-think about it, though.
+실용적으로 유용한 대답은 아마도 자바스크립트가 `for` 루프에서 `let`으로 하는 일을 하는 것입니다. 돌연변이처럼 보이게 하지만 실제로는 매번 새로운 변수를 만듭니다. 왜냐하면 그것이 사용자가 원하는 것이기 때문입니다. 생각해 보면 좀 이상하지만요.
 
 </div>

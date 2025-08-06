@@ -1,1094 +1,609 @@
-> Hash, x. There is no definition for this word -- nobody knows what hash is.
+> 해시, x. 이 단어에 대한 정의는 없습니다. 아무도 해시가 무엇인지 모릅니다.
 >
-> <cite>Ambrose Bierce, <em>The Unabridged Devil's Dictionary</em></cite>
+> <cite>앰브로스 비어스, <em>축약되지 않은 악마의 사전</em></cite>
 
-Before we can add variables to our burgeoning virtual machine, we need some way
-to look up a value given a variable's name. Later, when we add classes, we'll
-also need a way to store fields on instances. The perfect data structure for
-these problems and others is a hash table.
+급성장하는 가상 머신에 변수를 추가하기 전에, 변수 이름을 지정하여 값을 조회할 방법이 필요합니다. 나중에 클래스를 추가할 때, 인스턴스에 필드를 저장할 방법도 필요합니다. 이러한 문제 및 기타 문제에 대한 완벽한 데이터 구조는 해시 테이블입니다.
 
-You probably already know what a hash table is, even if you don't know it by
-that name. If you're a Java programmer, you call them "HashMaps". C# and Python
-users call them "dictionaries". In C++, it's an "unordered map". "Objects" in
-JavaScript and "tables" in Lua are hash tables under the hood, which is what
-gives them their flexibility.
+아마도 이미 해시 테이블이 무엇인지 알고 있을 것입니다. 그 이름으로 알지 못하더라도 말입니다. 자바 프로그래머라면 "HashMap"이라고 부릅니다. C# 및 파이썬 사용자는 "사전"이라고 부릅니다. C++에서는 "정렬되지 않은 맵"입니다. 자바스크립트의 "객체"와 루아의 "테이블"은 내부적으로 해시 테이블이며, 이것이 유연성을 제공합니다.
 
-A hash table, whatever your language calls it, associates a set of **keys** with
-a set of **values**. Each key/value pair is an **entry** in the table. Given a
-key, you can look up its corresponding value. You can add new key/value pairs
-and remove entries by key. If you add a new value for an existing key, it
-replaces the previous entry.
+해시 테이블은 언어에 따라 부르는 이름이 무엇이든, **키** 집합을 **값** 집합과 연관시킵니다. 각 키/값 쌍은 테이블의 **항목**입니다. 키가 주어지면 해당 값을 조회할 수 있습니다. 새로운 키/값 쌍을 추가하고 키로 항목을 제거할 수 있습니다. 기존 키에 대한 새 값을 추가하면 이전 항목을 대체합니다.
 
-Hash tables appear in so many languages because they are incredibly powerful.
-Much of this power comes from one metric: given a key, a hash table returns the
-corresponding value in <span name="constant">constant time</span>, *regardless
-of how many keys are in the hash table*.
+해시 테이블은 믿을 수 없을 정도로 강력하기 때문에 많은 언어에 나타납니다. 이 힘의 대부분은 한 가지 메트릭에서 비롯됩니다: 키가 주어지면, 해시 테이블은 *해시 테이블에 있는 키의 수에 관계없이* <span name="constant">상수 시간</span>에 해당 값을 반환합니다.
 
 <aside name="constant">
 
-More specifically, the *average-case* lookup time is constant. Worst-case
-performance can be, well, worse. In practice, it's easy to avoid degenerate
-behavior and stay on the happy path.
+더 구체적으로, *평균적인 경우* 조회 시간은 상수입니다. 최악의 경우 성능은, 음, 더 나쁠 수 있습니다. 실제로는 퇴화된 동작을 피하고 행복한 경로를 유지하기 쉽습니다.
 
 </aside>
 
-That's pretty remarkable when you think about it. Imagine you've got a big stack
-of business cards and I ask you to find a certain person. The bigger the pile
-is, the longer it will take. Even if the pile is nicely sorted and you've got
-the manual dexterity to do a binary search by hand, you're still talking
-*O(log n)*. But with a <span name="rolodex">hash table</span>, it takes the
-same time to find that business card when the stack has ten cards as when it has
-a million.
+생각해 보면 꽤 놀랍습니다. 명함 더미가 있고 특정 사람을 찾으라고 요청했다고 상상해 보십시오. 더미가 클수록 시간이 더 오래 걸립니다. 더미가 멋지게 정렬되어 있고 손으로 이진 검색을 할 수 있는 수동적인 손재주가 있더라도, 여전히 *O(log n)*에 대해 이야기하고 있습니다. 하지만 <span name="rolodex">해시 테이블</span>을 사용하면, 더미에 10개의 카드가 있을 때와 백만 개가 있을 때 그 명함을 찾는 데 동일한 시간이 걸립니다.
 
 <aside name="rolodex">
 
-Stuff all those cards in a Rolodex -- does anyone even remember those things
-anymore? -- with dividers for each letter, and you improve your speed
-dramatically. As we'll see, that's not too far from the trick a hash table uses.
+그 모든 카드를 롤로덱스에 넣으십시오. 이제 아무도 그것들을 기억하지 않습니까? 각 문자에 대한 구분선이 있으면 속도가 극적으로 향상됩니다. 보게 되겠지만, 그것은 해시 테이블이 사용하는 트릭과 그리 멀지 않습니다.
 
 </aside>
 
-## An Array of Buckets
+## 버킷 배열
 
-A complete, fast hash table has a couple of moving parts. I'll introduce them
-one at a time by working through a couple of toy problems and their solutions.
-Eventually, we'll build up to a data structure that can associate any set of
-names with their values.
+완전하고 빠른 해시 테이블에는 몇 가지 움직이는 부분이 있습니다. 몇 가지 장난감 문제와 그 해결책을 통해 하나씩 소개하겠습니다. 결국, 어떤 이름 집합과 그 값을 연관시킬 수 있는 데이터 구조를 만들 것입니다.
 
-For now, imagine if Lox was a *lot* more restricted in variable names. What if a
-variable's name could only be a <span name="basic">single</span> lowercase
-letter. How could we very efficiently represent a set of variable names and
-their values?
+지금은 Lox가 변수 이름에 대해 *훨씬* 더 제한적이라고 상상해 보십시오. 변수 이름이 <span name="basic">단일</span> 소문자일 수 있다면 어떨까요? 변수 이름 집합과 그 값을 매우 효율적으로 어떻게 나타낼 수 있을까요?
 
 <aside name="basic">
 
-This limitation isn't *too* far-fetched. The initial versions of BASIC out of
-Dartmouth allowed variable names to be only a single letter followed by one
-optional digit.
+이 제한은 *너무* 터무니없는 것은 아닙니다. 다트머스에서 나온 BASIC의 초기 버전은 변수 이름이 단일 문자와 선택적 숫자 하나만 허용했습니다.
 
 </aside>
 
-With only 26 possible variables (27 if you consider underscore a "letter", I
-guess), the answer is easy. Declare a fixed-size array with 26 elements. We'll
-follow tradition and call each element a **bucket**. Each represents a variable
-with `a` starting at index zero. If there's a value in the array at some
-letter's index, then that key is present with that value. Otherwise, the bucket
-is empty and that key/value pair isn't in the data structure.
+가능한 변수가 26개뿐이라면(밑줄을 "문자"로 간주하면 27개), 답은 쉽습니다. 26개 요소가 있는 고정 크기 배열을 선언합니다. 전통에 따라 각 요소를 **버킷**이라고 부를 것입니다. 각 요소는 `a`가 인덱스 0에서 시작하는 변수를 나타냅니다. 어떤 문자의 인덱스에 배열에 값이 있으면, 해당 키는 해당 값과 함께 존재합니다. 그렇지 않으면, 버킷은 비어 있고 해당 키/값 쌍은 데이터 구조에 없습니다.
 
 <aside name="bucket">
 
-<img src="image/hash-tables/bucket-array.png" alt="A row of buckets, each
-labeled with a letter of the alphabet." />
+<img src="image/hash-tables/bucket-array.png" alt="알파벳 문자로 레이블이 지정된 버킷 행입니다." />
 
 </aside>
 
-Memory usage is great -- just a single, reasonably sized <span
-name="bucket">array</span>. There's some waste from the empty buckets, but it's
-not huge. There's no overhead for node pointers, padding, or other stuff you'd
-get with something like a linked list or tree.
+메모리 사용량은 훌륭합니다. 단일, 합리적인 크기의 <span
+name="bucket">배열</span>뿐입니다. 빈 버킷으로 인한 낭비가 있지만, 크지는 않습니다. 연결 리스트나 트리와 같은 것에서 얻을 수 있는 노드 포인터, 패딩 또는 기타 항목에 대한 오버헤드가 없습니다.
 
-Performance is even better. Given a variable name -- its character -- you can
-subtract the ASCII value of `a` and use the result to index directly into the
-array. Then you can either look up the existing value or store a new value
-directly into that slot. It doesn't get much faster than that.
+성능은 훨씬 좋습니다. 변수 이름, 즉 문자가 주어지면, `a`의 ASCII 값을 빼고 결과를 사용하여 배열에 직접 인덱싱할 수 있습니다. 그런 다음 기존 값을 조회하거나 새 값을 해당 슬롯에 직접 저장할 수 있습니다. 그것보다 더 빠를 수는 없습니다.
 
-This is sort of our Platonic ideal data structure. Lightning fast, dead simple,
-and compact in memory. As we add support for more complex keys, we'll have to
-make some concessions, but this is what we're aiming for. Even once you add in
-hash functions, dynamic resizing, and collision resolution, this is still the
-core of every hash table out there -- a contiguous array of buckets that you
-index directly into.
+이것은 일종의 플라톤적 이상 데이터 구조입니다. 번개처럼 빠르고, 매우 간단하며, 메모리에서 컴팩트합니다. 더 복잡한 키에 대한 지원을 추가함에 따라, 몇 가지 양보를 해야 하지만, 이것이 우리가 목표로 하는 것입니다. 해시 함수, 동적 크기 조정 및 충돌 해결을 추가하더라도, 이것은 여전히 모든 해시 테이블의 핵심입니다. 직접 인덱싱하는 연속적인 버킷 배열입니다.
 
-### Load factor and wrapped keys
+### 로드 팩터 및 래핑된 키
 
-Confining Lox to single-letter variables would make our job as implementers
-easier, but it's probably no fun programming in a language that gives you only
-26 storage locations. What if we loosened it a little and allowed variables up
-to <span name="six">eight</span> characters long?
+Lox를 단일 문자 변수로 제한하면 구현자로서의 우리 일이 더 쉬워지겠지만, 26개의 저장 위치만 제공하는 언어로 프로그래밍하는 것은 아마도 재미가 없을 것입니다. 그것을 조금 완화하고 최대 <span name="six">8자</span>까지의 변수를 허용하면 어떨까요?
 
 <aside name="six">
 
-Again, this restriction isn't so crazy. Early linkers for C treated only the
-first six characters of external identifiers as meaningful. Everything after
-that was ignored. If you've ever wondered why the C standard library is so
-enamored of abbreviation -- looking at you, `strncmp()` -- it turns out it
-wasn't entirely because of the small screens (or teletypes!) of the day.
+다시 말하지만, 이 제한은 그렇게 미친 것은 아닙니다. C의 초기 링커는 외부 식별자의 처음 6자만 의미 있는 것으로 취급했습니다. 그 이후의 모든 것은 무시되었습니다. C 표준 라이브러리가 왜 그렇게 약어에 열광하는지 궁금해한 적이 있다면(`strncmp()`를 보십시오), 그것이 단지 당시의 작은 화면(또는 텔레타이프!) 때문만은 아니었다는 것이 밝혀졌습니다.
 
 </aside>
 
-That's small enough that we can pack all eight characters into a 64-bit integer
-and easily turn the string into a number. We can then use it as an array index.
-Or, at least, we could if we could somehow allocate a 295,148 *petabyte* array.
-Memory's gotten cheaper over time, but not quite *that* cheap. Even if we could
-make an array that big, it would be heinously wasteful. Almost every bucket
-would be empty unless users started writing way bigger Lox programs than we've
-anticipated.
+그것은 8개의 모든 문자를 64비트 정수에 담고 문자열을 숫자로 쉽게 바꿀 수 있을 만큼 작습니다. 그런 다음 배열 인덱스로 사용할 수 있습니다. 또는, 적어도, 어떻게든 295,148 *페타바이트* 배열을 할당할 수 있다면 가능할 것입니다. 시간이 지남에 따라 메모리가 저렴해졌지만, *그렇게* 저렴하지는 않습니다. 그렇게 큰 배열을 만들 수 있더라도, 엄청나게 낭비적일 것입니다. 사용자가 우리가 예상했던 것보다 훨씬 더 큰 Lox 프로그램을 작성하기 시작하지 않는 한, 거의 모든 버킷이 비어 있을 것입니다.
 
-Even though our variable keys cover the full 64-bit numeric range, we clearly
-don't need an array that large. Instead, we allocate an array with more than
-enough capacity for the entries we need, but not unreasonably large. We map the
-full 64-bit keys down to that smaller range by taking the value modulo the size
-of the array. Doing that essentially folds the larger numeric range onto itself
-until it fits the smaller range of array elements.
+변수 키가 전체 64비트 숫자 범위를 포함하더라도, 그렇게 큰 배열이 필요하지 않다는 것은 분명합니다. 대신, 필요한 항목에 대해 충분한 용량을 가진 배열을 할당하지만, 비합리적으로 크지는 않습니다. 배열 크기로 값을 모듈로 연산하여 전체 64비트 키를 더 작은 범위로 매핑합니다. 그렇게 하면 본질적으로 더 큰 숫자 범위가 더 작은 배열 요소 범위에 맞을 때까지 자체적으로 접힙니다.
 
-For example, say we want to store "bagel". We allocate an array with eight
-elements, plenty enough to store it and more later. We treat the key string as a
-64-bit integer. On a little-endian machine like Intel, packing those characters
-into a 64-bit word puts the first letter, "b" (ASCII value 98), in the
-least-significant byte. We take that integer modulo the array size (<span
-name="power-of-two">8</span>) to fit it in the bounds and get a bucket index, 2.
-Then we store the value there as usual.
+예를 들어, "bagel"을 저장하고 싶다고 가정해 봅시다. 8개 요소가 있는 배열을 할당하며, 나중에 그것과 더 많은 것을 저장하기에 충분합니다. 키 문자열을 64비트 정수로 취급합니다. 인텔과 같은 리틀 엔디안 컴퓨터에서는 해당 문자를 64비트 워드에 담으면 첫 번째 문자 "b"(ASCII 값 98)가 최하위 바이트에 들어갑니다. 해당 정수를 배열 크기(<span
+name="power-of-two">8</span>)로 모듈로 연산하여 범위에 맞추고 버킷 인덱스 2를 얻습니다. 그런 다음 값을 거기에 평소와 같이 저장합니다.
 
 <aside name="power-of-two">
 
-I'm using powers of two for the array sizes here, but they don't need to be.
-Some styles of hash tables work best with powers of two, including the one we'll
-build in this book. Others prefer prime number array sizes or have other rules.
+여기서 배열 크기에 2의 거듭제곱을 사용하고 있지만, 그럴 필요는 없습니다. 일부 스타일의 해시 테이블은 2의 거듭제곱과 가장 잘 작동하며, 이 책에서 만들 것도 포함됩니다. 다른 것들은 소수 배열 크기를 선호하거나 다른 규칙을 가지고 있습니다.
 
 </aside>
 
-Using the array size as a modulus lets us map the key's numeric range down to
-fit an array of any size. We can thus control the number of buckets
-independently of the key range. That solves our waste problem, but introduces a
-new one. Any two variables whose key number has the same remainder when divided
-by the array size will end up in the same bucket. Keys can **collide**. For
-example, if we try to add "jam", it also ends up in bucket 2.
+배열 크기를 모듈러스로 사용하면 키의 숫자 범위를 모든 크기의 배열에 맞게 매핑할 수 있습니다. 따라서 키 범위와 독립적으로 버킷 수를 제어할 수 있습니다. 그것은 낭비 문제를 해결하지만, 새로운 문제를 야기합니다. 배열 크기로 나눌 때 나머지가 동일한 모든 두 변수는 동일한 버킷에 들어가게 됩니다. 키가 **충돌**할 수 있습니다. 예를 들어, "jam"을 추가하려고 하면, 그것도 버킷 2에 들어갑니다.
 
-<img src="image/hash-tables/collision.png" alt="'Bagel' and 'jam' both end up in bucket index 2." />
+<img src="image/hash-tables/collision.png" alt="'Bagel'과 'jam'이 모두 버킷 인덱스 2에 들어갑니다." />
 
-We have some control over this by tuning the array size. The bigger the array,
-the fewer the indexes that get mapped to the same bucket and the fewer the
-collisions that are likely to occur. Hash table implementers track this
-collision likelihood by measuring the table's **load factor**. It's defined as
-the number of entries divided by the number of buckets. So a hash table with
-five entries and an array of 16 elements has a load factor of 0.3125. The higher
-the load factor, the greater the chance of collisions.
+배열 크기를 조정하여 이것을 어느 정도 제어할 수 있습니다. 배열이 클수록 동일한 버킷에 매핑되는 인덱스가 줄어들고 충돌이 발생할 가능성이 줄어듭니다. 해시 테이블 구현자는 테이블의 **로드 팩터**를 측정하여 이 충돌 가능성을 추적합니다. 항목 수를 버킷 수로 나눈 값으로 정의됩니다. 따라서 16개 요소의 배열에 5개의 항목이 있는 해시 테이블의 로드 팩터는 0.3125입니다. 로드 팩터가 높을수록 충돌 가능성이 커집니다.
 
-One way we mitigate collisions is by resizing the array. Just like the dynamic
-arrays we implemented earlier, we reallocate and grow the hash table's array as
-it fills up. Unlike a regular dynamic array, though, we won't wait until the
-array is *full*. Instead, we pick a desired load factor and grow the array when
-it goes over that.
+충돌을 완화하는 한 가지 방법은 배열 크기를 조정하는 것입니다. 이전에 구현한 동적 배열과 마찬가지로, 해시 테이블의 배열이 채워지면 재할당하고 확장합니다. 하지만 일반 동적 배열과 달리, 배열이 *가득 찰* 때까지 기다리지 않을 것입니다. 대신, 원하는 로드 팩터를 선택하고 그것을 초과하면 배열을 확장합니다.
 
-## Collision Resolution
+## 충돌 해결
 
-Even with a very low load factor, collisions can still occur. The [*birthday
-paradox*][birthday] tells us that as the number of entries in the hash table
-increases, the chance of collision increases very quickly. We can pick a large
-array size to reduce that, but it's a losing game. Say we wanted to store a
-hundred items in a hash table. To keep the chance of collision below a
-still-pretty-high 10%, we need an array with at least 47,015 elements. To get
-the chance below 1% requires an array with 492,555 elements, over 4,000 empty
-buckets for each one in use.
+매우 낮은 로드 팩터에서도 충돌이 발생할 수 있습니다. [*생일 문제*][birthday]는 해시 테이블의 항목 수가 증가함에 따라 충돌 가능성이 매우 빠르게 증가한다고 알려줍니다. 그것을 줄이기 위해 큰 배열 크기를 선택할 수 있지만, 그것은 지는 게임입니다. 해시 테이블에 100개의 항목을 저장하고 싶다고 가정해 봅시다. 충돌 가능성을 여전히 꽤 높은 10% 미만으로 유지하려면, 적어도 47,015개의 요소가 있는 배열이 필요합니다. 가능성을 1% 미만으로 낮추려면 492,555개의 요소가 있는 배열이 필요하며, 사용 중인 각 버킷에 대해 4,000개 이상의 빈 버킷이 필요합니다.
 
 [birthday]: https://en.wikipedia.org/wiki/Birthday_problem
 
-A low load factor can make collisions <span name="pigeon">rarer</span>, but the
-[*pigeonhole principle*][pigeon] tells us we can never eliminate them entirely.
-If you've got five pet pigeons and four holes to put them in, at least one hole
-is going to end up with more than one pigeon. With 18,446,744,073,709,551,616
-different variable names, any reasonably sized array can potentially end up with
-multiple keys in the same bucket.
+낮은 로드 팩터는 충돌을 <span name="pigeon">더 드물게</span> 만들 수 있지만, [*비둘기집 원리*][pigeon]는 그것들을 완전히 제거할 수 없다고 알려줍니다. 5마리의 애완 비둘기와 4개의 구멍이 있다면, 적어도 하나의 구멍에는 한 마리 이상의 비둘기가 들어가게 됩니다. 18,446,744,073,709,551,616개의 다른 변수 이름으로, 합리적인 크기의 모든 배열은 잠재적으로 동일한 버킷에 여러 키가 들어갈 수 있습니다.
 
 [pigeon]: https://en.wikipedia.org/wiki/Pigeonhole_principle
 
-Thus we still have to handle collisions gracefully when they occur. Users don't
-like it when their programming language can look up variables correctly only
-*most* of the time.
+따라서 충돌이 발생할 때 정상적으로 처리해야 합니다. 사용자는 프로그래밍 언어가 *대부분*의 경우에만 변수를 올바르게 조회할 수 있는 것을 좋아하지 않습니다.
 
 <aside name="pigeon">
 
-Put these two funny-named mathematical rules together and you get this
-observation: Take a birdhouse containing 365 pigeonholes, and use each pigeon's
-birthday to assign it to a pigeonhole. You'll need only about 26 randomly chosen
-pigeons before you get a greater than 50% chance of two pigeons in the same box.
+이 두 가지 재미있는 이름의 수학적 규칙을 함께 사용하면 다음과 같은 관찰을 얻을 수 있습니다: 365개의 비둘기집이 있는 새장을 가져와 각 비둘기의 생일을 사용하여 비둘기집에 할당합니다. 동일한 상자에 두 마리의 비둘기가 있을 확률이 50% 이상이 되려면 약 26마리의 무작위로 선택된 비둘기만 필요합니다.
 
-<img src="image/hash-tables/pigeons.png" alt="Two pigeons in the same hole." />
+<img src="image/hash-tables/pigeons.png" alt="같은 구멍에 있는 두 마리의 비둘기." />
 
 </aside>
 
-### Separate chaining
+### 분리 연결
 
-Techniques for resolving collisions fall into two broad categories. The first is
-**separate chaining**. Instead of each bucket containing a single entry, we let
-it contain a collection of them. In the classic implementation, each bucket
-points to a linked list of entries. To look up an entry, you find its bucket and
-then walk the list until you find an entry with the matching key.
+충돌을 해결하는 기술은 두 가지 큰 범주로 나뉩니다. 첫 번째는 **분리 연결**입니다. 각 버킷에 단일 항목을 포함하는 대신, 항목 모음을 포함하도록 합니다. 고전적인 구현에서는 각 버킷이 항목의 연결 리스트를 가리킵니다. 항목을 조회하려면, 해당 버킷을 찾은 다음 일치하는 키가 있는 항목을 찾을 때까지 리스트를 걷습니다.
 
-<img src="image/hash-tables/chaining.png" alt="An array with eight buckets. Bucket 2 links to a chain of two nodes. Bucket 5 links to a single node." />
+<img src="image/hash-tables/chaining.png" alt="8개의 버킷이 있는 배열입니다. 버킷 2는 두 개의 노드 체인에 연결됩니다. 버킷 5는 단일 노드에 연결됩니다." />
 
-In catastrophically bad cases where every entry collides in the same bucket, the
-data structure degrades into a single unsorted linked list with *O(n)* lookup.
-In practice, it's easy to avoid that by controlling the load factor and how
-entries get scattered across buckets. In typical separate-chained hash tables,
-it's rare for a bucket to have more than one or two entries.
+모든 항목이 동일한 버킷에서 충돌하는 치명적으로 나쁜 경우, 데이터 구조는 *O(n)* 조회가 있는 단일 정렬되지 않은 연결 리스트로 저하됩니다. 실제로는 로드 팩터와 항목이 버킷에 분산되는 방식을 제어하여 그것을 피하기 쉽습니다. 일반적인 분리 연결 해시 테이블에서는 버킷에 하나 또는 두 개 이상의 항목이 있는 경우는 드뭅니다.
 
-Separate chaining is conceptually simple -- it's literally an array of linked
-lists. Most operations are straightforward to implement, even deletion which, as
-we'll see, can be a pain. But it's not a great fit for modern CPUs. It has a lot
-of overhead from pointers and tends to scatter little linked list <span
-name="node">nodes</span> around in memory which isn't great for cache usage.
+분리 연결은 개념적으로 간단합니다. 말 그대로 연결 리스트의 배열입니다. 대부분의 작업은 구현하기 간단하며, 보게 되겠지만, 고통스러울 수 있는 삭제도 마찬가지입니다. 하지만 현대 CPU에는 적합하지 않습니다. 포인터로 인한 오버헤드가 많고, 메모리에 작은 연결 리스트 <span
+name="node">노드</span>를 흩뿌리는 경향이 있어 캐시 사용에 좋지 않습니다.
 
 <aside name="node">
 
-There are a few tricks to optimize this. Many implementations store the first
-entry right in the bucket so that in the common case where there's only one, no
-extra pointer indirection is needed. You can also make each linked list node
-store a few entries to reduce the pointer overhead.
+이것을 최적화하는 몇 가지 트릭이 있습니다. 많은 구현은 첫 번째 항목을 버킷에 바로 저장하여, 하나만 있는 일반적인 경우에 추가 포인터 간접 참조가 필요하지 않도록 합니다. 각 연결 리스트 노드가 몇 개의 항목을 저장하여 포인터 오버헤드를 줄일 수도 있습니다.
 
 </aside>
 
-### Open addressing
+### 개방 주소 지정
 
-The other technique is <span name="open">called</span> **open addressing** or
-(confusingly) **closed hashing**. With this technique, all entries live directly
-in the bucket array, with one entry per bucket. If two entries collide in the
-same bucket, we find a different empty bucket to use instead.
+다른 기술은 <span name="open">**개방 주소 지정**</span> 또는 (혼란스럽게도) **폐쇄 해싱**이라고 합니다. 이 기술을 사용하면, 모든 항목이 버킷 배열에 직접 있으며, 버킷당 하나의 항목이 있습니다. 두 항목이 동일한 버킷에서 충돌하면, 대신 사용할 다른 빈 버킷을 찾습니다.
 
 <aside name="open">
 
-It's called "open" addressing because the entry may end up at an address
-(bucket) outside of its preferred one. It's called "closed" hashing because all
-of the entries stay inside the array of buckets.
+항목이 선호하는 주소(버킷) 외부의 주소에 들어갈 수 있기 때문에 "개방" 주소 지정이라고 합니다. 모든 항목이 버킷 배열 내에 있기 때문에 "폐쇄" 해싱이라고 합니다.
 
 </aside>
 
-Storing all entries in a single, big, contiguous array is great for keeping the
-memory representation simple and fast. But it makes all of the operations on the
-hash table more complex. When inserting an entry, its bucket may be full,
-sending us to look at another bucket. That bucket itself may be occupied and so
-on. This process of finding an available bucket is called **probing**, and the
-order that you examine buckets is a **probe sequence**.
+모든 항목을 단일, 크고, 연속적인 배열에 저장하는 것은 메모리 표현을 간단하고 빠르게 유지하는 데 좋습니다. 하지만 해시 테이블에 대한 모든 작업을 더 복잡하게 만듭니다. 항목을 삽입할 때, 해당 버킷이 가득 차서 다른 버킷을 보게 될 수 있습니다. 해당 버킷 자체도 점유되어 있을 수 있으므로 계속됩니다. 사용 가능한 버킷을 찾는 이 과정을 **탐색**이라고 하며, 버킷을 검사하는 순서는 **탐색 시퀀스**입니다.
 
-There are a <span name="probe">number</span> of algorithms for determining
-which buckets to probe and how to decide which entry goes in which bucket.
-There's been a ton of research here because even slight tweaks can have a large
-performance impact. And, on a data structure as heavily used as hash tables,
-that performance impact touches a very large number of real-world programs
-across a range of hardware capabilities.
+어떤 버킷을 탐색하고 어떤 항목이 어떤 버킷에 들어갈지 결정하는 <span name="probe">많은</span> 알고리즘이 있습니다. 약간의 조정만으로도 큰 성능 영향을 미칠 수 있기 때문에 여기에 많은 연구가 있었습니다. 그리고 해시 테이블만큼 많이 사용되는 데이터 구조에서는, 해당 성능 영향이 다양한 하드웨어 기능에 걸쳐 많은 실제 프로그램에 영향을 미칩니다.
 
 <aside name="probe">
 
-If you'd like to learn more (and you should, because some of these are really
-cool), look into "double hashing", "cuckoo hashing", "Robin Hood hashing", and
-anything those lead you to.
+더 배우고 싶다면(그리고 그래야 합니다. 왜냐하면 이것들 중 일부는 정말 멋지기 때문입니다), "이중 해싱", "뻐꾸기 해싱", "로빈 후드 해싱" 및 그것들이 이끄는 모든 것을 찾아보십시오.
 
 </aside>
 
-As usual in this book, we'll pick the simplest one that gets the job done
-efficiently. That's good old **linear probing**. When looking for an entry, we
-look in the first bucket its key maps to. If it's not in there, we look in the
-very next element in the array, and so on. If we reach the end, we wrap back
-around to the beginning.
+이 책에서는 평소와 같이, 작업을 효율적으로 수행하는 가장 간단한 것을 선택할 것입니다. 그것은 오래된 **선형 탐색**입니다. 항목을 찾을 때, 키가 매핑되는 첫 번째 버킷을 봅니다. 거기에 없으면, 배열의 바로 다음 요소를 보고, 계속합니다. 끝에 도달하면, 처음으로 다시 감습니다.
 
-The good thing about linear probing is that it's cache friendly. Since you walk
-the array directly in memory order, it keeps the CPU's cache lines full and
-happy. The bad thing is that it's prone to **clustering**. If you have a lot of
-entries with numerically similar key values, you can end up with a lot of
-colliding, overflowing buckets right next to each other.
+선형 탐색의 좋은 점은 캐시 친화적이라는 것입니다. 메모리 순서대로 배열을 직접 걷기 때문에, CPU의 캐시 라인을 가득 채우고 행복하게 유지합니다. 나쁜 점은 **클러스터링**에 취약하다는 것입니다. 숫자적으로 유사한 키 값을 가진 항목이 많으면, 서로 옆에 충돌하고 넘치는 버킷이 많이 생길 수 있습니다.
 
-Compared to separate chaining, open addressing can be harder to wrap your head
-around. I think of open addressing as similar to separate chaining except that
-the "list" of nodes is threaded through the bucket array itself. Instead of
-storing the links between them in pointers, the connections are calculated
-implicitly by the order that you look through the buckets.
+분리 연결과 비교할 때, 개방 주소 지정은 이해하기 더 어려울 수 있습니다. 저는 개방 주소 지정을 분리 연결과 유사하다고 생각합니다. 단, 노드의 "리스트"가 버킷 배열 자체를 통해 스레드된다는 점만 다릅니다. 그들 사이의 링크를 포인터에 저장하는 대신, 연결은 버킷을 보는 순서에 의해 암시적으로 계산됩니다.
 
-The tricky part is that more than one of these implicit lists may be interleaved
-together. Let's walk through an example that covers all the interesting cases.
-We'll ignore values for now and just worry about a set of keys. We start with an
-empty array of 8 buckets.
+까다로운 부분은 이러한 암시적 리스트 중 하나 이상이 서로 얽혀 있을 수 있다는 것입니다. 모든 흥미로운 경우를 다루는 예제를 통해 살펴보겠습니다. 지금은 값을 무시하고 키 집합에 대해서만 걱정할 것입니다. 8개의 버킷이 있는 빈 배열로 시작합니다.
 
-<img src="image/hash-tables/insert-1.png" alt="An array with eight empty buckets." class="wide" />
+<img src="image/hash-tables/insert-1.png" alt="8개의 빈 버킷이 있는 배열입니다." class="wide" />
 
-We decide to insert "bagel". The first letter, "b" (ASCII value 98), modulo the
-array size (8) puts it in bucket 2.
+"bagel"을 삽입하기로 결정합니다. 첫 번째 문자 "b"(ASCII 값 98)를 배열 크기(8)로 모듈로 연산하면 버킷 2에 들어갑니다.
 
-<img src="image/hash-tables/insert-2.png" alt="Bagel goes into bucket 2." class="wide" />
+<img src="image/hash-tables/insert-2.png" alt="Bagel이 버킷 2에 들어갑니다." class="wide" />
 
-Next, we insert "jam". That also wants to go in bucket 2 (106 mod 8 = 2), but
-that bucket's taken. We keep probing to the next bucket. It's empty, so we put
-it there.
+다음으로, "jam"을 삽입합니다. 그것도 버킷 2(106 mod 8 = 2)에 들어가고 싶어하지만, 해당 버킷은 이미 사용 중입니다. 다음 버킷으로 계속 탐색합니다. 비어 있으므로 거기에 넣습니다.
 
-<img src="image/hash-tables/insert-3.png" alt="Jam goes into bucket 3, since 2 is full." class="wide" />
+<img src="image/hash-tables/insert-3.png" alt="Jam이 버킷 3에 들어갑니다. 2가 가득 찼기 때문입니다." class="wide" />
 
-We insert "fruit", which happily lands in bucket 6.
+"fruit"를 삽입하면, 버킷 6에 행복하게 들어갑니다.
 
-<img src="image/hash-tables/insert-4.png" alt="Fruit goes into bucket 6." class="wide" />
+<img src="image/hash-tables/insert-4.png" alt="Fruit이 버킷 6에 들어갑니다." class="wide" />
 
-Likewise, "migas" can go in its preferred bucket 5.
+마찬가지로, "migas"는 선호하는 버킷 5에 들어갈 수 있습니다.
 
-<img src="image/hash-tables/insert-5.png" alt="Migas goes into bucket 5." class="wide" />
+<img src="image/hash-tables/insert-5.png" alt="Migas가 버킷 5에 들어갑니다." class="wide" />
 
-When we try to insert "eggs", it also wants to be in bucket 5. That's full, so we
-skip to 6. Bucket 6 is also full. Note that the entry in there is *not* part of
-the same probe sequence. "Fruit" is in its preferred bucket, 6. So the 5 and 6
-sequences have collided and are interleaved. We skip over that and finally put
-"eggs" in bucket 7.
+"eggs"를 삽입하려고 하면, 그것도 버킷 5에 있고 싶어합니다. 가득 찼으므로, 6으로 건너뜁니다. 버킷 6도 가득 찼습니다. 거기에 있는 항목은 *동일한* 탐색 시퀀스의 일부가 *아니라는* 점에 유의하십시오. "Fruit"는 선호하는 버킷 6에 있습니다. 따라서 5와 6 시퀀스가 충돌하여 얽혀 있습니다. 그것을 건너뛰고 마침내 "eggs"를 버킷 7에 넣습니다.
 
-<img src="image/hash-tables/insert-6.png" alt="Eggs goes into bucket 7 because 5 and 6 are full." class="wide" />
+<img src="image/hash-tables/insert-6.png" alt="Eggs가 버킷 7에 들어갑니다. 5와 6이 가득 찼기 때문입니다." class="wide" />
 
-We run into a similar problem with "nuts". It can't land in 6 like it wants to.
-Nor can it go into 7. So we keep going. But we've reached the end of the array,
-so we wrap back around to 0 and put it there.
+"nuts"에서도 비슷한 문제가 발생합니다. 원하는 대로 6에 들어갈 수 없습니다. 7에도 들어갈 수 없습니다. 그래서 계속 진행합니다. 하지만 배열의 끝에 도달했으므로, 0으로 다시 감고 거기에 넣습니다.
 
-<img src="image/hash-tables/insert-7.png" alt="Nuts wraps around to bucket 0 because 6 and 7 are full." class="wide" />
+<img src="image/hash-tables/insert-7.png" alt="Nuts가 0번 버킷으로 감습니다. 6과 7이 가득 찼기 때문입니다." class="wide" />
 
-In practice, the interleaving turns out to not be much of a problem. Even in
-separate chaining, we need to walk the list to check each entry's key because
-multiple keys can reduce to the same bucket. With open addressing, we need to do
-that same check, and that also covers the case where you are stepping over
-entries that "belong" to a different original bucket.
+실제로, 얽힘은 큰 문제가 되지 않는 것으로 밝혀졌습니다. 분리 연결에서도, 여러 키가 동일한 버킷으로 축소될 수 있기 때문에 각 항목의 키를 확인하기 위해 리스트를 걸어야 합니다. 개방 주소 지정을 사용하면, 동일한 확인을 해야 하며, 그것은 또한 다른 원래 버킷에 "속하는" 항목을 건너뛰는 경우도 포함합니다.
 
-## Hash Functions
+## 해시 함수
 
-We can now build ourselves a reasonably efficient table for storing variable
-names up to eight characters long, but that limitation is still annoying. In
-order to relax the last constraint, we need a way to take a string of any length
-and convert it to a fixed-size integer.
+이제 최대 8자 길이의 변수 이름을 저장하기 위한 합리적으로 효율적인 테이블을 만들 수 있지만, 그 제한은 여전히 성가십니다. 마지막 제약 조건을 완화하려면, 모든 길이의 문자열을 가져와 고정 크기 정수로 변환하는 방법이 필요합니다.
 
-Finally, we get to the "hash" part of "hash table". A **hash function** takes
-some larger blob of data and "hashes" it to produce a fixed-size integer **hash
-code** whose value depends on all of the bits of the original data. A <span
-name="crypto">good</span> hash function has three main goals:
+마지막으로, "해시 테이블"의 "해시" 부분에 도달했습니다. **해시 함수**는 더 큰 데이터 덩어리를 가져와 "해시"하여 원래 데이터의 모든 비트에 따라 값이 달라지는 고정 크기 정수 **해시 코드**를 생성합니다. <span
+name="crypto">좋은</span> 해시 함수에는 세 가지 주요 목표가 있습니다:
 
 <aside name="crypto">
 
-Hash functions are also used for cryptography. In that domain, "good" has a
-*much* more stringent definition to avoid exposing details about the data being
-hashed. We, thankfully, don't need to worry about those concerns for this book.
+해시 함수는 암호화에도 사용됩니다. 해당 도메인에서, "좋은"은 해시되는 데이터에 대한 세부 정보를 노출하지 않도록 *훨씬* 더 엄격한 정의를 가지고 있습니다. 다행히도, 이 책에서는 그러한 우려에 대해 걱정할 필요가 없습니다.
 
 </aside>
 
-*   **It must be *deterministic*.** The same input must always hash to the same
-    number. If the same variable ends up in different buckets at different
-    points in time, it's gonna get really hard to find it.
+*   **결정적이어야 합니다.** 동일한 입력은 항상 동일한 숫자로 해시되어야 합니다. 동일한 변수가 다른 시점에서 다른 버킷에 들어가면, 찾기가 정말 어려워질 것입니다.
 
-*   **It must be *uniform*.** Given a typical set of inputs, it should produce a
-    wide and evenly distributed range of output numbers, with as few clumps or
-    patterns as possible. We want it to <span name="scatter">scatter</span>
-    values across the whole numeric range to minimize collisions and clustering.
+*   **균일해야 합니다.** 일반적인 입력 집합이 주어지면, 가능한 한 적은 덩어리나 패턴으로 넓고 고르게 분포된 출력 숫자 범위를 생성해야 합니다. 충돌과 클러스터링을 최소화하기 위해 값을 전체 숫자 범위에 <span name="scatter">분산</span>시키기를 원합니다.
 
-*   **It must be *fast*.** Every operation on the hash table requires us to hash
-    the key first. If hashing is slow, it can potentially cancel out the speed
-    of the underlying array storage.
+*   **빨라야 합니다.** 해시 테이블에 대한 모든 작업은 먼저 키를 해시해야 합니다. 해시가 느리면, 기본 배열 저장소의 속도 이점을 잠재적으로 상쇄할 수 있습니다.
 
 <aside name="scatter">
 
-One of the original names for a hash table was "scatter table" because it takes
-the entries and scatters them throughout the array. The word "hash" came from
-the idea that a hash function takes the input data, chops it up, and tosses it
-all together into a pile to come up with a single number from all of those bits.
+해시 테이블의 원래 이름 중 하나는 "분산 테이블"이었습니다. 항목을 가져와 배열 전체에 분산시키기 때문입니다. "해시"라는 단어는 해시 함수가 입력 데이터를 가져와 잘게 썰고, 모두 함께 더미에 던져 해당 모든 비트에서 단일 숫자를 생각해 낸다는 아이디어에서 비롯되었습니다.
 
 </aside>
 
-There is a veritable pile of hash functions out there. Some are old and
-optimized for architectures no one uses anymore. Some are designed to be fast,
-others cryptographically secure. Some take advantage of vector instructions and
-cache sizes for specific chips, others aim to maximize portability.
+거기에는 정말 많은 해시 함수가 있습니다. 일부는 오래되었고 더 이상 아무도 사용하지 않는 아키텍처에 최적화되어 있습니다. 일부는 빠르게 설계되었고, 다른 일부는 암호학적으로 안전합니다. 일부는 특정 칩에 대한 벡터 명령어와 캐시 크기를 활용하고, 다른 일부는 이식성을 최대화하는 것을 목표로 합니다.
 
-There are people out there for whom designing and evaluating hash functions is,
-like, their *jam*. I admire them, but I'm not mathematically astute enough to
-*be* one. So for clox, I picked a simple, well-worn hash function called
-[FNV-1a][] that's served me fine over the years. Consider <span
-name="thing">trying</span> out different ones in your code and see if they make
-a difference.
+해시 함수를 설계하고 평가하는 것이, 음, 그들의 *잼*인 사람들이 있습니다. 저는 그들을 존경하지만, 수학적으로 *그들 중 하나*가 될 만큼 똑똑하지는 않습니다. 그래서 clox의 경우, 수년 동안 저에게 잘 맞았던 [FNV-1a][]라는 간단하고 잘 알려진 해시 함수를 선택했습니다. 코드에서 다른 것을 <span
+name="thing">시도</span>해 보고 차이가 있는지 확인하는 것을 고려해 보십시오.
 
 [fnv-1a]: http://www.isthe.com/chongo/tech/comp/fnv/
 
 <aside name="thing">
 
-Who knows, maybe hash functions could turn out to be your thing too?
+누가 알겠습니까, 아마도 해시 함수가 당신의 것이 될 수도 있습니다?
 
 </aside>
 
-OK, that's a quick run through of buckets, load factors, open addressing,
-collision resolution, and hash functions. That's an awful lot of text and not a
-lot of real code. Don't worry if it still seems vague. Once we're done coding it
-up, it will all click into place.
+좋아요, 그것이 버킷, 로드 팩터, 개방 주소 지정, 충돌 해결 및 해시 함수에 대한 빠른 실행입니다. 그것은 끔찍하게 많은 텍스트이고 실제 코드는 많지 않습니다. 아직 모호하게 느껴지더라도 걱정하지 마십시오. 코딩을 마치면 모든 것이 제자리를 찾을 것입니다.
 
-## Building a Hash Table
+## 해시 테이블 구축
 
-The great thing about hash tables compared to other classic techniques like
-balanced search trees is that the actual data structure is so simple. Ours goes
-into a new module.
+균형 잡힌 검색 트리와 같은 다른 고전적인 기술과 비교할 때 해시 테이블의 좋은 점은 실제 데이터 구조가 매우 간단하다는 것입니다. 우리 것은 새로운 모듈에 들어갑니다.
 
 ^code table-h
 
-A hash table is an array of entries. As in our dynamic array earlier, we keep
-track of both the allocated size of the array (`capacity`) and the number of
-key/value pairs currently stored in it (`count`). The ratio of count to capacity
-is exactly the load factor of the hash table.
+해시 테이블은 항목의 배열입니다. 이전의 동적 배열에서와 같이, 배열의 할당된 크기(`capacity`)와 현재 저장된 키/값 쌍의 수(`count`)를 모두 추적합니다. 용량에 대한 카운트의 비율은 정확히 해시 테이블의 로드 팩터입니다.
 
-Each entry is one of these:
+각 항목은 다음 중 하나입니다:
 
 ^code entry (1 before, 2 after)
 
-It's a simple key/value pair. Since the key is always a <span
-name="string">string</span>, we store the ObjString pointer directly instead of
-wrapping it in a Value. It's a little faster and smaller this way.
+간단한 키/값 쌍입니다. 키는 항상 <span
+name="string">문자열</span>이므로, Value로 래핑하는 대신 ObjString 포인터를 직접 저장합니다. 이렇게 하면 조금 더 빠르고 작습니다.
 
 <aside name="string">
 
-In clox, we only need to support keys that are strings. Handling other types of
-keys doesn't add much complexity. As long as you can compare two objects for
-equality and reduce them to sequences of bits, it's easy to use them as hash
-keys.
+clox에서는 문자열인 키만 지원하면 됩니다. 다른 유형의 키를 처리하는 것은 많은 복잡성을 추가하지 않습니다. 두 객체를 동등성에 대해 비교하고 비트 시퀀스로 축소할 수 있는 한, 해시 키로 사용하기 쉽습니다.
 
 </aside>
 
-To create a new, empty hash table, we declare a constructor-like function.
+새로운, 빈 해시 테이블을 만들기 위해, 생성자 같은 함수를 선언합니다.
 
 ^code init-table-h (2 before, 2 after)
 
-We need a new implementation file to define that. While we're at it, let's get
-all of the pesky includes out of the way.
+그것을 정의하기 위해 새로운 구현 파일이 필요합니다. 그 김에, 모든 성가신 포함을 처리하겠습니다.
 
 ^code table-c
 
-As in our dynamic value array type, a hash table initially starts with zero
-capacity and a `NULL` array. We don't allocate anything until needed. Assuming
-we do eventually allocate something, we need to be able to free it too.
+동적 값 배열 유형에서와 같이, 해시 테이블은 처음에 0 용량과 `NULL` 배열로 시작합니다. 필요할 때까지 아무것도 할당하지 않습니다. 결국 무언가를 할당한다고 가정하면, 그것을 해제할 수 있어야 합니다.
 
 ^code free-table-h (1 before, 2 after)
 
-And its glorious implementation:
+그리고 그 영광스러운 구현:
 
 ^code free-table
 
-Again, it looks just like a dynamic array. In fact, you can think of a hash
-table as basically a dynamic array with a really strange policy for inserting
-items. We don't need to check for `NULL` here since `FREE_ARRAY()` already
-handles that gracefully.
+다시 말하지만, 동적 배열처럼 보입니다. 사실, 해시 테이블을 항목을 삽입하는 매우 이상한 정책을 가진 동적 배열로 생각할 수 있습니다. `FREE_ARRAY()`가 이미 정상적으로 처리하므로, 여기서 `NULL`을 확인할 필요가 없습니다.
 
-### Hashing strings
+### 문자열 해싱
 
-Before we can start putting entries in the table, we need to, well, hash them.
-To ensure that the entries get distributed uniformly throughout the array, we
-want a good hash function that looks at all of the bits of the key string. If it
-looked at, say, only the first few characters, then a series of strings that all
-shared the same prefix would end up colliding in the same bucket.
+테이블에 항목을 넣기 전에, 음, 해시해야 합니다. 항목이 배열 전체에 균일하게 분포되도록 하려면, 키 문자열의 모든 비트를 보는 좋은 해시 함수가 필요합니다. 예를 들어, 처음 몇 문자만 본다면, 모두 동일한 접두사를 공유하는 일련의 문자열은 동일한 버킷에서 충돌하게 될 것입니다.
 
-On the other hand, walking the entire string to calculate the hash is kind of
-slow. We'd lose some of the performance benefit of the hash table if we had to
-walk the string every time we looked for a key in the table. So we'll do the
-obvious thing: cache it.
+반면에, 해시를 계산하기 위해 전체 문자열을 걷는 것은 다소 느립니다. 테이블에서 키를 찾을 때마다 문자열을 걸어야 한다면 해시 테이블의 성능 이점 중 일부를 잃게 될 것입니다. 그래서 우리는 명백한 일을 할 것입니다: 캐시합니다.
 
-Over in the "object" module in ObjString, we add:
+ObjString의 "object" 모듈에서 다음을 추가합니다:
 
 ^code obj-string-hash (1 before, 1 after)
 
-Each ObjString stores the hash code for its string. Since strings are immutable
-in Lox, we can calculate the hash code once up front and be certain that it will
-never get invalidated. Caching it eagerly makes a kind of sense: allocating the
-string and copying its characters over is already an *O(n)* operation, so it's a
-good time to also do the *O(n)* calculation of the string's hash.
+각 ObjString은 해당 문자열의 해시 코드를 저장합니다. Lox에서 문자열은 불변이므로, 해시 코드를 한 번 미리 계산하고 절대 무효화되지 않을 것이라고 확신할 수 있습니다. 그것을 열심히 캐시하는 것은 일종의 의미가 있습니다: 문자열을 할당하고 문자를 복사하는 것은 이미 *O(n)* 작업이므로, 문자열의 해시를 *O(n)* 계산하는 것도 좋은 시간입니다.
 
-Whenever we call the internal function to allocate a string, we pass in its
-hash code.
+문자열을 할당하기 위해 내부 함수를 호출할 때마다, 해시 코드를 전달합니다.
 
 ^code allocate-string (1 after)
 
-That function simply stores the hash in the struct.
+해당 함수는 단순히 구조체에 해시를 저장합니다.
 
 ^code allocate-store-hash (1 before, 2 after)
 
-The fun happens over at the callers. `allocateString()` is called from two
-places: the function that copies a string and the one that takes ownership of an
-existing dynamically allocated string. We'll start with the first.
+재미있는 일은 호출자에서 발생합니다. `allocateString()`은 두 곳에서 호출됩니다: 문자열을 복사하는 함수와 기존 동적으로 할당된 문자열의 소유권을 가져오는 함수입니다. 첫 번째부터 시작하겠습니다.
 
 ^code copy-string-hash (1 before, 1 after)
 
-No magic here. We calculate the hash code and then pass it along.
+여기에는 마법이 없습니다. 해시 코드를 계산한 다음 전달합니다.
 
 ^code copy-string-allocate (2 before, 1 after)
 
-The other string function is similar.
+다른 문자열 함수도 비슷합니다.
 
 ^code take-string-hash (1 before, 1 after)
 
-The interesting code is over here:
+흥미로운 코드는 여기에 있습니다:
 
 ^code hash-string
 
-This is the actual bona fide "hash function" in clox. The algorithm is called
-"FNV-1a", and is the shortest decent hash function I know. Brevity is certainly
-a virtue in a book that aims to show you every line of code.
+이것은 clox의 실제 "해시 함수"입니다. 알고리즘은 "FNV-1a"라고 하며, 제가 아는 가장 짧은 괜찮은 해시 함수입니다. 모든 코드 줄을 보여주는 것을 목표로 하는 책에서는 간결함이 확실히 미덕입니다.
 
-The basic idea is pretty simple, and many hash functions follow the same
-pattern. You start with some initial hash value, usually a constant with certain
-carefully chosen mathematical properties. Then you walk the data to be hashed.
-For each byte (or sometimes word), you mix the bits into the hash value somehow,
-and then scramble the resulting bits around some.
+기본 아이디어는 매우 간단하며, 많은 해시 함수가 동일한 패턴을 따릅니다. 어떤 초기 해시 값으로 시작하며, 보통 특정 신중하게 선택된 수학적 속성을 가진 상수입니다. 그런 다음 해시할 데이터를 걷습니다. 각 바이트(또는 때로는 단어)에 대해, 비트를 해시 값에 어떻게든 혼합한 다음, 결과 비트를 어떻게든 뒤섞습니다.
 
-What it means to "mix" and "scramble" can get pretty sophisticated. Ultimately,
-though, the basic goal is *uniformity* -- we want the resulting hash values to
-be as widely scattered around the numeric range as possible to avoid collisions
-and clustering.
+"혼합"하고 "뒤섞는" 것이 무엇을 의미하는지는 꽤 정교해질 수 있습니다. 궁극적으로, 기본 목표는 *균일성*입니다. 충돌과 클러스터링을 피하기 위해 결과 해시 값이 가능한 한 숫자 범위 전체에 널리 흩어져 있기를 원합니다.
 
-### Inserting entries
+### 항목 삽입
 
-Now that string objects know their hash code, we can start putting them into
-hash tables.
+이제 문자열 객체가 해시 코드를 알고 있으므로, 해시 테이블에 넣기 시작할 수 있습니다.
 
 ^code table-set-h (1 before, 2 after)
 
-This function adds the given key/value pair to the given hash table. If an entry
-for that key is already present, the new value overwrites the old value. The
-function returns `true` if a new entry was added. Here's the implementation:
+이 함수는 주어진 키/값 쌍을 주어진 해시 테이블에 추가합니다. 해당 키에 대한 항목이 이미 있으면, 새 값이 이전 값을 덮어씁니다. 함수는 새 항목이 추가되면 `true`를 반환합니다. 구현은 다음과 같습니다:
 
 ^code table-set
 
-Most of the interesting logic is in `findEntry()` which we'll get to soon. That
-function's job is to take a key and figure out which bucket in the array it
-should go in. It returns a pointer to that bucket -- the address of the Entry in
-the array.
+흥미로운 논리의 대부분은 `findEntry()`에 있으며, 곧 다룰 것입니다. 해당 함수의 임무는 키를 가져와 배열의 어떤 버킷에 들어가야 하는지 알아내는 것입니다. 해당 버킷에 대한 포인터, 즉 배열의 Entry 주소를 반환합니다.
 
-Once we have a bucket, inserting is straightforward. We update the hash table's
-size, taking care to not increase the count if we overwrote the value for an
-already-present key. Then we copy the key and value into the corresponding
-fields in the Entry.
+버킷이 있으면, 삽입은 간단합니다. 해시 테이블의 크기를 업데이트하며, 이미 있는 키의 값을 덮어쓴 경우 카운트를 증가시키지 않도록 주의합니다. 그런 다음 키와 값을 Entry의 해당 필드에 복사합니다.
 
-We're missing a little something here, though. We haven't actually allocated the
-Entry array yet. Oops! Before we can insert anything, we need to make sure we
-have an array, and that it's big enough.
+여기서 약간 빠진 것이 있습니다. 아직 Entry 배열을 실제로 할당하지 않았습니다. 이런! 무언가를 삽입하기 전에, 배열이 있고 충분히 큰지 확인해야 합니다.
 
 ^code table-set-grow (1 before, 1 after)
 
-This is similar to the code we wrote a while back for growing a dynamic array.
-If we don't have enough capacity to insert an item, we reallocate and grow the
-array. The `GROW_CAPACITY()` macro takes an existing capacity and grows it by
-a multiple to ensure that we get amortized constant performance over a series
-of inserts.
+이것은 얼마 전에 동적 배열을 확장하기 위해 작성한 코드와 유사합니다. 항목을 삽입할 충분한 용량이 없으면, 배열을 재할당하고 확장합니다. `GROW_CAPACITY()` 매크로는 기존 용량을 가져와 배수로 확장하여 일련의 삽입에 대해 상각된 상수 성능을 보장합니다.
 
-The interesting difference here is that `TABLE_MAX_LOAD` constant.
+흥미로운 차이점은 `TABLE_MAX_LOAD` 상수입니다.
 
 ^code max-load (2 before, 1 after)
 
-This is how we manage the table's <span name="75">load</span> factor. We don't
-grow when the capacity is completely full. Instead, we grow the array before
-then, when the array becomes at least 75% full.
+이것이 테이블의 <span name="75">로드</span> 팩터를 관리하는 방법입니다. 용량이 완전히 가득 찼을 때 확장하지 않습니다. 대신, 배열이 75% 이상 가득 차기 전에 확장합니다.
 
 <aside name="75">
 
-Ideal max load factor varies based on the hash function, collision-handling
-strategy, and typical keysets you'll see. Since a toy language like Lox doesn't
-have "real world" data sets, it's hard to optimize this, and I picked 75%
-somewhat arbitrarily. When you build your own hash tables, benchmark and tune
-this.
+이상적인 최대 로드 팩터는 해시 함수, 충돌 처리 전략 및 보게 될 일반적인 키 집합에 따라 다릅니다. Lox와 같은 장난감 언어에는 "실제" 데이터 집합이 없으므로, 이것을 최적화하기 어렵고, 75%를 다소 임의로 선택했습니다. 자신의 해시 테이블을 만들 때, 이것을 벤치마킹하고 조정하십시오.
 
 </aside>
 
-We'll get to the implementation of `adjustCapacity()` soon. First, let's look
-at that `findEntry()` function you've been wondering about.
+곧 `adjustCapacity()`의 구현에 도달할 것입니다. 먼저, 궁금해했던 `findEntry()` 함수를 봅시다.
 
 ^code find-entry
 
-This function is the real core of the hash table. It's responsible for taking a
-key and an array of buckets, and figuring out which bucket the entry belongs in.
-This function is also where linear probing and collision handling come into
-play. We'll use `findEntry()` both to look up existing entries in the hash
-table and to decide where to insert new ones.
+이 함수는 해시 테이블의 진정한 핵심입니다. 키와 버킷 배열을 가져와 항목이 속한 버킷을 알아내는 책임이 있습니다. 이 함수는 또한 선형 탐색과 충돌 처리가 시작되는 곳입니다. `findEntry()`를 사용하여 해시 테이블에서 기존 항목을 조회하고 새로운 항목을 삽입할 위치를 결정할 것입니다.
 
-For all that, there isn't much to it. First, we use modulo to map the key's hash
-code to an index within the array's bounds. That gives us a bucket index where,
-ideally, we'll be able to find or place the entry.
+모든 것에 대해, 별로 할 일이 없습니다. 먼저, 모듈로를 사용하여 키의 해시 코드를 배열의 범위 내의 인덱스에 매핑합니다. 그것은 이상적으로 항목을 찾거나 배치할 수 있는 버킷 인덱스를 제공합니다.
 
-There are a few cases to check for:
+확인할 몇 가지 경우가 있습니다:
 
-*   If the key for the Entry at that array index is `NULL`, then the bucket is
-    empty. If we're using `findEntry()` to look up something in the hash table,
-    this means it isn't there. If we're using it to insert, it means we've found
-    a place to add the new entry.
+*   해당 배열 인덱스의 Entry에 대한 키가 `NULL`이면, 버킷은 비어 있습니다. 해시 테이블에서 무언가를 조회하기 위해 `findEntry()`를 사용하는 경우, 이것은 거기에 없다는 것을 의미합니다. 삽입하기 위해 사용하는 경우, 새로운 항목을 추가할 장소를 찾았다는 것을 의미합니다.
 
-*   If the key in the bucket is <span name="equal">equal</span> to the key we're
-    looking for, then that key is already present in the table. If we're doing a
-    lookup, that's good -- we've found the key we seek. If we're doing an insert,
-    this means we'll be replacing the value for that key instead of adding a new
-    entry.
+*   버킷의 키가 우리가 찾고 있는 키와 <span name="equal">같으면</span>, 해당 키는 이미 테이블에 있습니다. 조회를 하는 경우, 좋습니다. 우리가 찾는 키를 찾았습니다. 삽입을 하는 경우, 이것은 새로운 항목을 추가하는 대신 해당 키의 값을 대체할 것임을 의미합니다.
 
 <aside name="equal">
 
-It looks like we're using `==` to see if two strings are equal. That doesn't
-work, does it? There could be two copies of the same string at different places
-in memory. Fear not, astute reader. We'll solve this further on. And, strangely
-enough, it's a hash table that provides the tool we need.
+두 문자열이 같은지 확인하기 위해 `==`를 사용하는 것처럼 보입니다. 그것은 작동하지 않습니까? 메모리의 다른 위치에 동일한 문자열의 두 복사본이 있을 수 있습니다. 두려워하지 마십시오, 예리한 독자. 나중에 이것을 해결할 것입니다. 그리고 이상하게도, 우리가 필요한 도구를 제공하는 것은 해시 테이블입니다.
 
 </aside>
 
-*   Otherwise, the bucket has an entry in it, but with a different key. This is
-    a collision. In that case, we start probing. That's what that `for` loop
-    does. We start at the bucket where the entry would ideally go. If that
-    bucket is empty or has the same key, we're done. Otherwise, we advance to
-    the next element -- this is the *linear* part of "linear probing" -- and
-    check there. If we go past the end of the array, that second modulo operator
-    wraps us back around to the beginning.
+*   그렇지 않으면, 버킷에 항목이 있지만, 다른 키가 있습니다. 이것은 충돌입니다. 그 경우, 탐색을 시작합니다. 그것이 `for` 루프가 하는 일입니다. 항목이 이상적으로 가야 할 버킷에서 시작합니다. 해당 버킷이 비어 있거나 동일한 키를 가지고 있으면, 끝입니다. 그렇지 않으면, 다음 요소로 진행합니다. 이것이 "선형 탐색"의 *선형* 부분입니다. 그리고 거기서 확인합니다. 배열의 끝을 지나면, 두 번째 모듈로 연산자가 우리를 처음으로 다시 감습니다.
 
-We exit the loop when we find either an empty bucket or a bucket with the same
-key as the one we're looking for. You might be wondering about an infinite loop.
-What if we collide with *every* bucket? Fortunately, that can't happen thanks to
-our load factor. Because we grow the array as soon as it gets close to being
-full, we know there will always be empty buckets.
+빈 버킷이나 우리가 찾고 있는 것과 동일한 키를 가진 버킷을 찾으면 루프를 종료합니다. 무한 루프에 대해 궁금해할 수 있습니다. *모든* 버킷과 충돌하면 어떻게 될까요? 다행히도, 로드 팩터 덕분에 그런 일은 일어날 수 없습니다. 배열이 가득 차기 직전에 확장하기 때문에, 항상 빈 버킷이 있을 것이라는 것을 알고 있습니다.
 
-We return directly from within the loop, yielding a pointer to the found Entry
-so the caller can either insert something into it or read from it. Way back in
-`tableSet()`, the function that first kicked this off, we store the new entry in
-that returned bucket and we're done.
+루프 내에서 직접 반환하여, 찾은 Entry에 대한 포인터를 생성하여 호출자가 거기에 무언가를 삽입하거나 읽을 수 있도록 합니다. `tableSet()`으로 돌아가서, 이 작업을 처음 시작한 함수에서, 반환된 버킷에 새로운 항목을 저장하고 끝입니다.
 
-### Allocating and resizing
+### 할당 및 크기 조정
 
-Before we can put entries in the hash table, we do need a place to actually
-store them. We need to allocate an array of buckets. That happens in this
-function:
+해시 테이블에 항목을 넣기 전에, 실제로 그것들을 저장할 장소가 필요합니다. 버킷 배열을 할당해야 합니다. 해당 작업은 이 함수에서 발생합니다:
 
 ^code table-adjust-capacity
 
-We create a bucket array with `capacity` entries. After we allocate the array,
-we initialize every element to be an empty bucket and then store the array (and
-its capacity) in the hash table's main struct. This code is fine for when we
-insert the very first entry into the table, and we require the first allocation
-of the array. But what about when we already have one and we need to grow it?
+`capacity` 항목이 있는 버킷 배열을 만듭니다. 배열을 할당한 후, 모든 요소를 빈 버킷으로 초기화한 다음, 배열(및 용량)을 해시 테이블의 주 구조체에 저장합니다. 이 코드는 테이블에 첫 번째 항목을 삽입할 때 괜찮으며, 배열의 첫 번째 할당이 필요합니다. 하지만 이미 하나가 있고 확장해야 할 때는 어떻습니까?
 
-Back when we were doing a dynamic array, we could just use `realloc()` and let
-the C standard library copy everything over. That doesn't work for a hash table.
-Remember that to choose the bucket for each entry, we take its hash key *modulo
-the array size*. That means that when the array size changes, entries may end up
-in different buckets.
+동적 배열을 할 때, `realloc()`을 사용하고 C 표준 라이브러리가 모든 것을 복사하도록 할 수 있었습니다. 해시 테이블에는 작동하지 않습니다. 각 항목에 대한 버킷을 선택하기 위해, 해시 키를 *배열 크기로 모듈로 연산*한다는 것을 기억하십시오. 즉, 배열 크기가 변경되면, 항목이 다른 버킷에 들어갈 수 있습니다.
 
-Those new buckets may have new collisions that we need to deal with. So the
-simplest way to get every entry where it belongs is to rebuild the table from
-scratch by re-inserting every entry into the new empty array.
+해당 새로운 버킷에는 처리해야 할 새로운 충돌이 있을 수 있습니다. 따라서 모든 항목을 제자리에 놓는 가장 간단한 방법은 모든 항목을 새로운 빈 배열에 다시 삽입하여 테이블을 처음부터 다시 만드는 것입니다.
 
 ^code re-hash (2 before, 2 after)
 
-We walk through the old array front to back. Any time we find a non-empty
-bucket, we insert that entry into the new array. We use `findEntry()`, passing
-in the *new* array instead of the one currently stored in the Table. (This is
-why `findEntry()` takes a pointer directly to an Entry array and not the whole
-`Table` struct. That way, we can pass the new array and capacity before we've
-stored those in the struct.)
+이전 배열을 앞에서 뒤로 걷습니다. 비어 있지 않은 버킷을 찾을 때마다, 해당 항목을 새로운 배열에 삽입합니다. `findEntry()`를 사용하며, 현재 테이블에 저장된 배열 대신 *새로운* 배열을 전달합니다. (이것이 `findEntry()`가 전체 `Table` 구조체 대신 Entry 배열에 대한 포인터를 직접 사용하는 이유입니다. 그렇게 하면 구조체에 저장하기 전에 새로운 배열과 용량을 전달할 수 있습니다.)
 
-After that's done, we can release the memory for the old array.
+그것이 끝나면, 이전 배열에 대한 메모리를 해제할 수 있습니다.
 
 ^code free-old-array (3 before, 1 after)
 
-With that, we have a hash table that we can stuff as many entries into as we
-like. It handles overwriting existing keys and growing itself as needed to
-maintain the desired load capacity.
+그것으로, 원하는 만큼 많은 항목을 넣을 수 있는 해시 테이블이 있습니다. 기존 키를 덮어쓰고 원하는 로드 용량을 유지하기 위해 필요에 따라 자체적으로 확장하는 것을 처리합니다.
 
-While we're at it, let's also define a helper function for copying all of the
-entries of one hash table into another.
+그 김에, 한 해시 테이블의 모든 항목을 다른 해시 테이블에 복사하는 도우미 함수도 정의합시다.
 
 ^code table-add-all-h (1 before, 2 after)
 
-We won't need this until much later when we support method inheritance, but we
-may as well implement it now while we've got all the hash table stuff fresh in
-our minds.
+나중에 메소드 상속을 지원할 때까지 이것이 필요하지는 않지만, 해시 테이블에 대한 모든 것을 머릿속에 신선하게 유지하는 동안 지금 구현하는 것이 좋습니다.
 
 ^code table-add-all
 
-There's not much to say about this. It walks the bucket array of the source hash
-table. Whenever it finds a non-empty bucket, it adds the entry to the
-destination hash table using the `tableSet()` function we recently defined.
+이것에 대해 말할 것이 많지 않습니다. 소스 해시 테이블의 버킷 배열을 걷습니다. 비어 있지 않은 버킷을 찾을 때마다, 최근에 정의한 `tableSet()` 함수를 사용하여 항목을 대상 해시 테이블에 추가합니다.
 
-### Retrieving values
+### 값 검색
 
-Now that our hash table contains some stuff, let's start pulling things back
-out. Given a key, we can look up the corresponding value, if there is one, with
-this function:
+이제 해시 테이블에 몇 가지 내용이 있으므로, 다시 꺼내기 시작하겠습니다. 키가 주어지면, 이 함수를 사용하여 해당 값을 조회할 수 있습니다(있는 경우):
 
 ^code table-get-h (1 before, 1 after)
 
-You pass in a table and a key. If it finds an entry with that key, it returns
-`true`, otherwise it returns `false`. If the entry exists, the `value` output
-parameter points to the resulting value.
+테이블과 키를 전달합니다. 해당 키가 있는 항목을 찾으면 `true`를 반환하고, 그렇지 않으면 `false`를 반환합니다. 항목이 있으면, `value` 출력 매개변수는 결과 값을 가리킵니다.
 
-Since `findEntry()` already does the hard work, the implementation isn't bad.
+`findEntry()`가 이미 어려운 작업을 수행하므로, 구현은 나쁘지 않습니다.
 
 ^code table-get
 
-If the table is completely empty, we definitely won't find the entry, so we
-check for that first. This isn't just an optimization -- it also ensures that we
-don't try to access the bucket array when the array is `NULL`. Otherwise, we let
-`findEntry()` work its magic. That returns a pointer to a bucket. If the bucket
-is empty, which we detect by seeing if the key is `NULL`, then we didn't find an
-Entry with our key. If `findEntry()` does return a non-empty Entry, then that's
-our match. We take the Entry's value and copy it to the output parameter so the
-caller can get it. Piece of cake.
+테이블이 완전히 비어 있으면, 항목을 확실히 찾을 수 없으므로, 먼저 그것을 확인합니다. 이것은 단지 최적화가 아닙니다. 배열이 `NULL`일 때 버킷 배열에 액세스하려고 시도하지 않도록 보장합니다. 그렇지 않으면, `findEntry()`가 마법을 부리도록 합니다. 그것은 버킷에 대한 포인터를 반환합니다. 버킷이 비어 있으면(키가 `NULL`인지 확인하여 감지), 우리 키가 있는 Entry를 찾지 못한 것입니다. `findEntry()`가 비어 있지 않은 Entry를 반환하면, 그것이 우리 일치입니다. Entry의 값을 가져와 출력 매개변수에 복사하여 호출자가 얻을 수 있도록 합니다. 식은 죽 먹기입니다.
 
-### Deleting entries
+### 항목 삭제
 
-There is one more fundamental operation a full-featured hash table needs to
-support: removing an entry. This seems pretty obvious, if you can add things,
-you should be able to *un*-add them, right? But you'd be surprised how many
-tutorials on hash tables omit this.
+완전한 기능을 갖춘 해시 테이블이 지원해야 하는 기본 작업이 하나 더 있습니다: 항목 제거. 이것은 꽤 명백해 보입니다. 무언가를 추가할 수 있다면, *추가하지 않은* 상태로 만들 수 있어야 합니다, 그렇죠? 하지만 해시 테이블에 대한 많은 튜토리얼이 이것을 생략하는 것에 놀랄 것입니다.
 
-I could have taken that route too. In fact, we use deletion in clox only in a
-tiny edge case in the VM. But if you want to actually understand how to
-completely implement a hash table, this feels important. I can sympathize with
-their desire to overlook it. As we'll see, deleting from a hash table that uses
-<span name="delete">open</span> addressing is tricky.
+저도 그 길을 갈 수 있었습니다. 사실, clox에서는 VM의 작은 엣지 케이스에서만 삭제를 사용합니다. 하지만 해시 테이블을 완전히 구현하는 방법을 실제로 이해하고 싶다면, 이것은 중요하다고 생각합니다. 그것을 간과하고 싶은 그들의 욕구를 공감할 수 있습니다. 보게 되겠지만, <span name="delete">개방</span> 주소 지정을 사용하는 해시 테이블에서 삭제하는 것은 까다롭습니다.
 
 <aside name="delete">
 
-With separate chaining, deleting is as easy as removing a node from a linked
-list.
+분리 연결을 사용하면, 삭제는 연결 리스트에서 노드를 제거하는 것만큼 쉽습니다.
 
 </aside>
 
-At least the declaration is simple.
+적어도 선언은 간단합니다.
 
 ^code table-delete-h (1 before, 1 after)
 
-The obvious approach is to mirror insertion. Use `findEntry()` to look up the
-entry's bucket. Then clear out the bucket. Done!
+명백한 접근 방식은 삽입을 미러링하는 것입니다. `findEntry()`를 사용하여 항목의 버킷을 조회합니다. 그런 다음 버킷을 지웁니다. 끝!
 
-In cases where there are no collisions, that works fine. But if a collision has
-occurred, then the bucket where the entry lives may be part of one or more
-implicit probe sequences. For example, here's a hash table containing three keys
-all with the same preferred bucket, 2:
+충돌이 없는 경우, 그것은 잘 작동합니다. 하지만 충돌이 발생한 경우, 항목이 있는 버킷은 하나 이상의 암시적 탐색 시퀀스의 일부일 수 있습니다. 예를 들어, 다음은 모두 동일한 선호 버킷 2를 가진 세 개의 키를 포함하는 해시 테이블입니다:
 
-<img src="image/hash-tables/delete-1.png" alt="A hash table containing 'bagel' in bucket 2, 'biscuit' in bucket 3, and 'jam' in bucket 4." />
+<img src="image/hash-tables/delete-1.png" alt="버킷 2에 'bagel', 버킷 3에 'biscuit', 버킷 4에 'jam'이 포함된 해시 테이블입니다." />
 
-Remember that when we're walking a probe sequence to find an entry, we know
-we've reached the end of a sequence and that the entry isn't present when we hit
-an empty bucket. It's like the probe sequence is a list of entries and an empty
-entry terminates that list.
+항목을 찾기 위해 탐색 시퀀스를 걷고 있을 때, 빈 버킷에 도달하면 시퀀스의 끝에 도달했고 항목이 없다는 것을 안다는 것을 기억하십시오. 탐색 시퀀스가 항목 목록이고 빈 항목이 해당 목록을 종료하는 것과 같습니다.
 
-If we delete "biscuit" by simply clearing the Entry, then we break that probe
-sequence in the middle, leaving the trailing entries orphaned and unreachable.
-Sort of like removing a node from a linked list without relinking the pointer
-from the previous node to the next one.
+단순히 Entry를 지워 "biscuit"을 삭제하면, 중간에 해당 탐색 시퀀스가 끊어져 후행 항목이 고아가 되고 도달할 수 없게 됩니다. 이전 노드에서 다음 노드로 포인터를 다시 연결하지 않고 연결 리스트에서 노드를 제거하는 것과 같습니다.
 
-If we later try to look for "jam", we'd start at "bagel", stop at the next
-empty Entry, and never find it.
+나중에 "jam"을 찾으려고 하면, "bagel"에서 시작하여 다음 빈 Entry에서 멈추고 절대 찾지 못할 것입니다.
 
-<img src="image/hash-tables/delete-2.png" alt="The 'biscuit' entry has been deleted from the hash table, breaking the chain." />
+<img src="image/hash-tables/delete-2.png" alt="'biscuit' 항목이 해시 테이블에서 삭제되어 체인이 끊어졌습니다." />
 
-To solve this, most implementations use a trick called <span
-name="tombstone">**tombstones**</span>. Instead of clearing the entry on
-deletion, we replace it with a special sentinel entry called a "tombstone". When
-we are following a probe sequence during a lookup, and we hit a tombstone, we
-*don't* treat it like an empty slot and stop iterating. Instead, we keep going
-so that deleting an entry doesn't break any implicit collision chains and we can
-still find entries after it.
+이것을 해결하기 위해, 대부분의 구현은 <span
+name="tombstone">**묘비**</span>라는 트릭을 사용합니다. 삭제 시 항목을 지우는 대신, "묘비"라는 특수 센티넬 항목으로 바꿉니다. 조회 중에 탐색 시퀀스를 따르고 묘비에 도달하면, 빈 슬롯처럼 취급하고 반복을 멈추지 *않습니다*. 대신, 계속 진행하여 항목을 삭제해도 암시적 충돌 체인이 끊어지지 않고 그 뒤의 항목을 여전히 찾을 수 있도록 합니다.
 
-<img src="image/hash-tables/delete-3.png" alt="Instead of deleting 'biscuit', it's replaced with a tombstone." />
+<img src="image/hash-tables/delete-3.png" alt="'biscuit'을 삭제하는 대신, 묘비로 대체됩니다." />
 
-The code looks like this:
+코드는 다음과 같습니다:
 
 ^code table-delete
 
-First, we find the bucket containing the entry we want to delete. (If we don't
-find it, there's nothing to delete, so we bail out.) We replace the entry with a
-tombstone. In clox, we use a `NULL` key and a `true` value to represent that,
-but any representation that can't be confused with an empty bucket or a valid
-entry works.
+먼저, 삭제하려는 항목을 포함하는 버킷을 찾습니다. (찾지 못하면, 삭제할 것이 없으므로, 빠져나옵니다.) 항목을 묘비로 바꿉니다. clox에서는 `NULL` 키와 `true` 값을 사용하여 그것을 나타내지만, 빈 버킷이나 유효한 항목과 혼동될 수 없는 모든 표현이 작동합니다.
 
 <aside name="tombstone">
 
-<img src="image/hash-tables/tombstone.png" alt="A tombstone enscribed 'Here lies entry biscuit &rarr; 3.75, gone but not deleted'." />
+<img src="image/hash-tables/tombstone.png" alt="'여기 항목 biscuit &rarr; 3.75가 잠들다, 갔지만 삭제되지는 않음'이라고 새겨진 묘비입니다." />
 
 </aside>
 
-That's all we need to do to delete an entry. Simple and fast. But all of the
-other operations need to correctly handle tombstones too. A tombstone is a sort
-of "half" entry. It has some of the characteristics of a present entry, and some
-of the characteristics of an empty one.
+항목을 삭제하기 위해 해야 할 일은 그것이 전부입니다. 간단하고 빠릅니다. 하지만 다른 모든 작업도 묘비를 올바르게 처리해야 합니다. 묘비는 일종의 "절반" 항목입니다. 존재하는 항목의 일부 특성과 빈 항목의 일부 특성을 가지고 있습니다.
 
-When we are following a probe sequence during a lookup, and we hit a tombstone,
-we note it and keep going.
+조회 중에 탐색 시퀀스를 따르고 묘비에 도달하면, 그것을 기록하고 계속 진행합니다.
 
 ^code find-tombstone (2 before, 2 after)
 
-The first time we pass a tombstone, we store it in this local variable:
+묘비를 처음 통과할 때, 이 지역 변수에 저장합니다:
 
 ^code find-entry-tombstone (1 before, 1 after)
 
-If we reach a truly empty entry, then the key isn't present. In that case, if we
-have passed a tombstone, we return its bucket instead of the later empty one. If
-we're calling `findEntry()` in order to insert a node, that lets us treat the
-tombstone bucket as empty and reuse it for the new entry.
+정말로 빈 항목에 도달하면, 키가 없습니다. 그 경우, 묘비를 통과했다면, 나중의 빈 버킷 대신 해당 버킷을 반환합니다. 노드를 삽입하기 위해 `findEntry()`를 호출하는 경우, 묘비 버킷을 비어 있는 것으로 취급하고 새로운 항목에 재사용할 수 있습니다.
 
-Reusing tombstone slots automatically like this helps reduce the number of
-tombstones wasting space in the bucket array. In typical use cases where there
-is a mixture of insertions and deletions, the number of tombstones grows for a
-while and then tends to stabilize.
+묘비 슬롯을 자동으로 재사용하면 버킷 배열에서 공간을 낭비하는 묘비 수를 줄이는 데 도움이 됩니다. 삽입과 삭제가 혼합된 일반적인 사용 사례에서는 묘비 수가 잠시 증가하다가 안정되는 경향이 있습니다.
 
-Even so, there's no guarantee that a large number of deletes won't cause the
-array to be full of tombstones. In the very worst case, we could end up with
-*no* empty buckets. That would be bad because, remember, the only thing
-preventing an infinite loop in `findEntry()` is the assumption that we'll
-eventually hit an empty bucket.
+그렇더라도, 많은 삭제로 인해 배열이 묘비로 가득 차지 않을 것이라는 보장은 없습니다. 최악의 경우, *빈* 버킷이 없을 수도 있습니다. `findEntry()`에서 무한 루프를 방지하는 유일한 것은 결국 빈 버킷에 도달할 것이라는 가정이기 때문에 나쁠 것입니다.
 
-So we need to be thoughtful about how tombstones interact with the table's load
-factor and resizing. The key question is, when calculating the load factor,
-should we treat tombstones like full buckets or empty ones?
+따라서 묘비가 테이블의 로드 팩터 및 크기 조정과 어떻게 상호 작용하는지에 대해 신중해야 합니다. 핵심 질문은, 로드 팩터를 계산할 때, 묘비를 가득 찬 버킷으로 취급해야 하는지, 아니면 빈 버킷으로 취급해야 하는지입니다.
 
-### Counting tombstones
+### 묘비 계산
 
-If we treat tombstones like full buckets, then we may end up with a bigger array
-than we probably need because it artificially inflates the load factor. There
-are tombstones we could reuse, but they aren't treated as unused so we end up
-growing the array prematurely.
+묘비를 가득 찬 버킷으로 취급하면, 로드 팩터를 인위적으로 부풀리기 때문에 아마도 필요한 것보다 더 큰 배열을 갖게 될 수 있습니다. 재사용할 수 있는 묘비가 있지만, 사용되지 않는 것으로 취급되지 않으므로, 배열을 조기에 확장하게 됩니다.
 
-But if we treat tombstones like empty buckets and *don't* include them in the
-load factor, then we run the risk of ending up with *no* actual empty buckets to
-terminate a lookup. An infinite loop is a much worse problem than a few extra
-array slots, so for load factor, we consider tombstones to be full buckets.
+하지만 묘비를 빈 버킷으로 취급하고 로드 팩터에 포함하지 *않으면*, 조회를 종료할 실제 빈 버킷이 없을 위험이 있습니다. 무한 루프는 몇 개의 추가 배열 슬롯보다 훨씬 더 나쁜 문제입니다. 따라서 로드 팩터의 경우, 묘비를 가득 찬 버킷으로 간주합니다.
 
-That's why we don't reduce the count when deleting an entry in the previous
-code. The count is no longer the number of entries in the hash table, it's the
-number of entries plus tombstones. That implies that we increment the count
-during insertion only if the new entry goes into an entirely empty bucket.
+이것이 이전 코드에서 항목을 삭제할 때 카운트를 줄이지 않는 이유입니다. 카운트는 더 이상 해시 테이블의 항목 수가 아니라, 항목 수 더하기 묘비 수입니다. 즉, 새로운 항목이 완전히 빈 버킷에 들어갈 때만 삽입 중에 카운트를 증가시킵니다.
 
 ^code set-increment-count (1 before, 2 after)
 
-If we are replacing a tombstone with a new entry, the bucket has already been
-accounted for and the count doesn't change.
+묘비를 새로운 항목으로 교체하는 경우, 버킷은 이미 고려되었고 카운트는 변경되지 않습니다.
 
-When we resize the array, we allocate a new array and re-insert all of the
-existing entries into it. During that process, we *don't* copy the tombstones
-over. They don't add any value since we're rebuilding the probe sequences
-anyway, and would just slow down lookups. That means we need to recalculate the
-count since it may change during a resize. So we clear it out:
+배열 크기를 조정할 때, 새로운 배열을 할당하고 모든 기존 항목을 다시 삽입합니다. 해당 프로세스 중에, 묘비를 복사하지 *않습니다*. 어쨌든 탐색 시퀀스를 다시 만들고 있으므로 아무런 가치를 더하지 않으며, 조회를 느리게 할 뿐입니다. 즉, 크기 조정 중에 변경될 수 있으므로 카운트를 다시 계산해야 합니다. 그래서 지웁니다:
 
 ^code resize-init-count (2 before, 1 after)
 
-Then each time we find a non-tombstone entry, we increment it.
+그런 다음 묘비가 아닌 항목을 찾을 때마다 증가시킵니다.
 
 ^code resize-increment-count (1 before, 1 after)
 
-This means that when we grow the capacity, we may end up with *fewer* entries in
-the resulting larger array because all of the tombstones get discarded. That's a
-little wasteful, but not a huge practical problem.
+이것은 용량을 늘릴 때, 모든 묘비가 버려지기 때문에 결과적으로 더 큰 배열에 *더 적은* 항목이 있을 수 있음을 의미합니다. 약간 낭비적이지만, 큰 실제 문제는 아닙니다.
 
-I find it interesting that much of the work to support deleting entries is in
-`findEntry()` and `adjustCapacity()`. The actual delete logic is quite simple
-and fast. In practice, deletions tend to be rare, so you'd expect a hash table
-to do as much work as it can in the delete function and leave the other
-functions alone to keep them faster. With our tombstone approach, deletes are
-fast, but lookups get penalized.
+항목을 삭제하는 데 필요한 많은 작업이 `findEntry()`와 `adjustCapacity()`에 있다는 것이 흥미롭습니다. 실제 삭제 논리는 매우 간단하고 빠릅니다. 실제로는 삭제가 드문 경향이 있으므로, 해시 테이블이 삭제 함수에서 가능한 한 많은 작업을 수행하고 다른 함수는 더 빠르게 유지하기 위해 그대로 두기를 기대할 것입니다. 묘비 접근 방식을 사용하면, 삭제는 빠르지만, 조회가 불이익을 받습니다.
 
-I did a little benchmarking to test this out in a few different deletion
-scenarios. I was surprised to discover that tombstones did end up being faster
-overall compared to doing all the work during deletion to reinsert the affected
-entries.
+몇 가지 다른 삭제 시나리오에서 이것을 테스트하기 위해 약간의 벤치마킹을 했습니다. 묘비가 영향을 받는 항목을 다시 삽입하기 위해 삭제 중에 모든 작업을 수행하는 것과 비교하여 전반적으로 더 빠르다는 것을 발견하고 놀랐습니다.
 
-But if you think about it, it's not that the tombstone approach pushes the work
-of fully deleting an entry to other operations, it's more that it makes deleting
-*lazy*. At first, it does the minimal work to turn the entry into a tombstone.
-That can cause a penalty when later lookups have to skip over it. But it also
-allows that tombstone bucket to be reused by a later insert too. That reuse is a
-very efficient way to avoid the cost of rearranging all of the following
-affected entries. You basically recycle a node in the chain of probed entries.
-It's a neat trick.
+하지만 생각해 보면, 묘비 접근 방식이 항목을 완전히 삭제하는 작업을 다른 작업으로 미루는 것이 아니라, 삭제를 *게으르게* 만드는 것에 가깝습니다. 처음에는 항목을 묘비로 바꾸는 최소한의 작업을 수행합니다. 그것은 나중에 조회가 그것을 건너뛰어야 할 때 페널티를 유발할 수 있습니다. 하지만 나중에 삽입하여 해당 묘비 버킷을 재사용할 수도 있습니다. 해당 재사용은 영향을 받는 모든 후속 항목을 재정렬하는 비용을 피하는 매우 효율적인 방법입니다. 기본적으로 탐색된 항목 체인의 노드를 재활용합니다. 멋진 트릭입니다.
 
-## String Interning
+## 문자열 인턴
 
-We've got ourselves a hash table that mostly works, though it has a critical
-flaw in its center. Also, we aren't using it for anything yet. It's time to
-address both of those and, in the process, learn a classic technique used by
-interpreters.
+대부분 작동하는 해시 테이블이 있지만, 중앙에 치명적인 결함이 있습니다. 또한, 아직 아무것도 사용하지 않고 있습니다. 두 가지를 모두 해결하고, 그 과정에서 인터프리터가 사용하는 고전적인 기술을 배울 시간입니다.
 
-The reason the hash table doesn't totally work is that when `findEntry()` checks
-to see if an existing key matches the one it's looking for, it uses `==` to
-compare two strings for equality. That only returns true if the two keys are the
-exact same string in memory. Two separate strings with the same characters
-should be considered equal, but aren't.
+해시 테이블이 완전히 작동하지 않는 이유는 `findEntry()`가 기존 키가 찾고 있는 것과 일치하는지 확인할 때, 두 문자열을 동등성에 대해 비교하기 위해 `==`를 사용하기 때문입니다. 그것은 두 키가 메모리에서 정확히 동일한 문자열인 경우에만 true를 반환합니다. 동일한 문자를 가진 두 개의 별도 문자열은 동등한 값으로 간주되어야 하지만, 그렇지 않습니다.
 
-Remember, back when we added strings in the last chapter, we added [explicit
-support to compare the strings character-by-character][equals] in order to get
-true value equality. We could do that in `findEntry()`, but that's <span
-name="hash-collision">slow</span>.
+지난 장에서 문자열을 추가했을 때, 진정한 값 동등성을 얻기 위해 문자열을 문자별로 비교하는 [명시적 지원을 추가][equals]했다는 것을 기억하십시오. `findEntry()`에서 그렇게 할 수 있지만, 그것은 <span
+name="hash-collision">느립니다</span>.
 
 [equals]: strings.html#operations-on-strings
 
 <aside name="hash-collision">
 
-In practice, we would first compare the hash codes of the two strings. That
-quickly detects almost all different strings -- it wouldn't be a very good hash
-function if it didn't. But when the two hashes are the same, we still have to
-compare characters to make sure we didn't have a hash collision on different
-strings.
+실제로, 먼저 두 문자열의 해시 코드를 비교할 것입니다. 그것은 거의 모든 다른 문자열을 빠르게 감지합니다. 그렇지 않다면 아주 좋은 해시 함수가 아닐 것입니다. 하지만 두 해시가 동일할 때, 다른 문자열에서 해시 충돌이 없었는지 확인하기 위해 여전히 문자를 비교해야 합니다.
 
 </aside>
 
-Instead, we'll use a technique called **string interning**. The core problem is
-that it's possible to have different strings in memory with the same characters.
-Those need to behave like equivalent values even though they are distinct
-objects. They're essentially duplicates, and we have to compare all of their
-bytes to detect that.
+대신, **문자열 인턴**이라는 기술을 사용할 것입니다. 핵심 문제는 동일한 문자를 가진 다른 문자열이 메모리에 있을 수 있다는 것입니다. 그것들은 별개의 객체이더라도 동등한 값처럼 동작해야 합니다. 그것들은 본질적으로 중복이며, 그것을 감지하기 위해 모든 바이트를 비교해야 합니다.
 
-<span name="intern">String interning</span> is a process of deduplication. We
-create a collection of "interned" strings. Any string in that collection is
-guaranteed to be textually distinct from all others. When you intern a string,
-you look for a matching string in the collection. If found, you use that
-original one. Otherwise, the string you have is unique, so you add it to the
-collection.
+<span name="intern">문자열 인턴</span>은 중복 제거 프로세스입니다. "인턴된" 문자열 모음을 만듭니다. 해당 모음의 모든 문자열은 다른 모든 문자열과 텍스트적으로 구별되는 것이 보장됩니다. 문자열을 인턴할 때, 모음에서 일치하는 문자열을 찾습니다. 찾으면, 원래 것을 사용합니다. 그렇지 않으면, 가지고 있는 문자열은 고유하므로, 모음에 추가합니다.
 
 <aside name="intern">
 
-I'm guessing "intern" is short for "internal". I think the idea is that the
-language's runtime keeps its own "internal" collection of these strings, whereas
-other strings could be user created and floating around in memory. When you
-intern a string, you ask the runtime to add the string to that internal
-collection and return a pointer to it.
+"인턴"은 "내부"의 약자라고 생각합니다. 언어의 런타임이 이러한 문자열의 자체 "내부" 모음을 유지하고, 다른 문자열은 사용자가 생성하여 메모리에 떠다닐 수 있다는 아이디어라고 생각합니다. 문자열을 인턴할 때, 런타임에 문자열을 해당 내부 모음에 추가하고 그것에 대한 포인터를 반환하도록 요청합니다.
 
-Languages vary in how much string interning they do and how it's exposed to the
-user. Lua interns *all* strings, which is what clox will do too. Lisp, Scheme,
-Smalltalk, Ruby and others have a separate string-like type called "symbol" that
-is implicitly interned. (This is why they say symbols are "faster" in Ruby.)
-Java interns constant strings by default, and provides an API to let you
-explicitly intern any string you give it.
+언어는 문자열 인턴을 얼마나 많이 하는지와 사용자에게 어떻게 노출되는지에 따라 다릅니다. 루아는 *모든* 문자열을 인턴하며, clox도 그렇게 할 것입니다. 리스프, 스킴, 스몰토크, 루비 및 기타 언어에는 암시적으로 인턴되는 "심볼"이라는 별도의 문자열과 유사한 유형이 있습니다. (이것이 루비에서 심볼이 "더 빠르다"고 말하는 이유입니다.) 자바는 기본적으로 상수 문자열을 인턴하고, 제공하는 모든 문자열을 명시적으로 인턴할 수 있는 API를 제공합니다.
 
 </aside>
 
-In this way, you know that each sequence of characters is represented by only
-one string in memory. This makes value equality trivial. If two strings point
-to the same address in memory, they are obviously the same string and must be
-equal. And, because we know strings are unique, if two strings point to
-different addresses, they must be distinct strings.
+이런 식으로, 각 문자 시퀀스가 메모리에서 단 하나의 문자열로만 표시된다는 것을 알고 있습니다. 이것은 값 동등성을 사소하게 만듭니다. 두 문자열이 메모리에서 동일한 주소를 가리키면, 분명히 동일한 문자열이며 동일해야 합니다. 그리고 문자열이 고유하다는 것을 알고 있기 때문에, 두 문자열이 다른 주소를 가리키면, 다른 문자열이어야 합니다.
 
-Thus, pointer equality exactly matches value equality. Which in turn means that
-our existing `==` in `findEntry()` does the right thing. Or, at least, it will
-once we intern all the strings. In order to reliably deduplicate all strings,
-the VM needs to be able to find every string that's created. We do that by
-giving it a hash table to store them all.
+따라서, 포인터 동등성은 값 동등성과 정확히 일치합니다. 이는 `findEntry()`의 기존 `==`가 올바른 작업을 수행함을 의미합니다. 또는, 적어도, 모든 문자열을 인턴하면 그렇게 될 것입니다. 모든 문자열을 안정적으로 중복 제거하려면, VM이 생성된 모든 문자열을 찾을 수 있어야 합니다. 그것들을 모두 저장하기 위해 해시 테이블을 제공하여 그렇게 합니다.
 
 ^code vm-strings (1 before, 1 after)
 
-As usual, we need an include.
+평소와 같이, 포함이 필요합니다.
 
 ^code vm-include-table (1 before, 1 after)
 
-When we spin up a new VM, the string table is empty.
+새로운 VM을 시작할 때, 문자열 테이블은 비어 있습니다.
 
 ^code init-strings (1 before, 1 after)
 
-And when we shut down the VM, we clean up any resources used by the table.
+그리고 VM을 종료할 때, 테이블에서 사용한 모든 리소스를 정리합니다.
 
 ^code free-strings (1 before, 1 after)
 
-Some languages have a separate type or an explicit step to intern a string. For
-clox, we'll automatically intern every one. That means whenever we create a new
-unique string, we add it to the table.
+일부 언어에는 문자열을 인턴하기 위한 별도의 유형이나 명시적인 단계가 있습니다. clox의 경우, 모든 것을 자동으로 인턴할 것입니다. 즉, 새로운 고유한 문자열을 만들 때마다 테이블에 추가합니다.
 
 ^code allocate-store-string (1 before, 1 after)
 
-We're using the table more like a hash *set* than a hash *table*. The keys are
-the strings and those are all we care about, so we just use `nil` for the
-values.
+테이블을 해시 *테이블*보다 해시 *집합*처럼 사용하고 있습니다. 키는 문자열이고 그것이 우리가 신경 쓰는 전부이므로, 값에는 `nil`을 사용합니다.
 
-This gets a string into the table assuming that it's unique, but we need to
-actually check for duplication before we get here. We do that in the two
-higher-level functions that call `allocateString()`. Here's one:
+이것은 고유하다고 가정하면 문자열을 테이블에 넣지만, 여기에 도달하기 전에 실제로 중복을 확인해야 합니다. `allocateString()`을 호출하는 두 개의 더 높은 수준의 함수에서 그렇게 합니다. 하나는 다음과 같습니다:
 
 ^code copy-string-intern (1 before, 1 after)
 
-When copying a string into a new LoxString, we look it up in the string table
-first. If we find it, instead of "copying", we just return a reference to that
-string. Otherwise, we fall through, allocate a new string, and store it in the
-string table.
+문자열을 새로운 LoxString으로 복사할 때, 먼저 문자열 테이블에서 조회합니다. 찾으면, "복사"하는 대신, 해당 문자열에 대한 참조를 반환합니다. 그렇지 않으면, 새로운 문자열을 할당하고 문자열 테이블에 저장합니다.
 
-Taking ownership of a string is a little different.
+문자열의 소유권을 가져오는 것은 약간 다릅니다.
 
 ^code take-string-intern (1 before, 1 after)
 
-Again, we look up the string in the string table first. If we find it, before we
-return it, we free the memory for the string that was passed in. Since ownership
-is being passed to this function and we no longer need the duplicate string,
-it's up to us to free it.
+다시, 먼저 문자열 테이블에서 문자열을 조회합니다. 찾으면, 반환하기 전에, 전달된 문자열에 대한 메모리를 해제합니다. 소유권이 이 함수에 전달되고 더 이상 중복 문자열이 필요하지 않으므로, 그것을 해제하는 것은 우리에게 달려 있습니다.
 
-Before we get to the new function we need to write, there's one more include.
+작성해야 할 새로운 함수에 도달하기 전에, 포함이 하나 더 있습니다.
 
 ^code object-include-table (1 before, 1 after)
 
-To look for a string in the table, we can't use the normal `tableGet()` function
-because that calls `findEntry()`, which has the exact problem with duplicate
-strings that we're trying to fix right now. Instead, we use this new function:
+테이블에서 문자열을 찾으려면, 일반 `tableGet()` 함수를 사용할 수 없습니다. `findEntry()`를 호출하며, 지금 해결하려는 중복 문자열과 정확히 동일한 문제가 있기 때문입니다. 대신, 이 새로운 함수를 사용합니다:
 
 ^code table-find-string-h (1 before, 2 after)
 
-The implementation looks like so:
+구현은 다음과 같습니다:
 
 ^code table-find-string
 
-It appears we have copy-pasted `findEntry()`. There is a lot of redundancy, but
-also a couple of key differences. First, we pass in the raw character array of
-the key we're looking for instead of an ObjString. At the point that we call
-this, we haven't created an ObjString yet.
+`findEntry()`를 복사하여 붙여넣은 것처럼 보입니다. 많은 중복이 있지만, 몇 가지 주요 차이점도 있습니다. 먼저, ObjString 대신 찾고 있는 키의 원시 문자 배열을 전달합니다. 이것을 호출하는 시점에서, 아직 ObjString을 만들지 않았습니다.
 
-Second, when checking to see if we found the key, we look at the actual strings.
-We first see if they have matching lengths and hashes. Those are quick to check
-and if they aren't equal, the strings definitely aren't the same.
+둘째, 일치하는 키를 찾았는지 확인할 때, 실제 문자열을 봅니다. 먼저 일치하는 길이와 해시가 있는지 확인합니다. 그것들은 확인하기 빠르며, 같지 않으면 문자열은 확실히 동일하지 않습니다.
 
-If there is a hash collision, we do an actual character-by-character string
-comparison. This is the one place in the VM where we actually test strings for
-textual equality. We do it here to deduplicate strings and then the rest of the
-VM can take for granted that any two strings at different addresses in memory
-must have different contents.
+해시 충돌이 있으면, 실제 문자별 문자열 비교를 합니다. 이것이 VM에서 실제로 문자열을 텍스트 동등성에 대해 테스트하는 유일한 곳입니다. 문자열을 중복 제거하기 위해 여기서 그렇게 하고, 나머지 VM은 메모리의 다른 주소에 있는 두 문자열이 다른 내용을 가져야 한다는 것을 당연하게 여길 수 있습니다.
 
-In fact, now that we've interned all the strings, we can take advantage of it in
-the bytecode interpreter. When a user does `==` on two objects that happen to be
-strings, we don't need to test the characters any more.
+사실, 이제 모든 문자열을 인턴했으므로, 바이트코드 인터프리터에서 그것을 활용할 수 있습니다. 사용자가 우연히 문자열인 두 객체에 대해 `==`를 수행할 때, 더 이상 문자를 테스트할 필요가 없습니다.
 
 ^code equal (1 before, 1 after)
 
-We've added a little overhead when creating strings to intern them. But in
-return, at runtime, the equality operator on strings is much faster. With that,
-we have a full-featured hash table ready for us to use for tracking variables,
-instances, or any other key-value pairs that might show up.
+문자열을 인턴하기 위해 생성할 때 약간의 오버헤드를 추가했습니다. 하지만 그 대가로, 런타임에 문자열에 대한 동등성 연산자는 훨씬 빠릅니다. 그것으로, 변수, 인스턴스 또는 나타날 수 있는 다른 키-값 쌍을 추적하는 데 사용할 준비가 된 완전한 기능을 갖춘 해시 테이블이 있습니다.
 
-We also sped up testing strings for equality. This is nice for when the user
-does `==` on strings. But it's even more critical in a dynamically typed
-language like Lox where method calls and instance fields are looked up by name
-at runtime. If testing a string for equality is slow, then that means looking up
-a method by name is slow. And if *that's* slow in your object-oriented language,
-then *everything* is slow.
+또한 문자열을 동등성에 대해 테스트하는 속도를 높였습니다. 이것은 사용자가 문자열에 대해 `==`를 수행할 때 좋습니다. 하지만 Lox와 같은 동적으로 타입이 지정된 언어에서는 메소드 호출 및 인스턴스 필드가 런타임에 이름으로 조회되기 때문에 훨씬 더 중요합니다. 문자열을 동등성에 대해 테스트하는 것이 느리면, 이름으로 메소드를 조회하는 것이 느리다는 것을 의미합니다. 그리고 객체 지향 언어에서 *그것이* 느리면, *모든 것*이 느립니다.
 
 <div class="challenges">
 
-## Challenges
+## 도전 과제
 
-1.  In clox, we happen to only need keys that are strings, so the hash table we
-    built is hardcoded for that key type. If we exposed hash tables to Lox users
-    as a first-class collection, it would be useful to support different kinds
-    of keys.
+1.  clox에서는 문자열인 키만 필요하므로, 우리가 만든 해시 테이블은 해당 키 유형에 대해 하드코딩되어 있습니다. 해시 테이블을 Lox 사용자에게 일급 컬렉션으로 노출하면, 다른 종류의 키를 지원하는 것이 유용할 것입니다.
 
-    Add support for keys of the other primitive types: numbers, Booleans, and
-    `nil`. Later, clox will support user-defined classes. If we want to support
-    keys that are instances of those classes, what kind of complexity does that
-    add?
+    다른 기본 유형인 숫자, 불리언 및 `nil`의 키에 대한 지원을 추가하십시오. 나중에, clox는 사용자 정의 클래스를 지원할 것입니다. 해당 클래스의 인스턴스인 키를 지원하려면, 어떤 종류의 복잡성이 추가됩니까?
 
-1.  Hash tables have a lot of knobs you can tweak that affect their performance.
-    You decide whether to use separate chaining or open addressing. Depending on
-    which fork in that road you take, you can tune how many entries are stored
-    in each node, or the probing strategy you use. You control the hash
-    function, load factor, and growth rate.
+1.  해시 테이블에는 성능에 영향을 미치는 조정할 수 있는 많은 손잡이가 있습니다. 분리 연결 또는 개방 주소 지정을 사용할지 결정합니다. 해당 도로의 어떤 갈림길을 택하느냐에 따라, 각 노드에 저장된 항목 수 또는 사용하는 탐색 전략을 조정할 수 있습니다. 해시 함수, 로드 팩터 및 성장률을 제어합니다.
 
-    All of this variety wasn't created just to give CS doctoral candidates
-    something to <span name="publish">publish</span> theses on: each has its
-    uses in the many varied domains and hardware scenarios where hashing comes
-    into play. Look up a few hash table implementations in different open source
-    systems, research the choices they made, and try to figure out why they did
-    things that way.
+    이 모든 다양성은 CS 박사 과정 학생들이 <span name="publish">논문</span>을 발표할 것을 주기 위해 만들어진 것이 아닙니다. 각각은 해싱이 사용되는 많은 다양한 도메인 및 하드웨어 시나리오에서 용도가 있습니다. 다른 오픈 소스 시스템에서 몇 가지 해시 테이블 구현을 찾아보고, 그들이 내린 선택을 연구하고, 왜 그런 방식으로 했는지 알아내려고 노력하십시오.
 
     <aside name="publish">
 
-    Well, at least that wasn't the *only* reason they were created. Whether that
-    was the *main* reason is up for debate.
+    음, 적어도 그것이 만들어진 *유일한* 이유는 아니었습니다. 그것이 *주된* 이유였는지는 논쟁의 여지가 있습니다.
 
     </aside>
 
-1.  Benchmarking a hash table is notoriously difficult. A hash table
-    implementation may perform well with some keysets and poorly with others. It
-    may work well at small sizes but degrade as it grows, or vice versa. It may
-    choke when deletions are common, but fly when they aren't. Creating
-    benchmarks that accurately represent how your users will use the hash table
-    is a challenge.
+1.  해시 테이블을 벤치마킹하는 것은 악명 높게 어렵습니다. 해시 테이블 구현은 일부 키 집합에서는 잘 작동하고 다른 키 집합에서는 제대로 작동하지 않을 수 있습니다. 작은 크기에서는 잘 작동하지만, 커지면 성능이 저하되거나 그 반대일 수 있습니다. 삭제가 일반적일 때 질식할 수 있지만, 그렇지 않을 때는 날아갈 수 있습니다. 사용자가 해시 테이블을 어떻게 사용할지 정확하게 나타내는 벤치마크를 만드는 것은 어려운 일입니다.
 
-    Write a handful of different benchmark programs to validate our hash table
-    implementation. How does the performance vary between them? Why did you
-    choose the specific test cases you chose?
+    해시 테이블 구현을 검증하기 위해 몇 가지 다른 벤치마크 프로그램을 작성하십시오. 그것들 사이의 성능은 어떻게 다릅니까? 선택한 특정 테스트 케이스를 왜 선택했습니까?
 
 </div>

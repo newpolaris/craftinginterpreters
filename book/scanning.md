@@ -1,325 +1,203 @@
-> Take big bites. Anything worth doing is worth overdoing.
+> 크게 한 입 베어 물어라. 할 가치가 있는 일은 무엇이든 과하게 할 가치가 있다.
 >
-> <cite>Robert A. Heinlein, <em>Time Enough for Love</em></cite>
+> <cite>로버트 A. 하인라인, <em>사랑하기에 충분한 시간</em></cite>
 
-The first step in any compiler or interpreter is <span
-name="lexing">scanning</span>. The scanner takes in raw source code as a series
-of characters and groups it into a series of chunks we call **tokens**. These
-are the meaningful "words" and "punctuation" that make up the language's
-grammar.
+모든 컴파일러나 인터프리터의 첫 번째 단계는 <span name="lexing">스캐닝</span>입니다. 스캐너는 원시 소스 코드를 일련의 문자로 받아들여 **토큰**이라고 부르는 일련의 덩어리로 그룹화합니다. 이것들은 언어의 문법을 구성하는 의미 있는 "단어"와 "구두점"입니다.
 
 <aside name="lexing">
 
-This task has been variously called "scanning" and "lexing" (short for "lexical
-analysis") over the years. Way back when computers were as big as Winnebagos but
-had less memory than your watch, some people used "scanner" only to refer to the
-piece of code that dealt with reading raw source code characters from disk and
-buffering them in memory. Then "lexing" was the subsequent phase that did useful
-stuff with the characters.
+이 작업은 수년에 걸쳐 "스캐닝"과 "렉싱"(어휘 분석의 줄임말)으로 다양하게 불렸습니다. 컴퓨터가 위네바고만큼 크지만 시계보다 메모리가 적었던 시절, 어떤 사람들은 "스캐너"를 디스크에서 원시 소스 코드 문자를 읽고 메모리에 버퍼링하는 코드 조각만을 지칭하는 데 사용했습니다. 그런 다음 "렉싱"은 문자로 유용한 작업을 수행하는 후속 단계였습니다.
 
-These days, reading a source file into memory is trivial, so it's rarely a
-distinct phase in the compiler. Because of that, the two terms are basically
-interchangeable.
+요즘에는 소스 파일을 메모리로 읽는 것이 사소한 일이므로 컴파일러에서 별개의 단계인 경우는 거의 없습니다. 그 때문에 두 용어는 기본적으로 서로 바꿔 사용할 수 있습니다.
 
 </aside>
 
-Scanning is a good starting point for us too because the code isn't very hard --
-pretty much a `switch` statement with delusions of grandeur. It will help us
-warm up before we tackle some of the more interesting material later. By the end
-of this chapter, we'll have a full-featured, fast scanner that can take any
-string of Lox source code and produce the tokens that we'll feed into the parser
-in the next chapter.
+스캐닝은 코드도 그리 어렵지 않기 때문에 우리에게도 좋은 출발점입니다. 거의 웅장한 망상을 가진 `switch` 문과 같습니다. 나중에 더 흥미로운 자료를 다루기 전에 워밍업하는 데 도움이 될 것입니다. 이 장이 끝날 때쯤이면 Lox 소스 코드의 모든 문자열을 가져와 다음 장에서 파서에 공급할 토큰을 생성할 수 있는 모든 기능을 갖춘 빠른 스캐너를 갖게 될 것입니다.
 
-## The Interpreter Framework
+## 인터프리터 프레임워크
 
-Since this is our first real chapter, before we get to actually scanning some
-code we need to sketch out the basic shape of our interpreter, jlox. Everything
-starts with a class in Java.
+이것이 우리의 첫 번째 실제 장이므로, 실제로 일부 코드를 스캐닝하기 전에 인터프리터인 jlox의 기본 모양을 스케치해야 합니다. 모든 것은 자바의 클래스에서 시작됩니다.
 
 ^code lox-class
 
 <aside name="64">
 
-For exit codes, I'm using the conventions defined in the UNIX
-["sysexits.h"][sysexits] header. It's the closest thing to a standard I could
-find.
+종료 코드의 경우, UNIX ["sysexits.h"][sysexits] 헤더에 정의된 규칙을 사용하고 있습니다. 제가 찾을 수 있는 표준에 가장 가까운 것입니다.
 
 [sysexits]: https://www.freebsd.org/cgi/man.cgi?query=sysexits&amp;apropos=0&amp;sektion=0&amp;manpath=FreeBSD+4.3-RELEASE&amp;format=html
 
 </aside>
 
-Stick that in a text file, and go get your IDE or Makefile or whatever set up.
-I'll be right here when you're ready. Good? OK!
+텍스트 파일에 붙여넣고 IDE나 Makefile 등을 설정하십시오. 준비가 되면 바로 여기 있겠습니다. 됐나요? 좋습니다!
 
-Lox is a scripting language, which means it executes directly from source. Our
-interpreter supports two ways of running code. If you start jlox from the
-command line and give it a path to a file, it reads the file and executes it.
+Lox는 스크립팅 언어이므로 소스에서 직접 실행됩니다. 우리 인터프리터는 코드를 실행하는 두 가지 방법을 지원합니다. 명령줄에서 jlox를 시작하고 파일 경로를 지정하면 파일을 읽고 실행합니다.
 
 ^code run-file
 
-If you want a more intimate conversation with your interpreter, you can also run
-it interactively. Fire up jlox without any arguments, and it drops you into a
-prompt where you can enter and execute code one line at a time.
+인터프리터와 더 친밀한 대화를 원한다면 대화형으로 실행할 수도 있습니다. 인수 없이 jlox를 실행하면 한 번에 한 줄씩 코드를 입력하고 실행할 수 있는 프롬프트로 이동합니다.
 
 <aside name="repl">
 
-An interactive prompt is also called a "REPL" (pronounced like "rebel" but with
-a "p"). The name comes from Lisp where implementing one is as simple as
-wrapping a loop around a few built-in functions:
+대화형 프롬프트는 "REPL"("rebel"처럼 발음하지만 "p"가 있음)이라고도 합니다. 이 이름은 Lisp에서 유래했으며, 몇 가지 내장 함수 주위에 루프를 감싸는 것만으로 간단하게 구현할 수 있습니다:
 
 ```lisp
 (print (eval (read)))
 ```
 
-Working outwards from the most nested call, you **R**ead a line of input,
-**E**valuate it, **P**rint the result, then **L**oop and do it all over again.
+가장 중첩된 호출부터 바깥쪽으로 작업하면서, 입력 한 줄을 **R**ead하고, **E**valuate하고, 결과를 **P**rint한 다음, **L**oop하여 다시 반복합니다.
 
 </aside>
 
 ^code prompt
 
-The `readLine()` function, as the name so helpfully implies, reads a line of
-input from the user on the command line and returns the result. To kill an
-interactive command-line app, you usually type Control-D. Doing so signals an
-"end-of-file" condition to the program. When that happens `readLine()` returns
-`null`, so we check for that to exit the loop.
+`readLine()` 함수는 이름에서 알 수 있듯이 명령줄에서 사용자로부터 한 줄의 입력을 읽고 결과를 반환합니다. 대화형 명령줄 앱을 종료하려면 일반적으로 Control-D를 입력합니다. 그렇게 하면 프로그램에 "파일 끝" 조건이 신호됩니다. 그러면 `readLine()`이 `null`을 반환하므로 루프를 종료하기 위해 이를 확인합니다.
 
-Both the prompt and the file runner are thin wrappers around this core function:
+프롬프트와 파일 실행기는 모두 이 핵심 함수를 얇게 감싼 것입니다:
 
 ^code run
 
-It's not super useful yet since we haven't written the interpreter, but baby
-steps, you know? Right now, it prints out the tokens our forthcoming scanner
-will emit so that we can see if we're making progress.
+아직 인터프리터를 작성하지 않았기 때문에 그다지 유용하지는 않지만, 아기 걸음마 단계입니다. 지금은 곧 나올 스캐너가 내보낼 토큰을 인쇄하여 진행 상황을 확인할 수 있도록 합니다.
 
-### Error handling
+### 오류 처리
 
-While we're setting things up, another key piece of infrastructure is *error
-handling*. Textbooks sometimes gloss over this because it's more a practical
-matter than a formal computer science-y problem. But if you care about making a
-language that's actually *usable*, then handling errors gracefully is vital.
+우리가 설정하는 동안 또 다른 핵심 인프라는 *오류 처리*입니다. 교과서에서는 이것이 형식적인 컴퓨터 과학 문제라기보다는 실제적인 문제이기 때문에 때때로 이를 간과합니다. 하지만 실제로 *사용 가능한* 언어를 만드는 데 관심이 있다면 오류를 정상적으로 처리하는 것이 중요합니다.
 
-The tools our language provides for dealing with errors make up a large portion
-of its user interface. When the user's code is working, they aren't thinking
-about our language at all -- their headspace is all about *their program*. It's
-usually only when things go wrong that they notice our implementation.
+오류를 처리하기 위해 언어가 제공하는 도구는 사용자 인터페이스의 상당 부분을 차지합니다. 사용자의 코드가 작동할 때, 그들은 우리 언어에 대해 전혀 생각하지 않습니다. 그들의 머릿속은 *자신들의 프로그램*에 대한 것뿐입니다. 보통 문제가 발생했을 때만 우리 구현을 알아차립니다.
 
-<span name="errors">When</span> that happens, it's up to us to give the user all
-the information they need to understand what went wrong and guide them gently
-back to where they are trying to go. Doing that well means thinking about error
-handling all through the implementation of our interpreter, starting now.
+<span name="errors">그런 일이</span> 발생하면, 사용자에게 무엇이 잘못되었는지 이해하는 데 필요한 모든 정보를 제공하고 그들이 가고자 하는 곳으로 부드럽게 안내하는 것은 우리에게 달려 있습니다. 이를 잘 수행하려면 지금부터 인터프리터 구현 전반에 걸쳐 오류 처리에 대해 생각해야 합니다.
 
 <aside name="errors">
 
-Having said all that, for *this* interpreter, what we'll build is pretty bare
-bones. I'd love to talk about interactive debuggers, static analyzers, and other
-fun stuff, but there's only so much ink in the pen.
+그렇게 말했지만, *이* 인터프리터의 경우, 우리가 만들 것은 매우 기본적인 것입니다. 대화형 디버거, 정적 분석기 및 기타 재미있는 것들에 대해 이야기하고 싶지만, 펜에는 잉크가 한정되어 있습니다.
 
 </aside>
 
 ^code lox-error
 
-This `error()` function and its `report()` helper tells the user some syntax
-error occurred on a given line. That is really the bare minimum to be able to
-claim you even *have* error reporting. Imagine if you accidentally left a
-dangling comma in some function call and the interpreter printed out:
+이 `error()` 함수와 그 도우미 `report()`는 사용자에게 주어진 줄에서 일부 구문 오류가 발생했음을 알려줍니다. 이것은 오류 보고 기능이 *있다고* 주장할 수 있는 최소한의 것입니다. 실수로 일부 함수 호출에 매달린 쉼표를 남겼고 인터프리터가 다음과 같이 인쇄했다고 상상해 보십시오:
 
 ```text
-Error: Unexpected "," somewhere in your code. Good luck finding it!
+오류: 코드 어딘가에 예기치 않은 ","가 있습니다. 행운을 빕니다!
 ```
 
-That's not very helpful. We need to at least point them to the right line. Even
-better would be the beginning and end column so they know *where* in the line.
-Even better than *that* is to *show* the user the offending line, like:
+그것은 별로 도움이 되지 않습니다. 적어도 올바른 줄을 가리켜야 합니다. 더 좋은 것은 시작 및 끝 열을 알려주어 줄의 *어디*에 있는지 알 수 있도록 하는 것입니다. 그보다 *더* 좋은 것은 사용자에게 문제가 있는 줄을 *보여주는* 것입니다. 예를 들면 다음과 같습니다:
 
 ```text
-Error: Unexpected "," in argument list.
+오류: 인수 목록에 예기치 않은 ","가 있습니다.
 
     15 | function(first, second,);
-                               ^-- Here.
+                               ^-- 여기.
 ```
 
-I'd love to implement something like that in this book but the honest truth is
-that it's a lot of grungy string manipulation code. Very useful for users, but
-not super fun to read in a book and not very technically interesting. So we'll
-stick with just a line number. In your own interpreters, please do as I say and
-not as I do.
+이 책에서 그런 것을 구현하고 싶지만, 솔직히 말해서 그것은 많은 지저분한 문자열 조작 코드입니다. 사용자에게는 매우 유용하지만, 책에서 읽기에는 그다지 재미있지 않고 기술적으로도 그다지 흥미롭지 않습니다. 그래서 우리는 줄 번호만 고수할 것입니다. 자신의 인터프리터에서는 제가 말하는 대로 하고 제가 하는 대로 하지 마십시오.
 
-The primary reason we're sticking this error reporting function in the main Lox
-class is because of that `hadError` field. It's defined here:
+이 오류 보고 함수를 주 Lox 클래스에 넣는 주된 이유는 해당 `hadError` 필드 때문입니다. 여기에 정의되어 있습니다:
 
 ^code had-error (1 before)
 
-We'll use this to ensure we don't try to execute code that has a known error.
-Also, it lets us exit with a non-zero exit code like a good command line citizen
-should.
+알려진 오류가 있는 코드를 실행하지 않도록 하는 데 사용할 것입니다. 또한 좋은 명령줄 시민처럼 0이 아닌 종료 코드로 종료할 수 있게 해줍니다.
 
 ^code exit-code (1 before, 1 after)
 
-We need to reset this flag in the interactive loop. If the user makes a mistake,
-it shouldn't kill their entire session.
+대화형 루프에서 이 플래그를 재설정해야 합니다. 사용자가 실수를 하더라도 전체 세션을 종료해서는 안 됩니다.
 
 ^code reset-had-error (1 before, 1 after)
 
-The other reason I pulled the error reporting out here instead of stuffing it
-into the scanner and other phases where the error might occur is to remind you
-that it's good engineering practice to separate the code that *generates* the
-errors from the code that *reports* them.
+오류가 발생할 수 있는 스캐너 및 기타 단계에 오류 보고를 넣는 대신 여기에 오류 보고를 꺼낸 또 다른 이유는 오류를 *생성*하는 코드와 오류를 *보고*하는 코드를 분리하는 것이 좋은 엔지니어링 관행임을 상기시키기 위함입니다.
 
-Various phases of the front end will detect errors, but it's not really their
-job to know how to present that to a user. In a full-featured language
-implementation, you will likely have multiple ways errors get displayed: on
-stderr, in an IDE's error window, logged to a file, etc. You don't want that
-code smeared all over your scanner and parser.
+프런트 엔드의 다양한 단계에서 오류를 감지하지만, 사용자에게 이를 어떻게 제시해야 하는지 아는 것은 실제로 그들의 일이 아닙니다. 모든 기능을 갖춘 언어 구현에서는 stderr, IDE의 오류 창, 파일에 로깅 등 오류가 표시되는 여러 가지 방법이 있을 것입니다. 해당 코드가 스캐너와 파서 전체에 번져 있는 것을 원하지 않을 것입니다.
 
-Ideally, we would have an actual abstraction, some kind of <span
-name="reporter">"ErrorReporter"</span> interface that gets passed to the scanner
-and parser so that we can swap out different reporting strategies. For our
-simple interpreter here, I didn't do that, but I did at least move the code for
-error reporting into a different class.
+이상적으로는, 스캐너와 파서에 전달되는 <span name="reporter">"ErrorReporter"</span> 인터페이스와 같은 실제 추상화가 있어 다른 보고 전략을 교체할 수 있도록 해야 합니다. 여기서는 간단한 인터프리터를 위해 그렇게 하지 않았지만, 적어도 오류 보고 코드를 다른 클래스로 옮겼습니다.
 
 <aside name="reporter">
 
-I had exactly that when I first implemented jlox. I ended up tearing it out
-because it felt over-engineered for the minimal interpreter in this book.
+처음 jlox를 구현했을 때 바로 그것을 가지고 있었습니다. 이 책의 최소한의 인터프리터에는 과도하게 설계된 것처럼 느껴져서 결국 제거했습니다.
 
 </aside>
 
-With some rudimentary error handling in place, our application shell is ready.
-Once we have a Scanner class with a `scanTokens()` method, we can start running
-it. Before we get to that, let's get more precise about what tokens are.
+기본적인 오류 처리가 마련되었으므로 애플리케이션 셸이 준비되었습니다. `scanTokens()` 메소드가 있는 Scanner 클래스가 있으면 실행을 시작할 수 있습니다. 그 전에 토큰이 무엇인지 더 정확하게 알아보겠습니다.
 
-## Lexemes and Tokens
+## 어휘소와 토큰
 
-Here's a line of Lox code:
+Lox 코드 한 줄입니다:
 
 ```lox
 var language = "lox";
 ```
 
-Here, `var` is the keyword for declaring a variable. That three-character
-sequence "v-a-r" means something. But if we yank three letters out of the
-middle of `language`, like "g-u-a", those don't mean anything on their own.
+여기서 `var`는 변수를 선언하는 키워드입니다. 세 글자 시퀀스 "v-a-r"은 의미가 있습니다. 하지만 `language`의 중간에서 "g-u-a"와 같이 세 글자를 빼내면 그 자체로는 아무 의미가 없습니다.
 
-That's what lexical analysis is about. Our job is to scan through the list of
-characters and group them together into the smallest sequences that still
-represent something. Each of these blobs of characters is called a **lexeme**.
-In that example line of code, the lexemes are:
+이것이 어휘 분석의 핵심입니다. 우리의 임무는 문자 목록을 스캔하여 여전히 무언가를 나타내는 가장 작은 시퀀스로 그룹화하는 것입니다. 이러한 문자 덩어리 각각을 **어휘소**라고 합니다. 해당 예제 코드 줄에서 어휘소는 다음과 같습니다:
 
-<img src="image/scanning/lexemes.png" alt="'var', 'language', '=', 'lox', ';'" />
+<img src="image/scanning/lexemes.png" alt="'var', 'language', '=', 'lox', ';" />
 
-The lexemes are only the raw substrings of the source code. However, in the
-process of grouping character sequences into lexemes, we also stumble upon some
-other useful information. When we take the lexeme and bundle it together with
-that other data, the result is a token. It includes useful stuff like:
+어휘소는 소스 코드의 원시 하위 문자열일 뿐입니다. 그러나 문자 시퀀스를 어휘소로 그룹화하는 과정에서 다른 유용한 정보도 우연히 발견하게 됩니다. 어휘소를 가져와 다른 데이터와 함께 묶으면 결과는 토큰입니다. 여기에는 다음과 같은 유용한 정보가 포함됩니다:
 
-### Token type
+### 토큰 유형
 
-Keywords are part of the shape of the language's grammar, so the parser often
-has code like, "If the next token is `while` then do..." That means the parser
-wants to know not just that it has a lexeme for some identifier, but that it has
-a *reserved* word, and *which* keyword it is.
+키워드는 언어 문법의 형태의 일부이므로 파서에는 종종 "다음 토큰이 `while`이면..."과 같은 코드가 있습니다. 즉, 파서는 일부 식별자에 대한 어휘소가 있다는 것뿐만 아니라 *예약된* 단어이고 *어떤* 키워드인지 알고 싶어합니다.
 
-The <span name="ugly">parser</span> could categorize tokens from the raw lexeme
-by comparing the strings, but that's slow and kind of ugly. Instead, at the
-point that we recognize a lexeme, we also remember which *kind* of lexeme it
-represents. We have a different type for each keyword, operator, bit of
-punctuation, and literal type.
+<span name="ugly">파서</span>는 문자열을 비교하여 원시 어휘소에서 토큰을 분류할 수 있지만, 이는 느리고 다소 보기 흉합니다. 대신, 어휘소를 인식하는 시점에서 그것이 나타내는 *종류*의 어휘소도 기억합니다. 각 키워드, 연산자, 구두점 및 리터럴 유형에 대해 다른 유형이 있습니다.
 
 <aside name="ugly">
 
-After all, string comparison ends up looking at individual characters, and isn't
-that the scanner's job?
+결국, 문자열 비교는 개별 문자를 보게 되는데, 그것이 스캐너의 일이 아닌가요?
 
 </aside>
 
 ^code token-type
 
-### Literal value
+### 리터럴 값
 
-There are lexemes for literal values -- numbers and strings and the like. Since
-the scanner has to walk each character in the literal to correctly identify it,
-it can also convert that textual representation of a value to the living runtime
-object that will be used by the interpreter later.
+리터럴 값에 대한 어휘소가 있습니다. 숫자, 문자열 등입니다. 스캐너는 리터럴을 올바르게 식별하기 위해 각 문자를 탐색해야 하므로, 값의 텍스트 표현을 나중에 인터프리터에서 사용할 실제 런타임 객체로 변환할 수도 있습니다.
 
-### Location information
+### 위치 정보
 
-Back when I was preaching the gospel about error handling, we saw that we need
-to tell users *where* errors occurred. Tracking that starts here. In our simple
-interpreter, we note only which line the token appears on, but more
-sophisticated implementations include the column and length too.
+오류 처리에 대한 복음을 전파할 때, 사용자에게 오류가 발생한 *위치*를 알려야 한다는 것을 보았습니다. 이를 추적하는 것은 여기서 시작됩니다. 간단한 인터프리터에서는 토큰이 나타나는 줄만 기록하지만, 더 정교한 구현에서는 열과 길이도 포함합니다.
 
 <aside name="location">
 
-Some token implementations store the location as two numbers: the offset from
-the beginning of the source file to the beginning of the lexeme, and the length
-of the lexeme. The scanner needs to know these anyway, so there's no overhead to
-calculate them.
+일부 토큰 구현은 위치를 두 개의 숫자로 저장합니다: 소스 파일의 시작부터 어휘소의 시작까지의 오프셋과 어휘소의 길이입니다. 스캐너는 어쨌든 이것들을 알아야 하므로 계산하는 데 오버헤드가 없습니다.
 
-An offset can be converted to line and column positions later by looking back at
-the source file and counting the preceding newlines. That sounds slow, and it
-is. However, you need to do it *only when you need to actually display a line
-and column to the user*. Most tokens never appear in an error message. For
-those, the less time you spend calculating position information ahead of time,
-the better.
+오프셋은 나중에 소스 파일을 다시 보고 이전 줄 바꿈을 계산하여 줄 및 열 위치로 변환할 수 있습니다. 느리게 들리지만 그렇습니다. 그러나 *사용자에게 실제로 줄과 열을 표시해야 할 때만* 그렇게 해야 합니다. 대부분의 토큰은 오류 메시지에 나타나지 않습니다. 그러한 토큰의 경우, 미리 위치 정보를 계산하는 데 시간을 덜 들일수록 좋습니다.
 
 </aside>
 
-We take all of this data and wrap it in a class.
+이 모든 데이터를 가져와 클래스로 래핑합니다.
 
 ^code token-class
 
-Now we have an object with enough structure to be useful for all of the later
-phases of the interpreter.
+이제 인터프리터의 모든 후속 단계에 유용할 만큼 충분한 구조를 가진 객체가 있습니다.
 
-## Regular Languages and Expressions
+## 정규 언어 및 표현식
 
-Now that we know what we're trying to produce, let's, well, produce it. The core
-of the scanner is a loop. Starting at the first character of the source code,
-the scanner figures out what lexeme the character belongs to, and consumes it
-and any following characters that are part of that lexeme. When it reaches the
-end of that lexeme, it emits a token.
+이제 우리가 무엇을 생성하려는지 알았으니, 음, 생성해 봅시다. 스캐너의 핵심은 루프입니다. 소스 코드의 첫 번째 문자부터 시작하여 스캐너는 문자가 속한 어휘소를 파악하고 해당 어휘소의 일부인 모든 후속 문자를 소비합니다. 해당 어휘소의 끝에 도달하면 토큰을 내보냅니다.
 
-Then it loops back and does it again, starting from the very next character in
-the source code. It keeps doing that, eating characters and occasionally, uh,
-excreting tokens, until it reaches the end of the input.
+그런 다음 루프를 다시 시작하여 소스 코드의 바로 다음 문자부터 다시 시작합니다. 입력의 끝에 도달할 때까지 문자를 먹고 때로는 토큰을 배설하는 것을 계속합니다.
 
 <span name="alligator"></span>
 
-<img src="image/scanning/lexigator.png" alt="An alligator eating characters and, well, you don't want to know." />
+<img src="image/scanning/lexigator.png" alt="악어가 문자를 먹고 있고, 음, 알고 싶지 않을 겁니다." />
 
 <aside name="alligator">
 
-Lexical analygator.
+어휘 분석기.
 
 </aside>
 
-The part of the loop where we look at a handful of characters to figure out
-which kind of lexeme it "matches" may sound familiar. If you know regular
-expressions, you might consider defining a regex for each kind of lexeme and
-using those to match characters. For example, Lox has the same rules as C for
-identifiers (variable names and the like). This regex matches one:
+어떤 종류의 어휘소와 "일치"하는지 알아보기 위해 몇 개의 문자를 살펴보는 루프의 부분은 익숙하게 들릴 수 있습니다. 정규 표현식을 안다면 각 종류의 어휘소에 대한 정규식을 정의하고 이를 사용하여 문자를 일치시키는 것을 고려할 수 있습니다. 예를 들어, Lox는 식별자(변수 이름 등)에 대해 C와 동일한 규칙을 가집니다. 이 정규식은 하나와 일치합니다:
 
 ```text
 [a-zA-Z_][a-zA-Z_0-9]*
 ```
 
-If you did think of regular expressions, your intuition is a deep one. The rules
-that determine how a particular language groups characters into lexemes are
-called its <span name="theory">**lexical grammar**</span>. In Lox, as in most
-programming languages, the rules of that grammar are simple enough for the
-language to be classified a **[regular language][]**. That's the same "regular"
-as in regular expressions.
+정규 표현식을 생각했다면, 당신의 직감은 깊은 것입니다. 특정 언어가 문자를 어휘소로 그룹화하는 방법을 결정하는 규칙을 <span name="theory">**어휘 문법**</span>이라고 합니다. Lox에서는 대부분의 프로그래밍 언어와 마찬가지로 해당 문법의 규칙이 언어가 **[정규 언어][]**로 분류될 만큼 충분히 간단합니다. 이것은 정규 표현식의 "정규"와 동일합니다.
 
 [regular language]: https://en.wikipedia.org/wiki/Regular_language
 
 <aside name="theory">
 
-It pains me to gloss over the theory so much, especially when it's as
-interesting as I think the [Chomsky hierarchy][] and [finite-state machines][]
-are. But the honest truth is other books cover this better than I could.
-[*Compilers: Principles, Techniques, and Tools*][dragon] (universally known as
-"the dragon book") is the canonical reference.
+이론을 너무 많이 생략하는 것이 고통스럽습니다. 특히 [촘스키 계층][]과 [유한 상태 기계][]만큼 흥미롭다고 생각할 때는 더욱 그렇습니다. 하지만 솔직히 말해서 다른 책들이 저보다 더 잘 다룹니다. [*컴파일러: 원리, 기술 및 도구*][dragon](보편적으로 "드래곤 북"으로 알려짐)가 표준 참고 자료입니다.
 
 [chomsky hierarchy]: https://en.wikipedia.org/wiki/Chomsky_hierarchy
 [dragon]: https://en.wikipedia.org/wiki/Compilers:_Principles,_Techniques,_and_Tools
@@ -327,261 +205,173 @@ are. But the honest truth is other books cover this better than I could.
 
 </aside>
 
-You very precisely *can* recognize all of the different lexemes for Lox using
-regexes if you want to, and there's a pile of interesting theory underlying why
-that is and what it means. Tools like [Lex][] or
-[Flex][] are designed expressly to let you do this -- throw a handful of regexes
-at them, and they give you a complete scanner <span name="lex">back</span>.
+원한다면 정규식을 사용하여 Lox의 모든 다른 어휘소를 매우 정확하게 *인식*할 수 있으며, 그 이유와 의미에 대한 흥미로운 이론이 있습니다. [Lex][] 또는 [Flex][]와 같은 도구는 바로 이를 위해 설계되었습니다. 몇 개의 정규식을 던져주면 완전한 스캐너를 <span name="lex">돌려줍니다</span>.
 
 <aside name="lex">
 
-Lex was created by Mike Lesk and Eric Schmidt. Yes, the same Eric Schmidt who
-was executive chairman of Google. I'm not saying programming languages are a
-surefire path to wealth and fame, but we *can* count at least one
-mega billionaire among us.
+Lex는 Mike Lesk와 Eric Schmidt가 만들었습니다. 네, 구글의 회장이었던 바로 그 Eric Schmidt입니다. 프로그래밍 언어가 부와 명예로 가는 확실한 길이라고 말하는 것은 아니지만, 우리 중 적어도 한 명의 거대 억만장자를 셀 수 있습니다.
 
 </aside>
 
 [lex]: http://dinosaur.compilertools.net/lex/
 [flex]: https://github.com/westes/flex
 
-Since our goal is to understand how a scanner does what it does, we won't be
-delegating that task. We're about handcrafted goods.
+우리의 목표는 스캐너가 하는 일을 이해하는 것이므로, 그 작업을 위임하지 않을 것입니다. 우리는 수공예품에 관한 것입니다.
 
-## The Scanner Class
+## 스캐너 클래스
 
-Without further ado, let's make ourselves a scanner.
+더 이상 고민하지 말고 스캐너를 만들어 봅시다.
 
 ^code scanner-class
 
 <aside name="static-import">
 
-I know static imports are considered bad style by some, but they save me from
-having to sprinkle `TokenType.` all over the scanner and parser. Forgive me, but
-every character counts in a book.
+정적 가져오기가 일부 사람들에게는 나쁜 스타일로 간주된다는 것을 알지만, 스캐너와 파서 전체에 `TokenType.`을 뿌릴 필요가 없게 해줍니다. 용서해 주십시오. 책에서는 모든 문자가 중요합니다.
 
 </aside>
 
-We store the raw source code as a simple string, and we have a list ready to
-fill with tokens we're going to generate. The aforementioned loop that does that
-looks like this:
+원시 소스 코드를 간단한 문자열로 저장하고, 생성할 토큰으로 채울 준비가 된 목록이 있습니다. 그렇게 하는 앞서 언급한 루프는 다음과 같습니다:
 
 ^code scan-tokens
 
-The scanner works its way through the source code, adding tokens until it runs
-out of characters. Then it appends one final "end of file" token. That isn't
-strictly needed, but it makes our parser a little cleaner.
+스캐너는 소스 코드를 통과하며 문자가 다 떨어질 때까지 토큰을 추가합니다. 그런 다음 마지막 "파일 끝" 토큰 하나를 추가합니다. 이것은 엄격하게 필요하지는 않지만 파서를 조금 더 깔끔하게 만듭니다.
 
-This loop depends on a couple of fields to keep track of where the scanner is in
-the source code.
+이 루프는 스캐너가 소스 코드의 어디에 있는지 추적하기 위해 몇 가지 필드에 의존합니다.
 
 ^code scan-state (1 before, 2 after)
 
-The `start` and `current` fields are offsets that index into the string. The
-`start` field points to the first character in the lexeme being scanned, and
-`current` points at the character currently being considered. The `line` field
-tracks what source line `current` is on so we can produce tokens that know their
-location.
+`start` 및 `current` 필드는 문자열을 인덱싱하는 오프셋입니다. `start` 필드는 스캔 중인 어휘소의 첫 번째 문자를 가리키고, `current`는 현재 고려 중인 문자를 가리킵니다. `line` 필드는 `current`가 있는 소스 줄을 추적하여 위치를 아는 토큰을 생성할 수 있도록 합니다.
 
-Then we have one little helper function that tells us if we've consumed all the
-characters.
+그런 다음 모든 문자를 소비했는지 알려주는 작은 도우미 함수가 하나 있습니다.
 
 ^code is-at-end
 
-## Recognizing Lexemes
+## 어휘소 인식
 
-In each turn of the loop, we scan a single token. This is the real heart of the
-scanner. We'll start simple. Imagine if every lexeme were only a single character
-long. All you would need to do is consume the next character and pick a token type for
-it. Several lexemes *are* only a single character in Lox, so let's start with
-those.
+루프의 각 차례에 단일 토큰을 스캔합니다. 이것이 스캐너의 진정한 핵심입니다. 간단하게 시작하겠습니다. 모든 어휘소가 단일 문자 길이였다고 상상해 보십시오. 다음 문자를 소비하고 토큰 유형을 선택하기만 하면 됩니다. 여러 어휘소는 Lox에서 단일 문자이므로 그것부터 시작하겠습니다.
 
 ^code scan-token
 
 <aside name="slash">
 
-Wondering why `/` isn't in here? Don't worry, we'll get to it.
+왜 `/`가 여기에 없는지 궁금하십니까? 걱정하지 마십시오. 곧 다룰 것입니다.
 
 </aside>
 
-Again, we need a couple of helper methods.
+다시 말하지만, 몇 가지 도우미 메소드가 필요합니다.
 
 ^code advance-and-add-token
 
-The `advance()` method consumes the next character in the source file and
-returns it. Where `advance()` is for input, `addToken()` is for output. It grabs
-the text of the current lexeme and creates a new token for it. We'll use the
-other overload to handle tokens with literal values soon.
+`advance()` 메소드는 소스 파일의 다음 문자를 소비하고 반환합니다. `advance()`가 입력용인 반면, `addToken()`은 출력용입니다. 현재 어휘소의 텍스트를 가져와 새 토큰을 만듭니다. 곧 리터럴 값이 있는 토큰을 처리하기 위해 다른 오버로드를 사용할 것입니다.
 
-### Lexical errors
+### 어휘 오류
 
-Before we get too far in, let's take a moment to think about errors at the
-lexical level. What happens if a user throws a source file containing some
-characters Lox doesn't use, like `@#^`, at our interpreter? Right now, those
-characters get silently discarded. They aren't used by the Lox language, but
-that doesn't mean the interpreter can pretend they aren't there. Instead, we
-report an error.
+너무 멀리 가기 전에, 어휘 수준의 오류에 대해 잠시 생각해 봅시다. 사용자가 Lox에서 사용하지 않는 문자(예: `@#^`)가 포함된 소스 파일을 인터프리터에 던지면 어떻게 될까요? 지금은 해당 문자가 조용히 버려집니다. Lox 언어에서는 사용되지 않지만, 인터프리터가 없는 척할 수는 없습니다. 대신 오류를 보고합니다.
 
 ^code char-error (1 before, 1 after)
 
-Note that the erroneous character is still *consumed* by the earlier call to
-`advance()`. That's important so that we don't get stuck in an infinite loop.
+오류가 있는 문자는 이전 `advance()` 호출에 의해 여전히 *소비*된다는 점에 유의하십시오. 무한 루프에 빠지지 않도록 하는 것이 중요합니다.
 
-Note also that we <span name="shotgun">*keep scanning*</span>. There may be
-other errors later in the program. It gives our users a better experience if we
-detect as many of those as possible in one go. Otherwise, they see one tiny
-error and fix it, only to have the next error appear, and so on. Syntax error
-Whac-A-Mole is no fun.
+또한 <span name="shotgun">*계속 스캔*</span>한다는 점에 유의하십시오. 프로그램의 뒷부분에 다른 오류가 있을 수 있습니다. 한 번에 가능한 한 많은 오류를 감지하면 사용자에게 더 나은 경험을 제공합니다. 그렇지 않으면, 작은 오류 하나를 보고 수정하면 다음 오류가 나타나는 식입니다. 구문 오류 두더지 잡기는 재미가 없습니다.
 
-(Don't worry. Since `hadError` gets set, we'll never try to *execute* any of the
-code, even though we keep going and scan the rest of it.)
+(걱정하지 마십시오. `hadError`가 설정되므로, 나머지 코드를 계속 스캔하더라도 *실행*하려고 시도하지 않을 것입니다.)
 
 <aside name="shotgun">
 
-The code reports each invalid character separately, so this shotguns the user
-with a blast of errors if they accidentally paste a big blob of weird text.
-Coalescing a run of invalid characters into a single error would give a nicer
-user experience.
+코드는 각 잘못된 문자를 개별적으로 보고하므로, 사용자가 실수로 이상한 텍스트 덩어리를 붙여넣으면 오류가 쏟아집니다. 잘못된 문자의 실행을 단일 오류로 통합하면 더 나은 사용자 경험을 제공할 것입니다.
 
 </aside>
 
-### Operators
+### 연산자
 
-We have single-character lexemes working, but that doesn't cover all of Lox's
-operators. What about `!`? It's a single character, right? Sometimes, yes, but
-if the very next character is an equals sign, then we should instead create a
-`!=` lexeme. Note that the `!` and `=` are *not* two independent operators. You
-can't write `!   =` in Lox and have it behave like an inequality operator.
-That's why we need to scan `!=` as a single lexeme. Likewise, `<`, `>`, and `=`
-can all be followed by `=` to create the other equality and comparison
-operators.
+단일 문자 어휘소는 작동하지만, Lox의 모든 연산자를 다루지는 않습니다. `!`는 어떻습니까? 단일 문자 맞죠? 때로는 그렇지만, 바로 다음 문자가 등호이면 대신 `!=` 어휘소를 만들어야 합니다. `!`와 `=`는 *두 개의 독립적인* 연산자가 아니라는 점에 유의하십시오. Lox에서 `!   =`를 작성하고 부등호 연산자처럼 작동하게 할 수는 없습니다. 그래서 `!=`를 단일 어휘소로 스캔해야 합니다. 마찬가지로, `<`, `>`, `=`는 모두 `=`가 뒤따라 다른 등호 및 비교 연산자를 만들 수 있습니다.
 
-For all of these, we need to look at the second character.
+이 모든 경우에 두 번째 문자를 봐야 합니다.
 
 ^code two-char-tokens (1 before, 2 after)
 
-Those cases use this new method:
+이러한 경우는 이 새로운 메소드를 사용합니다:
 
 ^code match
 
-It's like a conditional `advance()`. We only consume the current character if
-it's what we're looking for.
+조건부 `advance()`와 같습니다. 우리가 찾고 있는 것일 때만 현재 문자를 소비합니다.
 
-Using `match()`, we recognize these lexemes in two stages. When we reach, for
-example, `!`, we jump to its switch case. That means we know the lexeme *starts*
-with `!`. Then we look at the next character to determine if we're on a `!=` or
-merely a `!`.
+`match()`를 사용하여 이러한 어휘소를 두 단계로 인식합니다. 예를 들어, `!`에 도달하면 해당 스위치 케이스로 이동합니다. 즉, 어휘소가 `!`로 *시작*한다는 것을 압니다. 그런 다음 다음 문자를 보고 `!=`에 있는지 아니면 단지 `!`에 있는지 확인합니다.
 
-## Longer Lexemes
+## 더 긴 어휘소
 
-We're still missing one operator: `/` for division. That character needs a
-little special handling because comments begin with a slash too.
+아직 한 가지 연산자가 빠졌습니다: 나누기용 `/`. 주석도 슬래시로 시작하기 때문에 해당 문자는 약간의 특별한 처리가 필요합니다.
 
 ^code slash (1 before, 2 after)
 
-This is similar to the other two-character operators, except that when we find a
-second `/`, we don't end the token yet. Instead, we keep consuming characters
-until we reach the end of the line.
+이것은 다른 두 문자 연산자와 유사하지만, 두 번째 `/`를 찾았을 때 아직 토큰을 끝내지 않는다는 점이 다릅니다. 대신, 줄 끝에 도달할 때까지 문자를 계속 소비합니다.
 
-This is our general strategy for handling longer lexemes. After we detect the
-beginning of one, we shunt over to some lexeme-specific code that keeps eating
-characters until it sees the end.
+이것이 더 긴 어휘소를 처리하는 일반적인 전략입니다. 어휘소의 시작을 감지한 후, 끝을 볼 때까지 문자를 계속 먹는 일부 어휘소별 코드로 전환합니다.
 
-We've got another helper:
+또 다른 도우미가 있습니다:
 
 ^code peek
 
-It's sort of like `advance()`, but doesn't consume the character. This is called
-<span name="match">**lookahead**</span>. Since it only looks at the current
-unconsumed character, we have *one character of lookahead*. The smaller this
-number is, generally, the faster the scanner runs. The rules of the lexical
-grammar dictate how much lookahead we need. Fortunately, most languages in wide
-use peek only one or two characters ahead.
+`advance()`와 비슷하지만 문자를 소비하지 않습니다. 이것을 <span name="match">**미리보기**</span>라고 합니다. 현재 소비되지 않은 문자만 보기 때문에 *한 문자 미리보기*가 있습니다. 이 숫자가 작을수록 일반적으로 스캐너가 더 빨리 실행됩니다. 어휘 문법의 규칙은 필요한 미리보기 양을 결정합니다. 다행히도 널리 사용되는 대부분의 언어는 한두 문자만 미리 봅니다.
 
 <aside name="match">
 
-Technically, `match()` is doing lookahead too. `advance()` and `peek()` are the
-fundamental operators and `match()` combines them.
+기술적으로 `match()`도 미리보기를 하고 있습니다. `advance()`와 `peek()`는 기본 연산자이고 `match()`는 이를 결합합니다.
 
 </aside>
 
-Comments are lexemes, but they aren't meaningful, and the parser doesn't want
-to deal with them. So when we reach the end of the comment, we *don't* call
-`addToken()`. When we loop back around to start the next lexeme, `start` gets
-reset and the comment's lexeme disappears in a puff of smoke.
+주석은 어휘소이지만 의미가 없으며 파서는 이를 처리하고 싶어하지 않습니다. 따라서 주석의 끝에 도달하면 `addToken()`을 호출하지 *않습니다*. 다음 어휘소를 시작하기 위해 다시 루프를 돌 때 `start`가 재설정되고 주석의 어휘소는 연기처럼 사라집니다.
 
-While we're at it, now's a good time to skip over those other meaningless
-characters: newlines and whitespace.
+그 김에 다른 의미 없는 문자들, 즉 줄 바꿈과 공백도 건너뛰겠습니다.
 
 ^code whitespace (1 before, 3 after)
 
-When encountering whitespace, we simply go back to the beginning of the scan
-loop. That starts a new lexeme *after* the whitespace character. For newlines,
-we do the same thing, but we also increment the line counter. (This is why we
-used `peek()` to find the newline ending a comment instead of `match()`. We want
-that newline to get us here so we can update `line`.)
+공백을 만나면 스캔 루프의 시작으로 돌아갑니다. 그러면 공백 문자 *뒤에* 새 어휘소가 시작됩니다. 줄 바꿈의 경우에도 동일한 작업을 수행하지만 줄 카운터도 증가시킵니다. (이것이 주석을 끝내는 줄 바꿈을 찾기 위해 `match()` 대신 `peek()`를 사용한 이유입니다. `line`을 업데이트할 수 있도록 해당 줄 바꿈이 여기에 도달하기를 원합니다.)
 
-Our scanner is getting smarter. It can handle fairly free-form code like:
+우리 스캐너는 점점 더 똑똑해지고 있습니다. 다음과 같이 상당히 자유로운 형식의 코드를 처리할 수 있습니다:
 
 ```lox
-// this is a comment
-(( )){} // grouping stuff
-!*+-/=<> <= == // operators
+// 이것은 주석입니다
+(( )){} // 그룹화하는 것
+!*+-/=<> <= == // 연산자
 ```
 
-### String literals
+### 문자열 리터럴
 
-Now that we're comfortable with longer lexemes, we're ready to tackle literals.
-We'll do strings first, since they always begin with a specific character, `"`.
+이제 더 긴 어휘소에 익숙해졌으므로 리터럴을 다룰 준비가 되었습니다. 문자열은 항상 특정 문자인 `"`로 시작하므로 먼저 문자열을 처리하겠습니다.
 
 ^code string-start (1 before, 2 after)
 
-That calls:
+이것은 다음을 호출합니다:
 
 ^code string
 
-Like with comments, we consume characters until we hit the `"` that ends the
-string. We also gracefully handle running out of input before the string is
-closed and report an error for that.
+주석과 마찬가지로, 문자열을 끝내는 `"`를 만날 때까지 문자를 소비합니다. 또한 문자열이 닫히기 전에 입력이 부족한 경우를 정상적으로 처리하고 해당 오류를 보고합니다.
 
-For no particular reason, Lox supports multi-line strings. There are pros and
-cons to that, but prohibiting them was a little more complex than allowing them,
-so I left them in. That does mean we also need to update `line` when we hit a
-newline inside a string.
+특별한 이유 없이 Lox는 여러 줄 문자열을 지원합니다. 장단점이 있지만, 금지하는 것이 허용하는 것보다 약간 더 복잡해서 그대로 두었습니다. 즉, 문자열 내에서 줄 바꿈을 만났을 때 `line`도 업데이트해야 합니다.
 
-Finally, the last interesting bit is that when we create the token, we also
-produce the actual string *value* that will be used later by the interpreter.
-Here, that conversion only requires a `substring()` to strip off the surrounding
-quotes. If Lox supported escape sequences like `\n`, we'd unescape those here.
+마지막으로 흥미로운 점은 토큰을 만들 때 나중에 인터프리터에서 사용할 실제 문자열 *값*도 생성한다는 것입니다. 여기서 해당 변환은 주변 따옴표를 제거하기 위해 `substring()`만 필요합니다. Lox가 `\n`과 같은 이스케이프 시퀀스를 지원했다면 여기서 이스케이프를 해제했을 것입니다.
 
-### Number literals
+### 숫자 리터럴
 
-All numbers in Lox are floating point at runtime, but both integer and decimal
-literals are supported. A number literal is a series of <span
-name="minus">digits</span> optionally followed by a `.` and one or more trailing
-digits.
+Lox의 모든 숫자는 런타임에 부동 소수점이지만 정수 및 10진수 리터럴이 모두 지원됩니다. 숫자 리터럴은 <span name="minus">숫자</span> 시리즈이며 선택적으로 `.`와 하나 이상의 후행 숫자가 뒤따릅니다.
 
 <aside name="minus">
 
-Since we look only for a digit to start a number, that means `-123` is not a
-number *literal*. Instead, `-123`, is an *expression* that applies `-` to the
-number literal `123`. In practice, the result is the same, though it has one
-interesting edge case if we were to add method calls on numbers. Consider:
+숫자를 시작하기 위해 숫자만 찾기 때문에 `-123`은 숫자 *리터럴*이 아닙니다. 대신, `-123`은 숫자 리터럴 `123`에 `-`를 적용하는 *표현식*입니다. 실제로는 결과가 동일하지만, 숫자에 대한 메소드 호출을 추가하면 흥미로운 엣지 케이스가 하나 있습니다. 다음을 고려하십시오:
 
 ```lox
 print -123.abs();
 ```
 
-This prints `-123` because negation has lower precedence than method calls. We
-could fix that by making `-` part of the number literal. But then consider:
+부정이 메소드 호출보다 우선순위가 낮기 때문에 `-123`을 인쇄합니다. `-`를 숫자 리터럴의 일부로 만들어 해결할 수 있습니다. 하지만 다음을 고려하십시오:
 
 ```lox
 var n = 123;
 print -n.abs();
 ```
 
-This still produces `-123`, so now the language seems inconsistent. No matter
-what you do, some case ends up weird.
+이것은 여전히 `-123`을 생성하므로 이제 언어가 일관성이 없어 보입니다. 무엇을 하든 어떤 경우는 이상하게 끝납니다.
 
 </aside>
 
@@ -590,77 +380,55 @@ what you do, some case ends up weird.
 12.34
 ```
 
-We don't allow a leading or trailing decimal point, so these are both invalid:
+선행 또는 후행 소수점은 허용하지 않으므로 다음은 모두 유효하지 않습니다:
 
 ```lox
 .1234
 1234.
 ```
 
-We could easily support the former, but I left it out to keep things simple. The
-latter gets weird if we ever want to allow methods on numbers like `123.sqrt()`.
+전자는 쉽게 지원할 수 있지만, 간단하게 하기 위해 제외했습니다. 후자는 `123.sqrt()`와 같이 숫자에 대한 메소드를 허용하려면 이상해집니다.
 
-To recognize the beginning of a number lexeme, we look for any digit. It's kind
-of tedious to add cases for every decimal digit, so we'll stuff it in the
-default case instead.
+숫자 어휘소의 시작을 인식하기 위해 모든 숫자를 찾습니다. 모든 10진수에 대한 케이스를 추가하는 것은 다소 지루하므로 대신 기본 케이스에 넣겠습니다.
 
 ^code digit-start (1 before, 1 after)
 
-This relies on this little utility:
+이것은 이 작은 유틸리티에 의존합니다:
 
 ^code is-digit
 
 <aside name="is-digit">
 
-The Java standard library provides [`Character.isDigit()`][is-digit], which seems
-like a good fit. Alas, that method allows things like Devanagari digits,
-full-width numbers, and other funny stuff we don't want.
+자바 표준 라이브러리는 [`Character.isDigit()`][is-digit]를 제공하는데, 이는 적합해 보입니다. 아아, 해당 메소드는 데바나가리 숫자, 전각 숫자 및 우리가 원하지 않는 다른 재미있는 것들을 허용합니다.
 
 [is-digit]: http://docs.oracle.com/javase/7/docs/api/java/lang/Character.html#isDigit(char)
 
 </aside>
 
-Once we know we are in a number, we branch to a separate method to consume the
-rest of the literal, like we do with strings.
+숫자 안에 있다는 것을 알게 되면, 문자열과 마찬가지로 리터럴의 나머지 부분을 소비하기 위해 별도의 메소드로 분기합니다.
 
 ^code number
 
-We consume as many digits as we find for the integer part of the literal. Then
-we look for a fractional part, which is a decimal point (`.`) followed by at
-least one digit. If we do have a fractional part, again, we consume as many
-digits as we can find.
+리터럴의 정수 부분에 대해 찾은 만큼의 숫자를 소비합니다. 그런 다음 소수 부분을 찾는데, 이는 소수점(`.`)과 하나 이상의 후행 숫자가 뒤따릅니다. 소수 부분이 있으면, 다시, 찾을 수 있는 만큼의 숫자를 소비합니다.
 
-Looking past the decimal point requires a second character of lookahead since we
-don't want to consume the `.` until we're sure there is a digit *after* it. So
-we add:
+소수점 뒤를 보려면 두 번째 문자 미리보기가 필요합니다. `.` *뒤에* 숫자가 있는지 확인하기 전까지는 `.`를 소비하고 싶지 않기 때문입니다. 그래서 다음을 추가합니다:
 
 ^code peek-next
 
 <aside name="peek-next">
 
-I could have made `peek()` take a parameter for the number of characters ahead
-to look instead of defining two functions, but that would allow *arbitrarily*
-far lookahead. Providing these two functions makes it clearer to a reader of the
-code that our scanner looks ahead at most two characters.
+두 함수를 정의하는 대신 미리 볼 문자 수를 매개변수로 받는 `peek()`를 만들 수도 있었지만, 그러면 *임의로* 멀리 미리 볼 수 있습니다. 이 두 함수를 제공하면 코드 독자에게 우리 스캐너가 최대 두 문자까지 미리 본다는 것을 더 명확하게 보여줍니다.
 
 </aside>
 
 
-Finally, we convert the lexeme to its numeric value. Our interpreter uses Java's
-`Double` type to represent numbers, so we produce a value of that type. We're
-using Java's own parsing method to convert the lexeme to a real Java double. We
-could implement that ourselves, but, honestly, unless you're trying to cram for
-an upcoming programming interview, it's not worth your time.
+마지막으로, 어휘소를 숫자 값으로 변환합니다. 우리 인터프리터는 숫자를 나타내기 위해 자바의 `Double` 유형을 사용하므로 해당 유형의 값을 생성합니다. 자바의 자체 구문 분석 메소드를 사용하여 어휘소를 실제 자바 double로 변환하고 있습니다. 직접 구현할 수도 있지만, 솔직히 말해서, 다가오는 프로그래밍 면접을 위해 벼락치기 공부를 하는 것이 아니라면 시간 낭비입니다.
 
-The remaining literals are Booleans and `nil`, but we handle those as keywords,
-which gets us to...
+나머지 리터럴은 불리언과 `nil`이지만, 키워드로 처리하므로 다음으로 넘어갑니다...
 
-## Reserved Words and Identifiers
+## 예약어 및 식별자
 
-Our scanner is almost done. The only remaining pieces of the lexical grammar to
-implement are identifiers and their close cousins, the reserved words. You might
-think we could match keywords like `or` in the same way we handle
-multiple-character operators like `<=`.
+우리 스캐너는 거의 완성되었습니다. 구현해야 할 어휘 문법의 유일한 남은 부분은 식별자와 그 가까운 사촌인 예약어입니다. `or`와 같은 키워드를 `<=`와 같은 여러 문자 연산자와 같은 방식으로 일치시킬 수 있다고 생각할 수도 있습니다.
 
 ```java
 case 'o':
@@ -670,191 +438,128 @@ case 'o':
   break;
 ```
 
-Consider what would happen if a user named a variable `orchid`. The scanner
-would see the first two letters, `or`, and immediately emit an `or` keyword
-token. This gets us to an important principle called <span
-name="maximal">**maximal munch**</span>. When two lexical grammar rules can both
-match a chunk of code that the scanner is looking at, *whichever one matches the
-most characters wins*.
+사용자가 변수 이름을 `orchid`로 지정하면 어떻게 될지 생각해 보십시오. 스캐너는 처음 두 글자인 `or`를 보고 즉시 `or` 키워드 토큰을 내보냅니다. 이것은 <span name="maximal">**최대 뭉치**</span>라는 중요한 원칙으로 이어집니다. 두 개의 어휘 문법 규칙이 모두 스캐너가 보고 있는 코드 덩어리와 일치할 수 있을 때, *가장 많은 문자와 일치하는 규칙이 이깁니다*.
 
-That rule states that if we can match `orchid` as an identifier and `or` as a
-keyword, then the former wins. This is also why we tacitly assumed, previously,
-that `<=` should be scanned as a single `<=` token and not `<` followed by `=`.
+해당 규칙은 `orchid`를 식별자로, `or`를 키워드로 일치시킬 수 있다면 전자가 이긴다고 명시합니다. 이것이 이전에 `<=`가 `<` 다음에 `=`가 오는 것이 아니라 단일 `<=` 토큰으로 스캔되어야 한다고 암묵적으로 가정한 이유이기도 합니다.
 
 <aside name="maximal">
 
-Consider this nasty bit of C code:
+이 지독한 C 코드를 생각해 보십시오:
 
 ```c
 ---a;
 ```
 
-Is it valid? That depends on how the scanner splits the lexemes. What if the scanner
-sees it like this:
+유효합니까? 그것은 스캐너가 어휘소를 어떻게 분할하는지에 따라 다릅니다. 스캐너가 다음과 같이 본다면 어떨까요:
 
 ```c
 - --a;
 ```
 
-Then it could be parsed. But that would require the scanner to know about the
-grammatical structure of the surrounding code, which entangles things more than
-we want. Instead, the maximal munch rule says that it is *always* scanned like:
+그러면 구문 분석될 수 있습니다. 하지만 그러려면 스캐너가 주변 코드의 문법적 구조를 알아야 하는데, 이는 우리가 원하는 것보다 더 복잡하게 만듭니다. 대신, 최대 뭉치 규칙은 *항상* 다음과 같이 스캔된다고 말합니다:
 
 ```c
 -- -a;
 ```
 
-It scans it that way even though doing so leads to a syntax error later in the
-parser.
+그렇게 하면 나중에 파서에서 구문 오류가 발생하더라도 그렇게 스캔합니다.
 
 </aside>
 
-Maximal munch means we can't easily detect a reserved word until we've reached
-the end of what might instead be an identifier. After all, a reserved word *is*
-an identifier, it's just one that has been claimed by the language for its own
-use. That's where the term **reserved word** comes from.
+최대 뭉치는 대신 식별자일 수 있는 것의 끝에 도달할 때까지 예약어를 쉽게 감지할 수 없다는 것을 의미합니다. 결국, 예약어는 식별자이며, 단지 언어가 자체 용도로 주장한 것일 뿐입니다. 이것이 **예약어**라는 용어가 유래한 곳입니다.
 
-So we begin by assuming any lexeme starting with a letter or underscore is an
-identifier.
+따라서 우리는 문자나 밑줄로 시작하는 모든 어휘소가 식별자라고 가정하는 것부터 시작합니다.
 
 ^code identifier-start (3 before, 3 after)
 
-The rest of the code lives over here:
+나머지 코드는 여기에 있습니다:
 
 ^code identifier
 
-We define that in terms of these helpers:
+우리는 이것을 이 도우미들의 관점에서 정의합니다:
 
 ^code is-alpha
 
-That gets identifiers working. To handle keywords, we see if the identifier's
-lexeme is one of the reserved words. If so, we use a token type specific to that
-keyword. We define the set of reserved words in a map.
+그러면 식별자가 작동합니다. 키워드를 처리하기 위해, 식별자의 어휘소가 예약어 중 하나인지 확인합니다. 그렇다면 해당 키워드에 특정한 토큰 유형을 사용합니다. 예약어 집합을 맵에 정의합니다.
 
 ^code keyword-map
 
-Then, after we scan an identifier, we check to see if it matches anything in the
-map.
+그런 다음, 식별자를 스캔한 후 맵의 내용과 일치하는지 확인합니다.
 
 ^code keyword-type (2 before, 1 after)
 
-If so, we use that keyword's token type. Otherwise, it's a regular user-defined
-identifier.
+그렇다면 해당 키워드의 토큰 유형을 사용합니다. 그렇지 않으면 일반 사용자 정의 식별자입니다.
 
-And with that, we now have a complete scanner for the entire Lox lexical
-grammar. Fire up the REPL and type in some valid and invalid code. Does it
-produce the tokens you expect? Try to come up with some interesting edge cases
-and see if it handles them as it should.
+그리고 이것으로, 이제 전체 Lox 어휘 문법에 대한 완전한 스캐너가 있습니다. REPL을 실행하고 유효하고 유효하지 않은 코드를 입력해 보십시오. 예상한 토큰을 생성합니까? 흥미로운 엣지 케이스를 생각해 내고 제대로 처리하는지 확인하십시오.
 
 <div class="challenges">
 
-## Challenges
+## 도전 과제
 
-1.  The lexical grammars of Python and Haskell are not *regular*. What does that
-    mean, and why aren't they?
+1.  파이썬과 하스켈의 어휘 문법은 *정규*가 아닙니다. 그것은 무엇을 의미하며, 왜 그렇지 않습니까?
 
-1.  Aside from separating tokens -- distinguishing `print foo` from `printfoo`
-    -- spaces aren't used for much in most languages. However, in a couple of
-    dark corners, a space *does* affect how code is parsed in CoffeeScript,
-    Ruby, and the C preprocessor. Where and what effect does it have in each of
-    those languages?
+1.  토큰을 분리하는 것 외에(`print foo`와 `printfoo`를 구별하는 것) 공백은 대부분의 언어에서 그다지 많이 사용되지 않습니다. 그러나 몇몇 어두운 구석에서는 공백이 커피스크립트, 루비 및 C 전처리기의 코드 구문 분석 방식에 *영향을 미칩니다*. 해당 언어 각각에서 어디에서 어떤 영향을 미칩니까?
 
-1.  Our scanner here, like most, discards comments and whitespace since those
-    aren't needed by the parser. Why might you want to write a scanner that does
-    *not* discard those? What would it be useful for?
+1.  여기 우리 스캐너는 대부분의 스캐너와 마찬가지로 주석과 공백을 버립니다. 파서에 필요하지 않기 때문입니다. 왜 그것들을 버리지 *않는* 스캐너를 작성하고 싶을 수 있습니까? 무엇에 유용할까요?
 
-1.  Add support to Lox's scanner for C-style `/* ... */` block comments. Make
-    sure to handle newlines in them. Consider allowing them to nest. Is adding
-    support for nesting more work than you expected? Why?
+1.  Lox의 스캐너에 C 스타일 `/* ... */` 블록 주석에 대한 지원을 추가하십시오. 그 안에 있는 줄 바꿈을 처리해야 합니다. 중첩을 허용하는 것을 고려하십시오. 중첩에 대한 지원을 추가하는 것이 예상보다 더 많은 작업입니까? 왜 그렇습니까?
 
 </div>
 
 <div class="design-note">
 
-## Design Note: Implicit Semicolons
+## 디자인 노트: 암시적 세미콜론
 
-Programmers today are spoiled for choice in languages and have gotten picky
-about syntax. They want their language to look clean and modern. One bit of
-syntactic lichen that almost every new language scrapes off (and some ancient
-ones like BASIC never had) is `;` as an explicit statement terminator.
+오늘날 프로그래머들은 언어 선택의 폭이 넓어 구문에 대해 까다로워졌습니다. 그들은 언어가 깔끔하고 현대적으로 보이기를 원합니다. 거의 모든 새로운 언어가 긁어내는(그리고 BASIC과 같은 일부 고대 언어에는 결코 없었던) 구문적 지의류 중 하나는 명시적인 문장 종결자로서의 `;`입니다.
 
-Instead, they treat a newline as a statement terminator where it makes sense to
-do so. The "where it makes sense" part is the challenging bit. While *most*
-statements are on their own line, sometimes you need to spread a single
-statement across a couple of lines. Those intermingled newlines should not be
-treated as terminators.
+대신, 그들은 의미가 있는 곳에서 줄 바꿈을 문장 종결자로 취급합니다. "의미가 있는 곳" 부분이 어려운 부분입니다. *대부분의* 문장은 자체 줄에 있지만, 때로는 단일 문장을 여러 줄에 걸쳐 펼쳐야 할 때가 있습니다. 이러한 혼합된 줄 바꿈은 종결자로 취급되어서는 안 됩니다.
 
-Most of the obvious cases where the newline should be ignored are easy to
-detect, but there are a handful of nasty ones:
+줄 바꿈을 무시해야 하는 대부분의 명백한 경우는 감지하기 쉽지만, 몇 가지 까다로운 경우가 있습니다:
 
-* A return value on the next line:
+* 다음 줄의 반환 값:
 
     ```js
     if (condition) return
     "value"
     ```
 
-    Is "value" the value being returned, or do we have a `return` statement with
-    no value followed by an expression statement containing a string literal?
+    "value"가 반환되는 값입니까, 아니면 값이 없는 `return` 문 뒤에 문자열 리터럴을 포함하는 표현식 문장이 있습니까?
 
-* A parenthesized expression on the next line:
+* 다음 줄의 괄호로 묶인 표현식:
 
     ```js
     func
     (parenthesized)
     ```
 
-    Is this a call to `func(parenthesized)`, or two expression statements, one
-    for `func` and one for a parenthesized expression?
+    이것은 `func(parenthesized)`에 대한 호출입니까, 아니면 `func`에 대한 표현식 문장과 괄호로 묶인 표현식에 대한 표현식 문장 두 개입니까?
 
-* A `-` on the next line:
+* 다음 줄의 `-`:
 
     ```js
     first
     -second
     ```
 
-    Is this `first - second` -- an infix subtraction -- or two expression
-    statements, one for `first` and one to negate `second`?
+    이것은 `first - second`입니까(중위 빼기), 아니면 `first`에 대한 표현식 문장과 `second`를 부정하는 표현식 문장 두 개입니까?
 
-In all of these, either treating the newline as a separator or not would both
-produce valid code, but possibly not the code the user wants. Across languages,
-there is an unsettling variety of rules used to decide which newlines are
-separators. Here are a couple:
+이 모든 경우에, 줄 바꿈을 구분 기호로 취급하든 그렇지 않든 둘 다 유효한 코드를 생성하지만, 사용자가 원하는 코드가 아닐 수 있습니다. 언어 전반에 걸쳐 어떤 줄 바꿈이 구분 기호인지 결정하는 데 사용되는 규칙은 불안할 정도로 다양합니다. 다음은 몇 가지입니다:
 
-*   [Lua][] completely ignores newlines, but carefully controls its grammar such
-    that no separator between statements is needed at all in most cases. This is
-    perfectly legit:
+*   [루아][]는 줄 바꿈을 완전히 무시하지만, 대부분의 경우 문장 사이에 구분 기호가 전혀 필요하지 않도록 문법을 신중하게 제어합니다. 이것은 완벽하게 합법적입니다:
 
     ```lua
     a = 1 b = 2
     ```
 
-    Lua avoids the `return` problem by requiring a `return` statement to be the
-    very last statement in a block. If there is a value after `return` before
-    the keyword `end`, it *must* be for the `return`. For the other two cases,
-    they allow an explicit `;` and expect users to use that. In practice, that
-    almost never happens because there's no point in a parenthesized or unary
-    negation expression statement.
+    루아는 `return` 문이 블록의 맨 마지막 문장이 되도록 요구하여 `return` 문제를 피합니다. `return` 뒤에 `end` 키워드 앞에 값이 있으면, 그것은 *반드시* `return`을 위한 것이어야 합니다. 다른 두 경우에 대해서는 명시적인 `;`를 허용하고 사용자가 그것을 사용하기를 기대합니다. 실제로는 괄호로 묶거나 단항 부정 표현식 문장에는 의미가 없기 때문에 거의 발생하지 않습니다.
 
-*   [Go][] handles newlines in the scanner. If a newline appears following one
-    of a handful of token types that are known to potentially end a statement,
-    the newline is treated like a semicolon. Otherwise it is ignored. The Go
-    team provides a canonical code formatter, [gofmt][], and the ecosystem is
-    fervent about its use, which ensures that idiomatic styled code works well
-    with this simple rule.
+*   [고][]는 스캐너에서 줄 바꿈을 처리합니다. 문장을 끝낼 수 있는 것으로 알려진 몇 가지 토큰 유형 중 하나 뒤에 줄 바꿈이 나타나면, 줄 바꿈은 세미콜론처럼 취급됩니다. 그렇지 않으면 무시됩니다. 고 팀은 표준 코드 포맷터인 [gofmt][]를 제공하며, 생태계는 그 사용에 대해 열광적이어서 관용적인 스타일의 코드가 이 간단한 규칙과 잘 작동하도록 보장합니다.
 
-*   [Python][] treats all newlines as significant unless an explicit backslash
-    is used at the end of a line to continue it to the next line. However,
-    newlines anywhere inside a pair of brackets (`()`, `[]`, or `{}`) are
-    ignored. Idiomatic style strongly prefers the latter.
+*   [파이썬][]은 줄 끝에 명시적인 백슬래시를 사용하여 다음 줄로 계속하지 않는 한 모든 줄 바꿈을 의미 있는 것으로 취급합니다. 그러나 괄호(`()`, `[]`, 또는 `{}`) 쌍 내의 모든 줄 바꿈은 무시됩니다. 관용적인 스타일은 후자를 강력히 선호합니다.
 
-    This rule works well for Python because it is a highly statement-oriented
-    language. In particular, Python's grammar ensures a statement never appears
-    inside an expression. C does the same, but many other languages which have a
-    "lambda" or function literal syntax do not.
+    이 규칙은 파이썬이 매우 문장 지향적인 언어이기 때문에 잘 작동합니다. 특히, 파이썬의 문법은 문장이 표현식 내에 절대 나타나지 않도록 보장합니다. C도 마찬가지이지만, 많은 다른 언어들은 "람다" 또는 함수 리터럴 구문이 없기 때문에 그렇지 않습니다.
 
-    An example in JavaScript:
+    자바스크립트의 예:
 
     ```js
     console.log(function() {
@@ -862,37 +567,21 @@ separators. Here are a couple:
     });
     ```
 
-    Here, the `console.log()` *expression* contains a function literal which
-    in turn contains the *statement* `statement();`.
+    여기서, `console.log()` *표현식*은 *문장* `statement();`를 차례로 포함하는 함수 리터럴을 포함합니다.
 
-    Python would need a different set of rules for implicitly joining lines if
-    you could get back *into* a <span name="lambda">statement</span> where
-    newlines should become meaningful while still nested inside brackets.
+    파이썬은 괄호 안에 중첩되어 있는 동안 줄 바꿈이 의미 있게 되어야 하는 <span name="lambda">문장</span>으로 다시 들어갈 수 있다면 암시적으로 줄을 연결하는 데 다른 규칙 집합이 필요할 것입니다.
 
 <aside name="lambda">
 
-And now you know why Python's `lambda` allows only a single expression body.
+그리고 이제 파이썬의 `lambda`가 단일 표현식 본문만 허용하는 이유를 알게 되었습니다.
 
 </aside>
 
-*   JavaScript's "[automatic semicolon insertion][asi]" rule is the real odd
-    one. Where other languages assume most newlines *are* meaningful and only a
-    few should be ignored in multi-line statements, JS assumes the opposite. It
-    treats all of your newlines as meaningless whitespace *unless* it encounters
-    a parse error. If it does, it goes back and tries turning the previous
-    newline into a semicolon to get something grammatically valid.
+*   자바스크립트의 "[자동 세미콜론 삽입][asi]" 규칙은 정말 이상합니다. 다른 언어는 대부분의 줄 바꿈이 *의미가 있다고* 가정하고 여러 줄 문장에서 몇 개만 무시해야 한다고 가정하는 반면, JS는 그 반대를 가정합니다. 구문 분석 오류가 발생하지 *않는 한* 모든 줄 바꿈을 의미 없는 공백으로 취급합니다. 구문 분석 오류가 발생하면, 이전 줄 바꿈을 세미콜론으로 바꾸어 문법적으로 유효한 것을 얻으려고 시도합니다.
 
-    This design note would turn into a design diatribe if I went into complete
-    detail about how that even *works*, much less all the various ways that
-    JavaScript's "solution" is a bad idea. It's a mess. JavaScript is the only
-    language I know where many style guides demand explicit semicolons after
-    every statement even though the language theoretically lets you elide them.
+    이 디자인 노트는 자바스크립트의 "해결책"이 나쁜 생각인 모든 다양한 방법에 대해 자세히 설명하면 디자인 비판으로 바뀔 것입니다. 엉망입니다. 자바스크립트는 이론적으로 생략할 수 있음에도 불구하고 많은 스타일 가이드가 모든 문장 뒤에 명시적인 세미콜론을 요구하는 유일한 언어입니다.
 
-If you're designing a new language, you almost surely *should* avoid an explicit
-statement terminator. Programmers are creatures of fashion like other humans, and
-semicolons are as passé as ALL CAPS KEYWORDS. Just make sure you pick a set of
-rules that make sense for your language's particular grammar and idioms. And
-don't do what JavaScript did.
+새로운 언어를 설계하는 경우, 명시적인 문장 종결자를 거의 확실히 *피해야* 합니다. 프로그래머는 다른 인간과 마찬가지로 유행의 피조물이며, 세미콜론은 모든 대문자 키워드만큼이나 구식입니다. 언어의 특정 문법 및 관용구에 맞는 규칙 집합을 선택해야 합니다. 그리고 자바스크립트가 한 일을 하지 마십시오.
 
 </div>
 

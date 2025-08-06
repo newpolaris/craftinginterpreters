@@ -1,91 +1,52 @@
-> I wanna, I wanna,<br />
-> I wanna, I wanna,<br />
-> I wanna be trash.<br />
+> 나는 쓰레기가 되고 싶어,<br />
+> 나는 쓰레기가 되고 싶어,<br />
+> 나는 쓰레기가 되고 싶어,<br />
+> 나는 쓰레기가 되고 싶어.<br />
 >
 > <cite>The Whip, &ldquo;Trash&rdquo;</cite>
 
-We say Lox is a "high-level" language because it frees programmers from worrying
-about details irrelevant to the problem they're solving. The user becomes an
-executive, giving the machine abstract goals and letting the lowly computer
-figure out how to get there.
+Lox는 프로그래머가 해결하려는 문제와 관련 없는 세부 사항에 대해 걱정하지 않도록 해주기 때문에 "고수준" 언어라고 합니다. 사용자는 경영자가 되어 기계에 추상적인 목표를 제시하고, 하찮은 컴퓨터가 거기에 도달하는 방법을 알아내도록 합니다.
 
-Dynamic memory allocation is a perfect candidate for automation. It's necessary
-for a working program, tedious to do by hand, and yet still error-prone. The
-inevitable mistakes can be catastrophic, leading to crashes, memory corruption,
-or security violations. It's the kind of risky-yet-boring work that machines
-excel at over humans.
+동적 메모리 할당은 자동화에 완벽한 후보입니다. 작동하는 프로그램에 필요하고, 손으로 하기에는 지루하며, 그럼에도 불구하고 오류가 발생하기 쉽습니다. 피할 수 없는 실수는 치명적일 수 있으며, 충돌, 메모리 손상 또는 보안 위반으로 이어질 수 있습니다. 기계가 인간보다 뛰어난 위험하지만 지루한 작업의 종류입니다.
 
-This is why Lox is a **managed language**, which means that the language
-implementation manages memory allocation and freeing on the user's behalf. When
-a user performs an operation that requires some dynamic memory, the VM
-automatically allocates it. The programmer never worries about deallocating
-anything. The machine ensures any memory the program is using sticks around as
-long as needed.
+이것이 Lox가 **관리형 언어**인 이유이며, 이는 언어 구현이 사용자를 대신하여 메모리 할당 및 해제를 관리함을 의미합니다. 사용자가 일부 동적 메모리가 필요한 작업을 수행하면, VM이 자동으로 할당합니다. 프로그래머는 아무것도 할당 해제하는 것에 대해 걱정할 필요가 없습니다. 기계는 프로그램이 사용하는 모든 메모리가 필요한 만큼 오래 남아 있도록 보장합니다.
 
-Lox provides the illusion that the computer has an infinite amount of memory.
-Users can allocate and allocate and allocate and never once think about where
-all these bytes are coming from. Of course, computers do not yet *have* infinite
-memory. So the way managed languages maintain this illusion is by going behind
-the programmer's back and reclaiming memory that the program no longer needs.
-The component that does this is called a **garbage <span
-name="recycle">collector</span>**.
+Lox는 컴퓨터에 무한한 양의 메모리가 있다는 환상을 제공합니다. 사용자는 할당하고, 할당하고, 할당하고, 이 모든 바이트가 어디서 오는지 한 번도 생각하지 않을 수 있습니다. 물론, 컴퓨터는 아직 무한한 메모리를 *가지고 있지 않습니다*. 따라서 관리형 언어가 이 환상을 유지하는 방법은 프로그래머의 등 뒤에서 프로그램이 더 이상 필요하지 않은 메모리를 회수하는 것입니다. 이것을 하는 구성 요소를 **가비지 <span
+name="recycle">수집기</span>**라고 합니다.
 
 <aside name="recycle">
 
-Recycling would really be a better metaphor for this. The GC doesn't *throw
-away* the memory, it reclaims it to be reused for new data. But managed
-languages are older than Earth Day, so the inventors went with the analogy they
-knew.
+재활용은 실제로 이것에 대한 더 나은 비유일 것입니다. GC는 메모리를 *버리는* 것이 아니라, 새로운 데이터에 재사용하기 위해 회수합니다. 하지만 관리형 언어는 지구의 날보다 오래되었으므로, 발명가들은 그들이 아는 비유를 사용했습니다.
 
-<img src="image/garbage-collection/recycle.png" class="above" alt="A recycle bin full of bits." />
+<img src="image/garbage-collection/recycle.png" class="above" alt="비트로 가득 찬 재활용 쓰레기통." />
 
 </aside>
 
-## Reachability
+## 도달 가능성
 
-This raises a surprisingly difficult question: how does a VM tell what memory is
-*not* needed? Memory is only needed if it is read in the future, but short of
-having a time machine, how can an implementation tell what code the program
-*will* execute and which data it *will* use? Spoiler alert: VMs cannot travel
-into the future. Instead, the language makes a <span
-name="conservative">conservative</span> approximation: it considers a piece of
-memory to still be in use if it *could possibly* be read in the future.
+이것은 놀랍도록 어려운 질문을 제기합니다: VM은 어떤 메모리가 *필요하지 않은지* 어떻게 알 수 있을까요? 메모리는 미래에 읽힐 경우에만 필요하지만, 타임머신이 없는 한, 구현이 프로그램이 *어떤* 코드를 실행하고 *어떤* 데이터를 사용할지 어떻게 알 수 있을까요? 스포일러 경고: VM은 미래로 여행할 수 없습니다. 대신, 언어는 <span
+name="conservative">보수적인</span> 근사치를 만듭니다: 미래에 *읽힐 가능성이 있는* 경우, 메모리 조각이 여전히 사용 중이라고 간주합니다.
 
 <aside name="conservative">
 
-I'm using "conservative" in the general sense. There is such a thing as a
-"conservative garbage collector" which means something more specific. All
-garbage collectors are "conservative" in that they keep memory alive if it
-*could* be accessed, instead of having a Magic 8-Ball that lets them more
-precisely know what data *will* be accessed.
+저는 일반적인 의미에서 "보수적"을 사용하고 있습니다. "보수적인 가비지 수집기"라는 것이 있으며, 이는 더 구체적인 것을 의미합니다. 모든 가비지 수집기는 *접근될 수 있는* 경우 메모리를 유지한다는 점에서 "보수적"입니다. *어떤* 데이터가 접근될지 더 정확하게 알 수 있는 매직 8볼을 갖는 대신 말입니다.
 
-A **conservative GC** is a special kind of collector that considers any piece of
-memory to be a pointer if the value in there looks like it could be an address.
-This is in contrast to a **precise GC** -- which is what we'll implement -- that
-knows exactly which words in memory are pointers and which store other kinds of
-values like numbers or strings.
+**보수적인 GC**는 메모리의 어떤 조각이 주소처럼 보이면 포인터로 간주하는 특별한 종류의 수집기입니다. 이것은 **정밀한 GC**(우리가 구현할 것)와 대조됩니다. 정밀한 GC는 메모리의 어떤 단어가 포인터이고 어떤 단어가 숫자나 문자열과 같은 다른 종류의 값을 저장하는지 정확히 알고 있습니다.
 
 </aside>
 
-That sounds *too* conservative. Couldn't *any* bit of memory potentially be
-read? Actually, no, at least not in a memory-safe language like Lox. Here's an
-example:
+그것은 *너무* 보수적으로 들립니다. *모든* 메모리 비트가 잠재적으로 읽힐 수 있지 않을까요? 사실, 적어도 Lox와 같은 메모리 안전 언어에서는 그렇지 않습니다. 예는 다음과 같습니다:
 
 ```lox
 var a = "first value";
 a = "updated";
-// GC here.
+// 여기서 GC.
 print a;
 ```
 
-Say we run the GC after the assignment has completed on the second line. The
-string "first value" is still sitting in memory, but there is no way for the
-user's program to ever get to it. Once `a` got reassigned, the program lost any
-reference to that string. We can safely free it. A value is **reachable** if
-there is some way for a user program to reference it. Otherwise, like the string
-"first value" here, it is **unreachable**.
+두 번째 줄에서 할당이 완료된 후 GC를 실행한다고 가정해 봅시다. "first value" 문자열은 여전히 메모리에 있지만, 사용자 프로그램이 그것에 도달할 방법이 없습니다. `a`가 재할당되면, 프로그램은 해당 문자열에 대한 모든 참조를 잃었습니다. 안전하게 해제할 수 있습니다. 사용자 프로그램이 참조할 방법이 있는 경우 값은 **도달 가능**합니다. 그렇지 않으면, 여기 "first value" 문자열처럼 **도달 불가능**합니다.
 
-Many values can be directly accessed by the VM. Take a look at:
+많은 값은 VM에서 직접 액세스할 수 있습니다. 다음을 보십시오:
 
 ```lox
 var global = "string";
@@ -95,27 +56,15 @@ var global = "string";
 }
 ```
 
-Pause the program right after the two strings have been concatenated but before
-the `print` statement has executed. The VM can reach `"string"` by looking
-through the global variable table and finding the entry for `global`. It can
-find `"another"` by walking the value stack and hitting the slot for the local
-variable `local`. It can even find the concatenated string `"stringanother"`
-since that temporary value is also sitting on the VM's stack at the point when
-we paused our program.
+두 문자열이 연결된 직후, 하지만 `print` 문이 실행되기 전에 프로그램을 일시 중지합니다. VM은 전역 변수 테이블을 통해 `global`에 대한 항목을 찾아 `"string"`에 도달할 수 있습니다. 값 스택을 걸어 `local` 지역 변수에 대한 슬롯을 찾아 `"another"`를 찾을 수 있습니다. 우리가 프로그램을 일시 중지했을 때 해당 임시 값도 VM의 스택에 있기 때문에 연결된 문자열 `"stringanother"`도 찾을 수 있습니다.
 
-All of these values are called **roots**. A root is any object that the VM can
-reach directly without going through a reference in some other object. Most
-roots are global variables or on the stack, but as we'll see, there are a couple
-of other places the VM stores references to objects that it can find.
+이 모든 값은 **루트**라고 합니다. 루트는 VM이 다른 객체의 참조를 통하지 않고 직접 도달할 수 있는 모든 객체입니다. 대부분의 루트는 전역 변수이거나 스택에 있지만, 보게 되겠지만, VM이 찾을 수 있는 객체에 대한 참조를 저장하는 다른 몇 군데가 있습니다.
 
-Other values can be found by going through a reference inside another value.
-<span name="class">Fields</span> on instances of classes are the most obvious
-case, but we don't have those yet. Even without those, our VM still has indirect
-references. Consider:
+다른 값은 다른 값 내의 참조를 통해 찾을 수 있습니다. 클래스의 인스턴스에 대한 <span name="class">필드</span>가 가장 명백한 경우이지만, 아직 없습니다. 그것들이 없더라도, 우리 VM에는 여전히 간접 참조가 있습니다. 다음을 고려하십시오:
 
 <aside name="class">
 
-We'll get there [soon][classes], though!
+하지만 [곧][classes] 거기에 도달할 것입니다!
 
 [classes]: classes-and-instances.html
 
@@ -131,1163 +80,687 @@ fun makeClosure() {
 
 {
   var closure = makeClosure();
-  // GC here.
+  // 여기서 GC.
   closure();
 }
 ```
 
-Say we pause the program on the marked line and run the garbage collector. When
-the collector is done and the program resumes, it will call the closure, which
-will in turn print `"data"`. So the collector needs to *not* free that string.
-But here's what the stack looks like when we pause the program:
+표시된 줄에서 프로그램을 일시 중지하고 가비지 수집기를 실행한다고 가정해 봅시다. 수집기가 끝나고 프로그램이 재개되면, 클로저를 호출하고, 차례로 `"data"`를 인쇄할 것입니다. 따라서 수집기는 해당 문자열을 해제해서는 *안 됩니다*. 하지만 프로그램을 일시 중지했을 때 스택은 다음과 같습니다:
 
-<img src="image/garbage-collection/stack.png" alt="The stack, containing only the script and closure." />
+<img src="image/garbage-collection/stack.png" alt="스크립트와 클로저만 포함된 스택입니다." />
 
-The `"data"` string is nowhere on it. It has already been hoisted off the stack
-and moved into the closed upvalue that the closure uses. The closure itself is
-on the stack. But to get to the string, we need to trace through the closure and
-its upvalue array. Since it *is* possible for the user's program to do that, all
-of these indirectly accessible objects are also considered reachable.
+`"data"` 문자열은 어디에도 없습니다. 이미 스택에서 들어 올려져 클로저가 사용하는 닫힌 업밸류로 이동했습니다. 클로저 자체는 스택에 있습니다. 하지만 문자열에 도달하려면, 클로저와 그 업밸류 배열을 통해 추적해야 합니다. 사용자 프로그램이 그렇게 하는 것이 *가능하기* 때문에, 이러한 모든 간접적으로 액세스할 수 있는 객체도 도달 가능하다고 간주됩니다.
 
-<img src="image/garbage-collection/reachable.png" class="wide" alt="All of the referenced objects from the closure, and the path to the 'data' string from the stack." />
+<img src="image/garbage-collection/reachable.png" class="wide" alt="클로저의 모든 참조된 객체와 스택에서 'data' 문자열까지의 경로입니다." />
 
-This gives us an inductive definition of reachability:
+이것은 도달 가능성에 대한 귀납적 정의를 제공합니다:
 
-*   All roots are reachable.
+*   모든 루트는 도달 가능합니다.
 
-*   Any object referred to from a reachable object is itself reachable.
+*   도달 가능한 객체에서 참조되는 모든 객체는 그 자체로 도달 가능합니다.
 
-These are the values that are still "live" and need to stay in memory. Any value
-that *doesn't* meet this definition is fair game for the collector to reap.
-That recursive pair of rules hints at a recursive algorithm we can use to free
-up unneeded memory:
+이것들은 여전히 "살아있는" 값이며 메모리에 남아 있어야 합니다. 이 정의를 충족하지 *않는* 모든 값은 수집기가 수확하기에 적합합니다. 해당 재귀적인 규칙 쌍은 필요 없는 메모리를 해제하는 데 사용할 수 있는 재귀 알고리즘을 암시합니다:
 
-1.  Starting with the roots, traverse through object references to find the
-    full set of reachable objects.
+1.  루트에서 시작하여, 객체 참조를 통해 순회하여 도달 가능한 객체의 전체 집합을 찾습니다.
 
-2.  Free all objects *not* in that set.
+2.  해당 집합에 *없는* 모든 객체를 해제합니다.
 
-Many <span name="handbook">different</span> garbage collection algorithms are in
-use today, but they all roughly follow that same structure. Some may interleave
-the steps or mix them, but the two fundamental operations are there. They mostly
-differ in *how* they perform each step.
+오늘날 많은 <span name="handbook">다른</span> 가비지 수집 알고리즘이 사용되지만, 모두 대략 동일한 구조를 따릅니다. 일부는 단계를 인터리브하거나 혼합할 수 있지만, 두 가지 기본 작업은 있습니다. 그것들은 주로 각 단계를 *어떻게* 수행하는지에 따라 다릅니다.
 
 <aside name="handbook">
 
-If you want to explore other GC algorithms,
-[*The Garbage Collection Handbook*][gc book] (Jones, et al.) is the canonical
-reference. For a large book on such a deep, narrow topic, it is quite enjoyable
-to read. Or perhaps I have a strange idea of fun.
+다른 GC 알고리즘을 탐색하고 싶다면, [*가비지 수집 핸드북*][gc book](Jones 등)이 표준 참고 자료입니다. 그렇게 깊고 좁은 주제에 대한 큰 책치고는 읽기가 꽤 즐겁습니다. 아니면 제가 이상한 재미를 가지고 있을 수도 있습니다.
 
 [gc book]: http://gchandbook.org/
 
 </aside>
 
-## Mark-Sweep Garbage Collection
+## 마크-스윕 가비지 수집
 
-The first managed language was Lisp, the second "high-level" language to be
-invented, right after Fortran. John McCarthy considered using manual memory
-management or reference counting, but <span
-name="procrastination">eventually</span> settled on (and coined) garbage
-collection -- once the program was out of memory, it would go back and find
-unused storage it could reclaim.
+최초의 관리형 언어는 리스프였으며, 포트란 직후에 발명된 두 번째 "고수준" 언어였습니다. 존 매카시는 수동 메모리 관리나 참조 카운팅을 사용하는 것을 고려했지만, <span
+name="procrastination">결국</span> 가비지 수집(그리고 그 용어를 만들었습니다)에 정착했습니다. 프로그램이 메모리가 부족해지면, 다시 돌아가 재사용할 수 있는 사용되지 않는 저장 공간을 찾습니다.
 
 <aside name="procrastination">
 
-In John McCarthy's "History of Lisp", he notes: "Once we decided on garbage
-collection, its actual implementation could be postponed, because only toy
-examples were being done." Our choice to procrastinate adding the GC to clox
-follows in the footsteps of giants.
+존 매카시의 "리스프의 역사"에서 그는 다음과 같이 언급합니다: "가비지 수집을 결정한 후, 실제 구현은 연기될 수 있었습니다. 왜냐하면 장난감 예제만 수행되고 있었기 때문입니다." clox에 GC를 추가하는 것을 미루는 우리의 선택은 거인의 발자취를 따르는 것입니다.
 
 </aside>
 
-He designed the very first, simplest garbage collection algorithm, called
-**mark-and-sweep** or just **mark-sweep**. Its description fits in three short
-paragraphs in the initial paper on Lisp. Despite its age and simplicity, the
-same fundamental algorithm underlies many modern memory managers. Some corners
-of CS seem to be timeless.
+그는 최초의, 가장 간단한 가비지 수집 알고리즘을 설계했으며, **마크 앤 스윕** 또는 그냥 **마크-스윕**이라고 합니다. 그 설명은 리스프에 대한 초기 논문의 세 개의 짧은 단락에 들어갑니다. 그 나이와 단순성에도 불구하고, 동일한 기본 알고리즘이 많은 현대 메모리 관리자의 기초를 이룹니다. CS의 일부 구석은 시대를 초월하는 것 같습니다.
 
-As the name implies, mark-sweep works in two phases:
+이름에서 알 수 있듯이, 마크-스윕은 두 단계로 작동합니다:
 
-*   **Marking:** We start with the roots and traverse or <span
-    name="trace">*trace*</span> through all of the objects those roots refer to.
-    This is a classic graph traversal of all of the reachable objects. Each time
-    we visit an object, we *mark* it in some way. (Implementations differ in how
-    they record the mark.)
+*   **마킹:** 루트에서 시작하여 해당 루트가 참조하는 모든 객체를 순회하거나 <span
+    name="trace">*추적*</span>합니다. 이것은 도달 가능한 모든 객체의 고전적인 그래프 순회입니다. 객체를 방문할 때마다, 어떤 방식으로든 *마크*합니다. (구현은 마크를 기록하는 방식이 다릅니다.)
 
-*   **Sweeping:** Once the mark phase completes, every reachable object
-    in the heap has been marked. That means any unmarked object is unreachable and
-    ripe for reclamation. We go through all the unmarked objects and free each
-    one.
+*   **스위핑:** 마크 단계가 완료되면, 힙의 모든 도달 가능한 객체가 마크됩니다. 즉, 마크되지 않은 모든 객체는 도달 불가능하며 회수하기에 적합합니다. 마크되지 않은 모든 객체를 살펴보고 각각을 해제합니다.
 
-It looks something like this:
+다음과 같습니다:
 
-<img src="image/garbage-collection/mark-sweep.png" class="wide" alt="Starting from a graph of objects, first the reachable ones are marked, the remaining are swept, and then only the reachable remain." />
+<img src="image/garbage-collection/mark-sweep.png" class="wide" alt="객체 그래프에서 시작하여, 먼저 도달 가능한 것이 마크되고, 나머지는 스윕되고, 그런 다음 도달 가능한 것만 남습니다." />
 
 <aside name="trace">
 
-A **tracing garbage collector** is any algorithm that traces through the graph
-of object references. This is in contrast with reference counting, which has a
-different strategy for tracking the reachable objects.
+**추적 가비지 수집기**는 객체 참조 그래프를 통해 추적하는 모든 알고리즘입니다. 이것은 도달 가능한 객체를 추적하는 다른 전략을 가진 참조 카운팅과 대조됩니다.
 
 </aside>
 
-That's what we're gonna implement. Whenever we decide it's time to reclaim some
-bytes, we'll trace everything and mark all the reachable objects, free what
-didn't get marked, and then resume the user's program.
+그것이 우리가 구현할 것입니다. 바이트를 회수할 때가 되었다고 결정할 때마다, 모든 것을 추적하고 도달 가능한 모든 객체를 마크하고, 마크되지 않은 것을 해제한 다음, 사용자 프로그램을 재개할 것입니다.
 
-### Collecting garbage
+### 가비지 수집
 
-This entire chapter is about implementing this one <span
-name="one">function</span>:
+이 장 전체는 이 하나의 <span
+name="one">함수</span>를 구현하는 것에 관한 것입니다:
 
 <aside name="one">
 
-Of course, we'll end up adding a bunch of helper functions too.
+물론, 결국에는 많은 도우미 함수도 추가할 것입니다.
 
 </aside>
 
 ^code collect-garbage-h (1 before, 1 after)
 
-We'll work our way up to a full implementation starting with this empty shell:
+이 빈 셸에서 시작하여 완전한 구현까지 작업할 것입니다:
 
 ^code collect-garbage
 
-The first question you might ask is, When does this function get called? It
-turns out that's a subtle question that we'll spend some time on later in the
-chapter. For now we'll sidestep the issue and build ourselves a handy diagnostic
-tool in the process.
+가장 먼저 물어볼 수 있는 질문은, 이 함수가 언제 호출되는가입니다. 그것은 이 장의 뒷부분에서 시간을 할애할 미묘한 질문임이 밝혀졌습니다. 지금은 문제를 피하고 그 과정에서 편리한 진단 도구를 만들 것입니다.
 
 ^code define-stress-gc (1 before, 2 after)
 
-We'll add an optional "stress test" mode for the garbage collector. When this
-flag is defined, the GC runs as often as it possibly can. This is, obviously,
-horrendous for performance. But it's great for flushing out memory management
-bugs that occur only when a GC is triggered at just the right moment. If *every*
-moment triggers a GC, you're likely to find those bugs.
+가비지 수집기에 대한 선택적 "스트레스 테스트" 모드를 추가할 것입니다. 이 플래그가 정의되면, GC는 가능한 한 자주 실행됩니다. 이것은 분명히 성능에 끔찍합니다. 하지만 바로 그 순간에 GC가 트리거될 때만 발생하는 메모리 관리 버그를 찾아내는 데는 좋습니다. *모든* 순간이 GC를 트리거하면, 해당 버그를 찾을 가능성이 높습니다.
 
 ^code call-collect (1 before, 1 after)
 
-Whenever we call `reallocate()` to acquire more memory, we force a collection to
-run. The if check is because `reallocate()` is also called to free or shrink an
-allocation. We don't want to trigger a GC for that -- in particular because the
-GC itself will call `reallocate()` to free memory.
+더 많은 메모리를 얻기 위해 `reallocate()`를 호출할 때마다, 수집을 강제로 실행합니다. if 확인은 `reallocate()`가 할당을 해제하거나 축소하기 위해 호출되기 때문입니다. 그것에 대해 GC를 트리거하고 싶지 않습니다. 특히 GC 자체가 메모리를 해제하기 위해 `reallocate()`를 호출할 것이기 때문입니다.
 
-Collecting right before <span name="demand">allocation</span> is the classic way
-to wire a GC into a VM. You're already calling into the memory manager, so it's
-an easy place to hook in the code. Also, allocation is the only time when you
-really *need* some freed up memory so that you can reuse it. If you *don't* use
-allocation to trigger a GC, you have to make sure every possible place in code
-where you can loop and allocate memory also has a way to trigger the collector.
-Otherwise, the VM can get into a starved state where it needs more memory but
-never collects any.
+<span name="demand">할당</span> 직전에 수집하는 것은 GC를 VM에 연결하는 고전적인 방법입니다. 이미 메모리 관리자를 호출하고 있으므로, 코드를 연결하기 쉬운 곳입니다. 또한, 할당은 재사용할 수 있도록 해제된 메모리가 정말로 *필요한* 유일한 시간입니다. 할당을 사용하여 GC를 트리거하지 *않으면*, 메모리를 할당하고 루프할 수 있는 코드의 모든 가능한 위치에 수집기를 트리거할 방법이 있는지 확인해야 합니다. 그렇지 않으면, VM은 더 많은 메모리가 필요하지만 아무것도 수집하지 않는 굶주린 상태에 빠질 수 있습니다.
 
 <aside name="demand">
 
-More sophisticated collectors might run on a separate thread or be interleaved
-periodically during program execution -- often at function call boundaries or
-when a backward jump occurs.
+더 정교한 수집기는 별도의 스레드에서 실행되거나 프로그램 실행 중에 주기적으로 인터리브될 수 있습니다. 종종 함수 호출 경계나 뒤로 점프가 발생할 때입니다.
 
 </aside>
 
-### Debug logging
+### 디버그 로깅
 
-While we're on the subject of diagnostics, let's put some more in. A real
-challenge I've found with garbage collectors is that they are opaque. We've been
-running lots of Lox programs just fine without any GC *at all* so far. Once we
-add one, how do we tell if it's doing anything useful? Can we tell only if we
-write programs that plow through acres of memory? How do we debug that?
+진단에 대해 이야기하는 김에, 더 추가합시다. 가비지 수집기에서 제가 발견한 실제 과제는 불투명하다는 것입니다. 지금까지 GC *없이* 많은 Lox 프로그램을 잘 실행해 왔습니다. 하나를 추가하면, 유용한 일을 하는지 어떻게 알 수 있을까요? 메모리 에이커를 갈아엎는 프로그램을 작성해야만 알 수 있을까요? 그것을 어떻게 디버그합니까?
 
-An easy way to shine a light into the GC's inner workings is with some logging.
+GC의 내부 작동에 빛을 비추는 쉬운 방법은 일부 로깅입니다.
 
 ^code define-log-gc (1 before, 2 after)
 
-When this is enabled, clox prints information to the console when it does
-something with dynamic memory.
+이것이 활성화되면, clox는 동적 메모리로 무언가를 할 때 콘솔에 정보를 인쇄합니다.
 
-We need a couple of includes.
+몇 가지 포함이 필요합니다.
 
 ^code debug-log-includes (1 before, 2 after)
 
-We don't have a collector yet, but we can start putting in some of the logging
-now. We'll want to know when a collection run starts.
+아직 수집기가 없지만, 지금 일부 로깅을 넣기 시작할 수 있습니다. 수집 실행이 시작될 때 알고 싶을 것입니다.
 
 ^code log-before-collect (1 before, 1 after)
 
-Eventually we will log some other operations during the collection, so we'll
-also want to know when the show's over.
+결국 수집 중에 다른 작업을 기록할 것이므로, 쇼가 끝날 때도 알고 싶을 것입니다.
 
 ^code log-after-collect (2 before, 1 after)
 
-We don't have any code for the collector yet, but we do have functions for
-allocating and freeing, so we can instrument those now.
+수집기에 대한 코드가 아직 없지만, 할당 및 해제 함수가 있으므로, 지금 그것들을 계측할 수 있습니다.
 
 ^code debug-log-allocate (1 before, 1 after)
 
-And at the end of an object's lifespan:
+그리고 객체의 수명이 끝날 때:
 
 ^code log-free-object (1 before, 1 after)
 
-With these two flags, we should be able to see that we're making progress as we
-work through the rest of the chapter.
+이 두 플래그를 사용하면, 이 장의 나머지 부분을 진행하면서 진행 상황을 볼 수 있어야 합니다.
 
-## Marking the Roots
+## 루트 마킹
 
-Objects are scattered across the heap like stars in the inky night sky. A
-reference from one object to another forms a connection, and these
-constellations are the graph that the mark phase traverses. Marking begins at
-the roots.
+객체는 잉크빛 밤하늘의 별처럼 힙 전체에 흩어져 있습니다. 한 객체에서 다른 객체로의 참조는 연결을 형성하며, 이러한 별자리는 마크 단계가 순회하는 그래프입니다. 마킹은 루트에서 시작됩니다.
 
 ^code call-mark-roots (3 before, 2 after)
 
-Most roots are local variables or temporaries sitting right in the VM's stack,
-so we start by walking that.
+대부분의 루트는 지역 변수이거나 VM의 스택에 바로 있는 임시 변수이므로, 그것을 걷는 것부터 시작합니다.
 
 ^code mark-roots
 
-To mark a Lox value, we use this new function:
+Lox 값을 마크하기 위해, 이 새로운 함수를 사용합니다:
 
 ^code mark-value-h (1 before, 1 after)
 
-Its implementation is here:
+그 구현은 다음과 같습니다:
 
 ^code mark-value
 
-Some Lox values -- numbers, Booleans, and `nil` -- are stored directly inline in
-Value and require no heap allocation. The garbage collector doesn't need to
-worry about them at all, so the first thing we do is ensure that the value is an
-actual heap object. If so, the real work happens in this function:
+일부 Lox 값(숫자, 불리언 및 `nil`)은 Value에 직접 인라인으로 저장되며 힙 할당이 필요하지 않습니다. 가비지 수집기는 그것들에 대해 전혀 걱정할 필요가 없으므로, 가장 먼저 하는 일은 값이 실제 힙 객체인지 확인하는 것입니다. 그렇다면, 실제 작업은 이 함수에서 발생합니다:
 
 ^code mark-object-h (1 before, 1 after)
 
-Which is defined here:
+여기서 정의됩니다:
 
 ^code mark-object
 
-The `NULL` check is unnecessary when called from `markValue()`. A Lox Value that
-is some kind of Obj type will always have a valid pointer. But later we will
-call this function directly from other code, and in some of those places, the
-object being pointed to is optional.
+`markValue()`에서 호출될 때 `NULL` 확인은 불필요합니다. 어떤 종류의 Obj 유형인 Lox Value는 항상 유효한 포인터를 가집니다. 하지만 나중에 다른 코드에서 이 함수를 직접 호출할 것이며, 그 중 일부에서는 가리키는 객체가 선택 사항입니다.
 
-Assuming we do have a valid object, we mark it by setting a flag. That new field
-lives in the Obj header struct all objects share.
+유효한 객체가 있다고 가정하면, 플래그를 설정하여 마크합니다. 해당 새로운 필드는 모든 객체가 공유하는 Obj 헤더 구조체에 있습니다.
 
 ^code is-marked-field (1 before, 1 after)
 
-Every new object begins life unmarked because we haven't yet determined if it is
-reachable or not.
+모든 새로운 객체는 아직 도달 가능한지 여부를 결정하지 않았기 때문에 마크되지 않은 상태로 수명을 시작합니다.
 
 ^code init-is-marked (1 before, 2 after)
 
-Before we go any farther, let's add some logging to `markObject()`.
+더 나아가기 전에, `markObject()`에 일부 로깅을 추가합시다.
 
 ^code log-mark-object (2 before, 1 after)
 
-This way we can see what the mark phase is doing. Marking the stack takes care
-of local variables and temporaries. The other main source of roots are the
-global variables.
+이렇게 하면 마크 단계가 무엇을 하는지 볼 수 있습니다. 스택을 마킹하면 지역 변수와 임시 변수가 처리됩니다. 다른 주요 루트 소스는 전역 변수입니다.
 
 ^code mark-globals (2 before, 1 after)
 
-Those live in a hash table owned by the VM, so we'll declare another helper
-function for marking all of the objects in a table.
+그것들은 VM이 소유한 해시 테이블에 있으므로, 테이블의 모든 객체를 마킹하기 위한 다른 도우미 함수를 선언할 것입니다.
 
 ^code mark-table-h (2 before, 2 after)
 
-We implement that in the "table" module here:
+"table" 모듈에서 다음과 같이 구현합니다:
 
 ^code mark-table
 
-Pretty straightforward. We walk the entry array. For each one, we mark its
-value. We also mark the key strings for each entry since the GC manages those
-strings too.
+꽤 간단합니다. 항목 배열을 걷습니다. 각 항목에 대해, 값을 마크합니다. GC가 해당 문자열도 관리하기 때문에 각 항목의 키 문자열도 마크합니다.
 
-### Less obvious roots
+### 덜 명백한 루트
 
-Those cover the roots that we typically think of -- the values that are
-obviously reachable because they're stored in variables the user's program can
-see. But the VM has a few of its own hidey-holes where it squirrels away
-references to values that it directly accesses.
+그것들은 우리가 보통 생각하는 루트, 즉 사용자 프로그램이 볼 수 있는 변수에 저장되어 있기 때문에 명백하게 도달 가능한 값을 포함합니다. 하지만 VM에는 직접 액세스하는 값에 대한 참조를 숨기는 몇 군데의 숨겨진 장소가 있습니다.
 
-Most function call state lives in the value stack, but the VM maintains a
-separate stack of CallFrames. Each CallFrame contains a pointer to the closure
-being called. The VM uses those pointers to access constants and upvalues, so
-those closures need to be kept around too.
+대부분의 함수 호출 상태는 값 스택에 있지만, VM은 별도의 CallFrames 스택을 유지합니다. 각 CallFrame에는 호출되는 클로저에 대한 포인터가 포함되어 있습니다. VM은 해당 포인터를 사용하여 상수 및 업밸류에 액세스하므로, 해당 클로저도 유지해야 합니다.
 
 ^code mark-closures (1 before, 2 after)
 
-Speaking of upvalues, the open upvalue list is another set of values that the
-VM can directly reach.
+업밸류에 대해 말하자면, 열린 업밸류 목록은 VM이 직접 도달할 수 있는 또 다른 값 집합입니다.
 
 ^code mark-open-upvalues (3 before, 2 after)
 
-Remember also that a collection can begin during *any* allocation. Those
-allocations don't just happen while the user's program is running. The compiler
-itself periodically grabs memory from the heap for literals and the constant
-table. If the GC runs while we're in the middle of compiling, then any values
-the compiler directly accesses need to be treated as roots too.
+수집은 *모든* 할당 중에 시작될 수 있다는 것도 기억하십시오. 해당 할당은 사용자 프로그램이 실행되는 동안에만 발생하는 것이 아닙니다. 컴파일러 자체는 리터럴 및 상수 테이블에 대해 주기적으로 힙에서 메모리를 가져옵니다. 컴파일 중간에 GC가 실행되면, 컴파일러가 직접 액세스하는 모든 값도 루트로 취급되어야 합니다.
 
-To keep the compiler module cleanly separated from the rest of the VM, we'll do
-that in a separate function.
+컴파일러 모듈을 나머지 VM과 깨끗하게 분리하기 위해, 별도의 함수에서 그렇게 할 것입니다.
 
 ^code call-mark-compiler-roots (1 before, 1 after)
 
-It's declared here:
+여기서 선언됩니다:
 
 ^code mark-compiler-roots-h (1 before, 2 after)
 
-Which means the "memory" module needs an include.
+즉, "memory" 모듈에 포함이 필요합니다.
 
 ^code memory-include-compiler (2 before, 1 after)
 
-And the definition is over in the "compiler" module.
+그리고 정의는 "compiler" 모듈에 있습니다.
 
 ^code mark-compiler-roots
 
-Fortunately, the compiler doesn't have too many values that it hangs on to. The
-only object it uses is the ObjFunction it is compiling into. Since function
-declarations can nest, the compiler has a linked list of those and we walk the
-whole list.
+다행히도, 컴파일러는 너무 많은 값을 가지고 있지 않습니다. 사용하는 유일한 객체는 컴파일 중인 ObjFunction입니다. 함수 선언이 중첩될 수 있으므로, 컴파일러는 그것들의 연결 리스트를 가지고 있으며, 전체 리스트를 걷습니다.
 
-Since the "compiler" module is calling `markObject()`, it also needs an include.
+"compiler" 모듈이 `markObject()`를 호출하므로, 포함도 필요합니다.
 
 ^code compiler-include-memory (1 before, 1 after)
 
-Those are all the roots. After running this, every object that the VM -- runtime
-and compiler -- can get to *without* going through some other object has its
-mark bit set.
+그것들이 모든 루트입니다. 이것을 실행한 후, VM(런타임 및 컴파일러)이 다른 객체를 통하지 *않고* 도달할 수 있는 모든 객체는 마크 비트가 설정됩니다.
 
-## Tracing Object References
+## 객체 참조 추적
 
-The next step in the marking process is tracing through the graph of references
-between objects to find the indirectly reachable values. We don't have instances
-with fields yet, so there aren't many objects that contain references, but we do
-have <span name="some">some</span>. In particular, ObjClosure has the list of
-ObjUpvalues it closes over as well as a reference to the raw ObjFunction that it
-wraps. ObjFunction, in turn, has a constant table containing references to all
-of the literals created in the function's body. This is enough to build a fairly
-complex web of objects for our collector to crawl through.
+마킹 프로세스의 다음 단계는 객체 간의 참조 그래프를 통해 간접적으로 도달 가능한 값을 찾는 것입니다. 아직 필드가 있는 인스턴스가 없으므로, 참조를 포함하는 객체가 많지 않지만, <span name="some">일부</span>는 있습니다. 특히, ObjClosure는 닫는 ObjUpvalues 목록과 래핑하는 원시 ObjFunction에 대한 참조를 가지고 있습니다. ObjFunction은 차례로 함수 본문에서 생성된 모든 리터럴에 대한 참조를 포함하는 상수 테이블을 가지고 있습니다. 이것은 수집기가 기어 다닐 수 있는 상당히 복잡한 객체 웹을 구축하기에 충분합니다.
 
 <aside name="some">
 
-I slotted this chapter into the book right here specifically *because* we now
-have closures which give us interesting objects for the garbage collector to
-process.
+이 장을 바로 여기에 넣은 이유는 이제 클로저가 있어 가비지 수집기가 처리할 흥미로운 객체를 제공하기 때문입니다.
 
 </aside>
 
-Now it's time to implement that traversal. We can go breadth-first, depth-first,
-or in some other order. Since we just need to find the *set* of all reachable
-objects, the order we visit them <span name="dfs">mostly</span> doesn't matter.
+이제 해당 순회를 구현할 시간입니다. 너비 우선, 깊이 우선 또는 다른 순서로 갈 수 있습니다. 도달 가능한 모든 객체의 *집합*만 찾으면 되므로, 방문 순서는 <span name="dfs">대부분</span> 중요하지 않습니다.
 
 <aside name="dfs">
 
-I say "mostly" because some garbage collectors move objects in the order that
-they are visited, so traversal order determines which objects end up adjacent in
-memory. That impacts performance because the CPU uses locality to determine
-which memory to preload into the caches.
+"대부분"이라고 말하는 이유는 일부 가비지 수집기가 방문 순서대로 객체를 이동하기 때문입니다. 따라서 순회 순서는 어떤 객체가 메모리에서 인접하게 끝나는지를 결정합니다. 그것은 CPU가 지역성을 사용하여 캐시에 미리 로드할 메모리를 결정하기 때문에 성능에 영향을 미칩니다.
 
-Even when traversal order does matter, it's not clear which order is *best*.
-It's very difficult to determine which order objects will be used in in the
-future, so it's hard for the GC to know which order will help performance.
+순회 순서가 중요하더라도, 어떤 순서가 *최선*인지는 명확하지 않습니다. 미래에 어떤 순서로 객체가 사용될지 결정하기는 매우 어렵기 때문에, GC가 어떤 순서가 성능에 도움이 될지 알기 어렵습니다.
 
 </aside>
 
-### The tricolor abstraction
+### 삼색 추상화
 
-As the collector wanders through the graph of objects, we need to make sure it
-doesn't lose track of where it is or get stuck going in circles. This is
-particularly a concern for advanced implementations like incremental GCs that
-interleave marking with running pieces of the user's program. The collector
-needs to be able to pause and then pick up where it left off later.
+수집기가 객체 그래프를 돌아다니면서, 어디에 있는지 잃어버리거나 원을 그리며 갇히지 않도록 해야 합니다. 이것은 특히 사용자 프로그램의 일부를 실행하는 것과 마킹을 인터리브하는 증분 GC와 같은 고급 구현에서 우려됩니다. 수집기는 일시 중지한 다음 나중에 중단한 곳에서 다시 시작할 수 있어야 합니다.
 
-To help us soft-brained humans reason about this complex process, VM hackers
-came up with a metaphor called the <span name="color"></span>**tricolor
-abstraction**. Each object has a conceptual "color" that tracks what state the
-object is in, and what work is left to do.
+우리 부드러운 뇌를 가진 인간이 이 복잡한 프로세스를 추론하는 데 도움이 되도록, VM 해커들은 <span name="color"></span>**삼색 추상화**라는 비유를 생각해 냈습니다. 각 객체는 객체가 어떤 상태에 있는지, 그리고 어떤 작업이 남아 있는지 추적하는 개념적인 "색상"을 가지고 있습니다.
 
 <aside name="color">
 
-Advanced garbage collection algorithms often add other colors to the
-abstraction. I've seen multiple shades of gray, and even purple in some designs.
-My puce-chartreuse-fuchsia-malachite collector paper was, alas, not accepted for
-publication.
+고급 가비지 수집 알고리즘은 종종 추상화에 다른 색상을 추가합니다. 여러 회색 음영과 일부 디자인에서는 보라색도 본 적이 있습니다. 제 퓨스-샤르트뢰즈-푸크시아-말라카이트 수집기 논문은, 아아, 출판이 거부되었습니다.
 
 </aside>
 
-*   **<img src="image/garbage-collection/white.png" alt="A white circle."
-    class="dot" /> White:** At the beginning of a garbage collection, every
-    object is white. This color means we have not reached or processed the
-    object at all.
+*   **<img src="image/garbage-collection/white.png" alt="흰색 원." class="dot" /> 흰색:** 가비지 수집이 시작될 때, 모든 객체는 흰색입니다. 이 색상은 우리가 객체를 전혀 도달하거나 처리하지 않았음을 의미합니다.
 
-*   **<img src="image/garbage-collection/gray.png" alt="A gray circle."
-    class="dot" /> Gray:** During marking, when we first reach an object, we
-    darken it gray. This color means we know the object itself is reachable and
-    should not be collected. But we have not yet traced *through* it to see what
-    *other* objects it references. In graph algorithm terms, this is the
-    *worklist* -- the set of objects we know about but haven't processed yet.
+*   **<img src="image/garbage-collection/gray.png" alt="회색 원." class="dot" /> 회색:** 마킹 중에, 객체에 처음 도달하면, 회색으로 어둡게 합니다. 이 색상은 객체 자체가 도달 가능하며 수집되어서는 안 된다는 것을 의미합니다. 하지만 *다른* 객체를 참조하는지 확인하기 위해 *그것을 통해* 추적하지는 않았습니다. 그래프 알고리즘 용어로, 이것은 *작업 목록*, 즉 우리가 알고 있지만 아직 처리하지 않은 객체 집합입니다.
 
-*   **<img src="image/garbage-collection/black.png" alt="A black circle."
-    class="dot" /> Black:** When
-    we take a gray object and mark all of the objects it references, we then
-    turn the gray object black. This color means the mark phase is done
-    processing that object.
+*   **<img src="image/garbage-collection/black.png" alt="검은색 원." class="dot" /> 검은색:** 회색 객체를 가져와 참조하는 모든 객체를 마크한 다음, 회색 객체를 검은색으로 바꿉니다. 이 색상은 마크 단계가 해당 객체 처리를 마쳤음을 의미합니다.
 
-In terms of that abstraction, the marking process now looks like this:
+해당 추상화의 관점에서, 마킹 프로세스는 이제 다음과 같습니다:
 
-1.  Start off with all objects white.
+1.  모든 객체를 흰색으로 시작합니다.
 
-2.  Find all the roots and mark them gray.
+2.  모든 루트를 찾아 회색으로 마크합니다.
 
-3.  Repeat as long as there are still gray objects:
+3.  회색 객체가 남아 있는 한 반복합니다:
 
-    1.  Pick a gray object. Turn any white objects that the object mentions to
-        gray.
+    1.  회색 객체를 선택합니다. 객체가 언급하는 모든 흰색 객체를 회색으로 바꿉니다.
 
-    2.  Mark the original gray object black.
+    2.  원래 회색 객체를 검은색으로 마크합니다.
 
-I find it helps to visualize this. You have a web of objects with references
-between them. Initially, they are all little white dots. Off to the side are
-some incoming edges from the VM that point to the roots. Those roots turn gray.
-Then each gray object's siblings turn gray while the object itself turns black.
-The full effect is a gray wavefront that passes through the graph, leaving a
-field of reachable black objects behind it. Unreachable objects are not touched
-by the wavefront and stay white.
+이것을 시각화하는 것이 도움이 된다고 생각합니다. 객체 간에 참조가 있는 객체 웹이 있습니다. 처음에는 모두 작은 흰색 점입니다. 옆에는 VM에서 루트를 가리키는 들어오는 가장자리가 있습니다. 해당 루트는 회색으로 변합니다. 그런 다음 각 회색 객체의 형제는 회색으로 변하고 객체 자체는 검은색으로 변합니다. 전체 효과는 그래프를 통과하는 회색 파면이며, 뒤에 도달 가능한 검은색 객체 필드를 남깁니다. 도달 불가능한 객체는 파면에 의해 건드려지지 않고 흰색으로 남아 있습니다.
 
-<img src="image/garbage-collection/tricolor-trace.png" class="wide" alt="A gray wavefront working through a graph of nodes." />
+<img src="image/garbage-collection/tricolor-trace.png" class="wide" alt="노드 그래프를 통과하는 회색 파면입니다." />
 
-At the <span name="invariant">end</span>, you're left with a sea of reached,
-black objects sprinkled with islands of white objects that can be swept up and
-freed. Once the unreachable objects are freed, the remaining objects -- all
-black -- are reset to white for the next garbage collection cycle.
+<span name="invariant">끝</span>에는, 도달한, 검은색 객체의 바다와 쓸어버리고 해제할 수 있는 흰색 객체의 섬이 흩어져 있습니다. 도달 불가능한 객체가 해제되면, 남아 있는 객체(모두 검은색)는 다음 가비지 수집 주기를 위해 흰색으로 재설정됩니다.
 
 <aside name="invariant">
 
-Note that at every step of this process no black node ever points to a white
-node. This property is called the **tricolor invariant**. The traversal process
-maintains this invariant to ensure that no reachable object is ever collected.
+이 프로세스의 모든 단계에서 검은색 노드가 흰색 노드를 가리키지 않는다는 점에 유의하십시오. 이 속성은 **삼색 불변**이라고 합니다. 순회 프로세스는 도달 가능한 객체가 절대 수집되지 않도록 이 불변을 유지합니다.
 
 </aside>
 
-### A worklist for gray objects
+### 회색 객체에 대한 작업 목록
 
-In our implementation we have already marked the roots. They're all gray. The
-next step is to start picking them and traversing their references. But we don't
-have any easy way to find them. We set a field on the object, but that's it. We
-don't want to have to traverse the entire object list looking for objects with
-that field set.
+우리 구현에서는 이미 루트를 마크했습니다. 모두 회색입니다. 다음 단계는 그것들을 선택하고 참조를 순회하기 시작하는 것입니다. 하지만 그것들을 쉽게 찾을 방법이 없습니다. 객체에 필드를 설정했지만, 그것이 전부입니다. 해당 필드가 설정된 객체를 찾기 위해 전체 객체 목록을 순회하고 싶지 않습니다.
 
-Instead, we'll create a separate worklist to keep track of all of the gray
-objects. When an object turns gray, in addition to setting the mark field we'll
-also add it to the worklist.
+대신, 모든 회색 객체를 추적하기 위해 별도의 작업 목록을 만들 것입니다. 객체가 회색으로 변하면, 마크 필드를 설정하는 것 외에도 작업 목록에 추가할 것입니다.
 
 ^code add-to-gray-stack (1 before, 1 after)
 
-We could use any kind of data structure that lets us put items in and take them
-out easily. I picked a stack because that's the simplest to implement with a
-dynamic array in C. It works mostly like other dynamic arrays we've built in
-Lox, *except*, note that it calls the *system* `realloc()` function and not our
-own `reallocate()` wrapper. The memory for the gray stack itself is *not*
-managed by the garbage collector. We don't want growing the gray stack during a
-GC to cause the GC to recursively start a new GC. That could tear a hole in the
-space-time continuum.
+항목을 넣고 꺼내기 쉬운 모든 종류의 데이터 구조를 사용할 수 있습니다. C에서 동적 배열로 구현하기 가장 간단하기 때문에 스택을 선택했습니다. Lox에서 만든 다른 동적 배열과 대부분 비슷하게 작동하지만, *시스템* `realloc()` 함수를 호출하고 우리 자신의 `reallocate()` 래퍼를 호출하지 않는다는 점에 유의하십시오. 회색 스택에 대한 메모리는 가비지 수집기에 의해 *관리되지 않습니다*. GC 중에 회색 스택을 확장하면 GC가 재귀적으로 새로운 GC를 시작하게 하고 싶지 않습니다. 그것은 시공간 연속체에 구멍을 낼 수 있습니다.
 
-We'll manage its memory ourselves, explicitly. The VM owns the gray stack.
+메모리를 명시적으로 직접 관리할 것입니다. VM은 회색 스택을 소유합니다.
 
 ^code vm-gray-stack (1 before, 1 after)
 
-It starts out empty.
+처음에는 비어 있습니다.
 
 ^code init-gray-stack (1 before, 2 after)
 
-And we need to free it when the VM shuts down.
+그리고 VM이 종료될 때 해제해야 합니다.
 
 ^code free-gray-stack (2 before, 1 after)
 
-<span name="robust">We</span> take full responsibility for this array. That
-includes allocation failure. If we can't create or grow the gray stack, then we
-can't finish the garbage collection. This is bad news for the VM, but
-fortunately rare since the gray stack tends to be pretty small. It would be nice
-to do something more graceful, but to keep the code in this book simple, we just
-abort.
+<span name="robust">우리</span>는 이 배열에 대한 모든 책임을 집니다. 할당 실패도 포함됩니다. 회색 스택을 만들거나 확장할 수 없으면, 가비지 수집을 마칠 수 없습니다. 이것은 VM에 나쁜 소식이지만, 회색 스택이 꽤 작은 경향이 있기 때문에 다행히 드뭅니다. 더 우아한 것을 하는 것이 좋겠지만, 이 책의 코드를 간단하게 유지하기 위해, 그냥 중단합니다.
 
 <aside name="robust">
 
-To be more robust, we can allocate a "rainy day fund" block of memory when we
-start the VM. If the gray stack allocation fails, we free the rainy day block
-and try again. That may give us enough wiggle room on the heap to create the
-gray stack, finish the GC, and free up more memory.
+더 견고하게 하려면, VM을 시작할 때 "비상 자금" 메모리 블록을 할당할 수 있습니다. 회색 스택 할당이 실패하면, 비상 자금 블록을 해제하고 다시 시도합니다. 그것은 회색 스택을 만들고, GC를 마치고, 더 많은 메모리를 해제할 만큼의 여유 공간을 힙에 제공할 수 있습니다.
 
 </aside>
 
 ^code exit-gray-stack (2 before, 1 after)
 
-### Processing gray objects
+### 회색 객체 처리
 
-OK, now when we're done marking the roots, we have both set a bunch of fields
-and filled our work list with objects to chew through. It's time for the next
-phase.
+좋아요, 이제 루트 마킹을 마치면, 필드 집합과 씹어 먹을 객체로 가득 찬 작업 목록이 모두 있습니다. 다음 단계를 위한 시간입니다.
 
 ^code call-trace-references (1 before, 2 after)
 
-Here's the implementation:
+구현은 다음과 같습니다:
 
 ^code trace-references
 
-It's as close to that textual algorithm as you can get. Until the stack empties,
-we keep pulling out gray objects, traversing their references, and then marking
-them black. Traversing an object's references may turn up new white objects that
-get marked gray and added to the stack. So this function swings back and forth
-between turning white objects gray and gray objects black, gradually advancing
-the entire wavefront forward.
+텍스트 알고리즘에 최대한 가깝습니다. 스택이 비워질 때까지, 회색 객체를 계속 꺼내고, 참조를 순회하고, 검은색으로 마크합니다. 객체의 참조를 순회하면 회색으로 마크되고 스택에 추가되는 새로운 흰색 객체가 나타날 수 있습니다. 그래서 이 함수는 흰색 객체를 회색으로, 회색 객체를 검은색으로 바꾸는 것을 왔다 갔다 하며, 전체 파면을 점진적으로 앞으로 나아가게 합니다.
 
-Here's where we traverse a single object's references:
+단일 객체의 참조를 순회하는 곳은 다음과 같습니다:
 
 ^code blacken-object
 
-Each object <span name="leaf">kind</span> has different fields that might
-reference other objects, so we need a specific blob of code for each type. We
-start with the easy ones -- strings and native function objects contain no
-outgoing references so there is nothing to traverse.
+각 객체 <span name="leaf">종류</span>에는 다른 객체를 참조할 수 있는 다른 필드가 있으므로, 각 유형에 대해 특정 코드 덩어리가 필요합니다. 쉬운 것부터 시작하겠습니다. 문자열과 네이티브 함수 객체에는 나가는 참조가 없으므로 순회할 것이 없습니다.
 
 <aside name="leaf">
 
-An easy optimization we could do in `markObject()` is to skip adding strings and
-native functions to the gray stack at all since we know they don't need to be
-processed. Instead, they could darken from white straight to black.
+`markObject()`에서 할 수 있는 쉬운 최적화는 문자열과 네이티브 함수를 처리할 필요가 없다는 것을 알고 있으므로 회색 스택에 추가하는 것을 건너뛰는 것입니다. 대신, 흰색에서 검은색으로 바로 어두워질 수 있습니다.
 
 </aside>
 
-Note that we don't set any state in the traversed object itself. There is no
-direct encoding of "black" in the object's state. A black object is any object
-whose `isMarked` field is <span name="field">set</span> and that is no longer in
-the gray stack.
+순회된 객체 자체에는 어떤 상태도 설정하지 않는다는 점에 유의하십시오. 객체의 상태에 "검은색"에 대한 직접적인 인코딩이 없습니다. 검은색 객체는 `isMarked` 필드가 <span name="field">설정</span>되어 있고 더 이상 회색 스택에 없는 모든 객체입니다.
 
 <aside name="field">
 
-You may rightly wonder why we have the `isMarked` field at all. All in good
-time, friend.
+`isMarked` 필드가 왜 있는지 당연히 궁금할 것입니다. 모든 것은 때가 되면, 친구.
 
 </aside>
 
-Now let's start adding in the other object types. The simplest is upvalues.
+이제 다른 객체 유형을 추가하기 시작하겠습니다. 가장 간단한 것은 업밸류입니다.
 
 ^code blacken-upvalue (2 before, 1 after)
 
-When an upvalue is closed, it contains a reference to the closed-over value.
-Since the value is no longer on the stack, we need to make sure we trace the
-reference to it from the upvalue.
+업밸류가 닫히면, 닫힌 값에 대한 참조를 포함합니다. 값이 더 이상 스택에 없으므로, 업밸류에서 그것에 대한 참조를 추적해야 합니다.
 
-Next are functions.
+다음은 함수입니다.
 
 ^code blacken-function (1 before, 1 after)
 
-Each function has a reference to an ObjString containing the function's name.
-More importantly, the function has a constant table packed full of references to
-other objects. We trace all of those using this helper:
+각 함수는 함수의 이름을 포함하는 ObjString에 대한 참조를 가지고 있습니다. 더 중요한 것은, 함수에는 다른 객체에 대한 참조로 가득 찬 상수 테이블이 있다는 것입니다. 이 도우미를 사용하여 모든 것을 추적합니다:
 
 ^code mark-array
 
-The last object type we have now -- we'll add more in later chapters -- is
-closures.
+지금 가지고 있는 마지막 객체 유형(나중 장에서 더 추가할 것입니다)은 클로저입니다.
 
 ^code blacken-closure (1 before, 1 after)
 
-Each closure has a reference to the bare function it wraps, as well as an array
-of pointers to the upvalues it captures. We trace all of those.
+각 클로저는 래핑하는 맨 함수에 대한 참조와 캡처하는 업밸류에 대한 포인터 배열을 가지고 있습니다. 모든 것을 추적합니다.
 
-That's the basic mechanism for processing a gray object, but there are two loose
-ends to tie up. First, some logging.
+그것이 회색 객체를 처리하는 기본 메커니즘이지만, 마무리해야 할 두 가지 느슨한 끝이 있습니다. 먼저, 일부 로깅입니다.
 
 ^code log-blacken-object (1 before, 1 after)
 
-This way, we can watch the tracing percolate through the object graph. Speaking
-of which, note that I said *graph*. References between objects are directed, but
-that doesn't mean they're *acyclic!* It's entirely possible to have cycles of
-objects. When that happens, we need to ensure our collector doesn't get stuck in
-an infinite loop as it continually re-adds the same series of objects to the
-gray stack.
+이렇게 하면, 객체 그래프를 통해 추적이 스며드는 것을 볼 수 있습니다. 그것에 대해 말하자면, 제가 *그래프*라고 말한 것을 주목하십시오. 객체 간의 참조는 방향이 있지만, 그것이 *비순환적*이라는 의미는 아닙니다! 객체의 주기가 있을 가능성이 완전히 있습니다. 그럴 때, 수집기가 동일한 일련의 객체를 회색 스택에 계속해서 다시 추가하면서 무한 루프에 빠지지 않도록 해야 합니다.
 
-The fix is easy.
+수정은 쉽습니다.
 
 ^code check-is-marked (1 before, 1 after)
 
-If the object is already marked, we don't mark it again and thus don't add it to
-the gray stack. This ensures that an already-gray object is not redundantly
-added and that a black object is not inadvertently turned back to gray. In other
-words, it keeps the wavefront moving forward through only the white objects.
+객체가 이미 마크되어 있으면, 다시 마크하지 않으므로 회색 스택에 추가하지 않습니다. 이것은 이미 회색인 객체가 중복으로 추가되지 않고, 검은색 객체가 실수로 다시 회색으로 바뀌지 않도록 보장합니다. 즉, 파면이 흰색 객체만 통과하도록 앞으로 나아가게 합니다.
 
-## Sweeping Unused Objects
+## 사용되지 않는 객체 스위핑
 
-When the loop in `traceReferences()` exits, we have processed all the objects we
-could get our hands on. The gray stack is empty, and every object in the heap is
-either black or white. The black objects are reachable, and we want to hang on to
-them. Anything still white never got touched by the trace and is thus garbage.
-All that's left is to reclaim them.
+`traceReferences()`의 루프가 종료되면, 우리가 손에 넣을 수 있는 모든 객체를 처리했습니다. 회색 스택은 비어 있고, 힙의 모든 객체는 검은색이거나 흰색입니다. 검은색 객체는 도달 가능하며, 우리는 그것들을 유지하고 싶습니다. 여전히 흰색인 모든 것은 추적에 의해 건드려지지 않았으므로 쓰레기입니다. 남은 것은 그것들을 회수하는 것뿐입니다.
 
 ^code call-sweep (1 before, 2 after)
 
-All of the logic lives in one function.
+모든 논리는 한 함수에 있습니다.
 
 ^code sweep
 
-I know that's kind of a lot of code and pointer shenanigans, but there isn't
-much to it once you work through it. The outer `while` loop walks the linked
-list of every object in the heap, checking their mark bits. If an object is
-marked (black), we leave it alone and continue past it. If it is unmarked
-(white), we unlink it from the list and free it using the `freeObject()`
-function we already wrote.
+많은 코드와 포인터 속임수가 있다는 것을 알지만, 일단 작업하면 별로 할 일이 없습니다. 외부 `while` 루프는 힙의 모든 객체의 연결 리스트를 걷고, 마크 비트를 확인합니다. 객체가 마크되어 있으면(검은색), 그대로 두고 지나갑니다. 마크되지 않았으면(흰색), 리스트에서 연결을 끊고 이미 작성한 `freeObject()` 함수를 사용하여 해제합니다.
 
-<img src="image/garbage-collection/unlink.png" alt="A recycle bin full of bits." />
+<img src="image/garbage-collection/unlink.png" alt="비트로 가득 찬 재활용 쓰레기통." />
 
-Most of the other code in here deals with the fact that removing a node from a
-singly linked list is cumbersome. We have to continuously remember the previous
-node so we can unlink its next pointer, and we have to handle the edge case
-where we are freeing the first node. But, otherwise, it's pretty simple --
-delete every node in a linked list that doesn't have a bit set in it.
+여기 다른 코드의 대부분은 단일 연결 리스트에서 노드를 제거하는 것이 번거롭다는 사실을 다룹니다. 이전 노드를 계속 기억하여 다음 포인터를 연결 해제해야 하며, 첫 번째 노드를 해제하는 엣지 케이스를 처리해야 합니다. 하지만, 그렇지 않으면, 매우 간단합니다. 비트가 설정되지 않은 연결 리스트의 모든 노드를 삭제합니다.
 
-There's one little addition:
+작은 추가 사항이 있습니다:
 
 ^code unmark (1 before, 1 after)
 
-After `sweep()` completes, the only remaining objects are the live black ones
-with their mark bits set. That's correct, but when the *next* collection cycle
-starts, we need every object to be white. So whenever we reach a black object,
-we go ahead and clear the bit now in anticipation of the next run.
+`sweep()`이 완료된 후, 남아 있는 유일한 객체는 마크 비트가 설정된 살아있는 검은색 객체입니다. 그것은 올바르지만, *다음* 수집 주기가 시작될 때, 모든 객체가 흰색이어야 합니다. 그래서 검은색 객체에 도달할 때마다, 다음 실행을 예상하여 지금 비트를 지웁니다.
 
-### Weak references and the string pool
+### 약한 참조 및 문자열 풀
 
-We are almost done collecting. There is one remaining corner of the VM that has
-some unusual requirements around memory. Recall that when we added strings to
-clox we made the VM intern them all. That means the VM has a hash table
-containing a pointer to every single string in the heap. The VM uses this to
-de-duplicate strings.
+수집을 거의 마쳤습니다. 메모리 주변에 몇 가지 특이한 요구 사항이 있는 VM의 남은 구석이 하나 있습니다. clox에 문자열을 추가했을 때, VM이 모든 문자열을 인턴하도록 만들었다는 것을 기억하십시오. 즉, VM에는 힙의 모든 단일 문자열에 대한 포인터를 포함하는 해시 테이블이 있습니다. VM은 이것을 사용하여 문자열을 중복 제거합니다.
 
-During the mark phase, we deliberately did *not* treat the VM's string table as
-a source of roots. If we had, no <span name="intern">string</span> would *ever*
-be collected. The string table would grow and grow and never yield a single byte
-of memory back to the operating system. That would be bad.
+마크 단계 중에, 우리는 의도적으로 VM의 문자열 테이블을 루트 소스로 취급하지 *않았습니다*. 만약 그랬다면, 어떤 <span name="intern">문자열</span>도 *절대* 수집되지 않았을 것입니다. 문자열 테이블은 계속해서 커지고, 운영 체제에 단일 바이트의 메모리도 반환하지 않을 것입니다. 그것은 나쁠 것입니다.
 
 <aside name="intern">
 
-This can be a real problem. Java does not intern *all* strings, but it does
-intern string *literals*. It also provides an API to add strings to the string
-table. For many years, the capacity of that table was fixed, and strings added
-to it could never be removed. If users weren't careful about their use of
-`String.intern()`, they could run out of memory and crash.
+이것은 실제 문제가 될 수 있습니다. 자바는 *모든* 문자열을 인턴하지는 않지만, 문자열 *리터럴*은 인턴합니다. 또한 문자열 테이블에 문자열을 추가하는 API를 제공합니다. 수년 동안, 해당 테이블의 용량은 고정되어 있었고, 추가된 문자열은 절대 제거할 수 없었습니다. 사용자가 `String.intern()` 사용에 주의하지 않으면, 메모리가 부족하여 충돌할 수 있습니다.
 
-Ruby had a similar problem for years where symbols -- interned string-like
-values -- were not garbage collected. Both eventually enabled the GC to collect
-these strings.
+루비도 수년 동안 비슷한 문제가 있었습니다. 심볼, 즉 인턴된 문자열과 유사한 값은 가비지 수집되지 않았습니다. 둘 다 결국 GC가 이러한 문자열을 수집할 수 있도록 했습니다.
 
 </aside>
 
-At the same time, if we *do* let the GC free strings, then the VM's string table
-will be left with dangling pointers to freed memory. That would be even worse.
+동시에, GC가 문자열을 해제하도록 *허용*하면, VM의 문자열 테이블은 해제된 메모리에 대한 매달린 포인터로 남게 될 것입니다. 그것은 훨씬 더 나쁠 것입니다.
 
-The string table is special and we need special support for it. In particular,
-it needs a special kind of reference. The table should be able to refer to a
-string, but that link should not be considered a root when determining
-reachability. That implies that the referenced object can be freed. When that
-happens, the dangling reference must be fixed too, sort of like a magic,
-self-clearing pointer. This particular set of semantics comes up frequently
-enough that it has a name: a [**weak reference**][weak].
+문자열 테이블은 특별하며, 특별한 지원이 필요합니다. 특히, 특별한 종류의 참조가 필요합니다. 테이블은 문자열을 참조할 수 있어야 하지만, 도달 가능성을 결정할 때 해당 링크는 루트로 간주되어서는 안 됩니다. 이는 참조된 객체가 해제될 수 있음을 의미합니다. 그럴 때, 매달린 참조도 수정되어야 합니다. 마치 마법처럼, 자체적으로 지워지는 포인터와 같습니다. 이 특정 의미 집합은 자주 나타나므로 이름이 있습니다: [**약한 참조**][weak].
 
 [weak]: https://en.wikipedia.org/wiki/Weak_reference
 
-We have already implicitly implemented half of the string table's unique
-behavior by virtue of the fact that we *don't* traverse it during marking. That
-means it doesn't force strings to be reachable. The remaining piece is clearing
-out any dangling pointers for strings that are freed.
+마킹 중에 순회하지 *않는다는* 사실 덕분에 문자열 테이블의 고유한 동작의 절반을 이미 암시적으로 구현했습니다. 즉, 문자열이 도달 가능하도록 강제하지 않습니다. 남은 부분은 해제된 문자열에 대한 매달린 포인터를 지우는 것입니다.
 
-To remove references to unreachable strings, we need to know which strings *are*
-unreachable. We don't know that until after the mark phase has completed. But we
-can't wait until after the sweep phase is done because by then the objects --
-and their mark bits -- are no longer around to check. So the right time is
-exactly between the marking and sweeping phases.
+도달 불가능한 문자열에 대한 참조를 제거하려면, *어떤* 문자열이 도달 불가능한지 알아야 합니다. 마크 단계가 완료될 때까지는 알 수 없습니다. 하지만 스윕 단계가 끝날 때까지 기다릴 수는 없습니다. 왜냐하면 그때까지는 객체와 그 마크 비트가 더 이상 확인할 수 없기 때문입니다. 따라서 올바른 시점은 정확히 마킹과 스위핑 단계 사이입니다.
 
 ^code sweep-strings (1 before, 1 after)
 
-The logic for removing the about-to-be-deleted strings exists in a new function
-in the "table" module.
+삭제될 문자열에 대한 참조를 제거하는 논리는 "table" 모듈의 새로운 함수에 있습니다.
 
 ^code table-remove-white-h (2 before, 2 after)
 
-The implementation is here:
+구현은 다음과 같습니다:
 
 ^code table-remove-white
 
-We walk every entry in the table. The string intern table uses only the key of
-each entry -- it's basically a hash *set* not a hash *map*. If the key string
-object's mark bit is not set, then it is a white object that is moments from
-being swept away. We delete it from the hash table first and thus ensure we
-won't see any dangling pointers.
+테이블의 모든 항목을 걷습니다. 문자열 인턴 테이블은 각 항목의 키만 사용합니다. 기본적으로 해시 *맵*이 아닌 해시 *집합*입니다. 키 문자열 객체의 마크 비트가 설정되어 있지 않으면, 곧 쓸려나갈 흰색 객체입니다. 먼저 해시 테이블에서 삭제하여 매달린 포인터를 보지 않도록 합니다.
 
-## When to Collect
+## 언제 수집할까
 
-We have a fully functioning mark-sweep garbage collector now. When the stress
-testing flag is enabled, it gets called all the time, and with the logging
-enabled too, we can watch it do its thing and see that it is indeed reclaiming
-memory. But, when the stress testing flag is off, it never runs at all. It's
-time to decide when the collector should be invoked during normal program
-execution.
+이제 완전히 작동하는 마크-스윕 가비지 수집기가 있습니다. 스트레스 테스트 플래그가 활성화되면, 항상 호출되며, 로깅도 활성화되어 있으면, 그것이 하는 일을 보고 실제로 메모리를 회수하고 있음을 볼 수 있습니다. 하지만, 스트레스 테스트 플래그가 꺼져 있으면, 전혀 실행되지 않습니다. 정상적인 프로그램 실행 중에 수집기가 언제 호출되어야 하는지 결정할 시간입니다.
 
-As far as I can tell, this question is poorly answered by the literature. When
-garbage collectors were first invented, computers had a tiny, fixed amount of
-memory. Many of the early GC papers assumed that you set aside a few thousand
-words of memory -- in other words, most of it -- and invoked the collector
-whenever you ran out. Simple.
+제가 아는 한, 이 질문은 문헌에서 제대로 답변되지 않았습니다. 가비지 수집기가 처음 발명되었을 때, 컴퓨터는 작고 고정된 양의 메모리를 가지고 있었습니다. 초기 GC 논문 중 다수는 수천 단어의 메모리(즉, 대부분)를 따로 떼어 놓고, 부족할 때마다 수집기를 호출한다고 가정했습니다. 간단합니다.
 
-Modern machines have gigs of physical RAM, hidden behind the operating system's
-even larger virtual memory abstraction, which is shared among a slew of other
-programs all fighting for their chunk of memory. The operating system will let
-your program request as much as it wants and then page in and out from the disc
-when physical memory gets full. You never really "run out" of memory, you just
-get slower and slower.
+현대 기계는 운영 체제의 훨씬 더 큰 가상 메모리 추상화 뒤에 숨겨진 기가바이트의 물리적 RAM을 가지고 있으며, 이는 모두 메모리 덩어리를 놓고 싸우는 수많은 다른 프로그램과 공유됩니다. 운영 체제는 프로그램이 원하는 만큼 요청하도록 허용하고, 물리적 메모리가 가득 차면 디스크에서 페이징 인 및 아웃합니다. 실제로 메모리가 "부족"하지는 않으며, 점점 더 느려질 뿐입니다.
 
-### Latency and throughput
+### 지연 시간 및 처리량
 
-It no longer makes sense to wait until you "have to", to run the GC, so we need
-a more subtle timing strategy. To reason about this more precisely, it's time to
-introduce two fundamental numbers used when measuring a memory manager's
-performance: *throughput* and *latency*.
+GC를 실행하기 위해 "해야 할 때까지" 기다리는 것은 더 이상 의미가 없으므로, 더 미묘한 타이밍 전략이 필요합니다. 이것을 더 정확하게 추론하기 위해, 메모리 관리자의 성능을 측정할 때 사용되는 두 가지 기본 숫자를 소개할 시간입니다: *처리량*과 *지연 시간*.
 
-Every managed language pays a performance price compared to explicit,
-user-authored deallocation. The time spent actually freeing memory is the same,
-but the GC spends cycles figuring out *which* memory to free. That is time *not*
-spent running the user's code and doing useful work. In our implementation,
-that's the entirety of the mark phase. The goal of a sophisticated garbage
-collector is to minimize that overhead.
+모든 관리형 언어는 명시적인, 사용자가 작성한 할당 해제에 비해 성능 비용을 지불합니다. 실제로 메모리를 해제하는 데 걸리는 시간은 동일하지만, GC는 *어떤* 메모리를 해제할지 알아내는 데 주기를 소비합니다. 그것은 사용자 코드를 실행하고 유용한 작업을 하는 데 소비되지 않는 시간입니다. 우리 구현에서는, 그것이 마크 단계의 전부입니다. 정교한 가비지 수집기의 목표는 해당 오버헤드를 최소화하는 것입니다.
 
-There are two key metrics we can use to understand that cost better:
+해당 비용을 더 잘 이해하는 데 사용할 수 있는 두 가지 주요 메트릭이 있습니다:
 
-*   **Throughput** is the total fraction of time spent running user code versus
-    doing garbage collection work. Say you run a clox program for ten seconds
-    and it spends a second of that inside `collectGarbage()`. That means the
-    throughput is 90% -- it spent 90% of the time running the program and 10%
-    on GC overhead.
+*   **처리량**은 사용자 코드를 실행하는 데 소비된 총 시간 비율 대 가비지 수집 작업을 하는 데 소비된 시간 비율입니다. clox 프로그램을 10초 동안 실행하고 그 중 1초를 `collectGarbage()`에서 보냈다고 가정해 봅시다. 즉, 처리량은 90%입니다. 프로그램 실행에 90%의 시간을, GC 오버헤드에 10%의 시간을 보냈습니다.
 
-    Throughput is the most fundamental measure because it tracks the total cost
-    of collection overhead. All else being equal, you want to maximize
-    throughput. Up until this chapter, clox had no GC at all and thus <span
-    name="hundred">100%</span> throughput. That's pretty hard to beat. Of
-    course, it came at the slight expense of potentially running out of memory
-    and crashing if the user's program ran long enough. You can look at the goal
-    of a GC as fixing that "glitch" while sacrificing as little throughput as
-    possible.
+    처리량은 수집 오버헤드의 총 비용을 추적하기 때문에 가장 기본적인 측정입니다. 다른 모든 것이 동일하다면, 처리량을 최대화하고 싶을 것입니다. 이 장까지, clox는 GC가 전혀 없었으므로 <span
+    name="hundred">100%</span> 처리량이었습니다. 그것을 이기기는 꽤 어렵습니다. 물론, 사용자 프로그램이 충분히 오래 실행되면 잠재적으로 메모리가 부족하여 충돌할 수 있다는 약간의 비용이 따랐습니다. GC의 목표를 가능한 한 적은 처리량을 희생하면서 해당 "결함"을 수정하는 것으로 볼 수 있습니다.
 
 <aside name="hundred">
 
-Well, not *exactly* 100%. It did still put the allocated objects into a linked
-list, so there was some tiny overhead for setting those pointers.
+음, *정확히* 100%는 아닙니다. 할당된 객체를 연결 리스트에 넣었으므로, 해당 포인터를 설정하는 데 약간의 오버헤드가 있었습니다.
 
 </aside>
 
-*   **Latency** is the longest *continuous* chunk of time where the user's
-    program is completely paused while garbage collection happens. It's a
-    measure of how "chunky" the collector is. Latency is an entirely different
-    metric than throughput.
+*   **지연 시간**은 가비지 수집이 발생하는 동안 사용자 프로그램이 완전히 일시 중지되는 가장 긴 *연속적인* 시간 덩어리입니다. 수집기가 얼마나 "덩어리"인지에 대한 측정입니다. 지연 시간은 처리량과는 완전히 다른 메트릭입니다.
 
-    Consider two runs of a clox program that both take ten seconds. In the first
-    run, the GC kicks in once and spends a solid second in `collectGarbage()` in
-    one massive collection. In the second run, the GC gets invoked five times,
-    each for a fifth of a second. The *total* amount of time spent collecting is
-    still a second, so the throughput is 90% in both cases. But in the second
-    run, the latency is only 1/5th of a second, five times less than in the
-    first.
+    모두 10초가 걸리는 clox 프로그램의 두 실행을 고려하십시오. 첫 번째 실행에서는 GC가 한 번 시작되고, `collectGarbage()`에서 한 번의 대규모 수집으로 1초를 보냅니다. 두 번째 실행에서는 GC가 5번 호출되며, 각각 1/5초 동안입니다. 수집에 소요된 *총* 시간은 여전히 1초이므로, 두 경우 모두 처리량은 90%입니다. 하지만 두 번째 실행에서는 지연 시간이 1/5초에 불과하며, 첫 번째 실행보다 5배 적습니다.
 
 <span name="latency"></span>
 
-<img src="image/garbage-collection/latency-throughput.png" alt="A bar representing execution time with slices for running user code and running the GC. The largest GC slice is latency. The size of all of the user code slices is throughput." />
+<img src="image/garbage-collection/latency-throughput.png" alt="실행 시간을 나타내는 막대와 사용자 코드 실행 및 GC 실행에 대한 슬라이스입니다. 가장 큰 GC 슬라이스는 지연 시간입니다. 모든 사용자 코드 슬라이스의 크기는 처리량입니다." />
 
 <aside name="latency">
 
-The bar represents the execution of a program, divided into time spent running
-user code and time spent in the GC. The size of the largest single slice of time
-running the GC is the latency. The size of all of the user code slices added up
-is the throughput.
+막대는 프로그램 실행을 나타내며, 사용자 코드 실행에 소요된 시간과 GC에 소요된 시간으로 나뉩니다. GC를 실행하는 가장 큰 단일 시간 슬라이스의 크기는 지연 시간입니다. 모든 사용자 코드 슬라이스를 합산한 크기는 처리량입니다.
 
 </aside>
 
-If you like analogies, imagine your program is a bakery selling fresh-baked
-bread to customers. Throughput is the total number of warm, crusty baguettes you
-can serve to customers in a single day. Latency is how long the unluckiest
-customer has to wait in line before they get served.
+비유를 좋아한다면, 프로그램이 고객에게 갓 구운 빵을 파는 빵집이라고 상상해 보십시오. 처리량은 하루에 고객에게 제공할 수 있는 따뜻하고 바삭한 바게트의 총 수입니다. 지연 시간은 가장 운이 없는 고객이 서비스를 받기 전에 줄을 서서 기다려야 하는 시간입니다.
 
-<span name="dishwasher">Running</span> the garbage collector is like shutting
-down the bakery temporarily to go through all of the dishes, sort out the dirty
-from the clean, and then wash the used ones. In our analogy, we don't have
-dedicated dishwashers, so while this is going on, no baking is happening. The
-baker is washing up.
+<span name="dishwasher">가비지 수집기</span>를 실행하는 것은 모든 접시를 살펴보고, 더러운 것과 깨끗한 것을 분류한 다음, 사용한 것을 씻기 위해 일시적으로 빵집을 닫는 것과 같습니다. 우리 비유에서는, 전용 식기 세척기가 없으므로, 이것이 진행되는 동안, 빵 굽기는 일어나지 않습니다. 제빵사가 씻고 있습니다.
 
 <aside name="dishwasher">
 
-If each person represents a thread, then an obvious optimization is to have
-separate threads running garbage collection, giving you a **concurrent garbage
-collector**. In other words, hire some dishwashers to clean while others bake.
-This is how very sophisticated GCs work because it does let the bakers
--- the worker threads -- keep running user code with little interruption.
+각 사람이 스레드를 나타낸다면, 명백한 최적화는 가비지 수집을 실행하는 별도의 스레드를 갖는 것입니다. 즉, **동시 가비지 수집기**를 제공하는 것입니다. 즉, 다른 사람이 빵을 굽는 동안 청소할 식기 세척기를 고용하는 것입니다. 이것이 매우 정교한 GC가 작동하는 방식입니다. 제빵사, 즉 작업자 스레드가 거의 중단 없이 사용자 코드를 계속 실행할 수 있기 때문입니다.
 
-However, coordination is required. You don't want a dishwasher grabbing a bowl
-out of a baker's hands! This coordination adds overhead and a lot of complexity.
-Concurrent collectors are fast, but challenging to implement correctly.
+그러나, 조정이 필요합니다. 식기 세척기가 제빵사의 손에서 그릇을 빼앗는 것을 원하지 않을 것입니다! 이 조정은 오버헤드와 많은 복잡성을 추가합니다. 동시 수집기는 빠르지만, 올바르게 구현하기는 어렵습니다.
 
-<img src="image/garbage-collection/baguette.png" class="above" alt="Un baguette." />
+<img src="image/garbage-collection/baguette.png" class="above" alt="바게트." />
 
 </aside>
 
-Selling fewer loaves of bread a day is bad, and making any particular customer
-sit and wait while you clean all the dishes is too. The goal is to maximize
-throughput and minimize latency, but there is no free lunch, even inside a
-bakery. Garbage collectors make different trade-offs between how much throughput
-they sacrifice and latency they tolerate.
+하루에 더 적은 빵을 파는 것은 나쁘고, 모든 접시를 닦는 동안 특정 고객을 앉아서 기다리게 하는 것도 마찬가지입니다. 목표는 처리량을 최대화하고 지연 시간을 최소화하는 것이지만, 빵집 안에서도 공짜 점심은 없습니다. 가비지 수집기는 희생하는 처리량과 허용하는 지연 시간 사이에서 다른 절충안을 만듭니다.
 
-Being able to make these trade-offs is useful because different user programs
-have different needs. An overnight batch job that is generating a report from a
-terabyte of data just needs to get as much work done as fast as possible.
-Throughput is queen. Meanwhile, an app running on a user's smartphone needs to
-always respond immediately to user input so that dragging on the screen feels
-<span name="butter">buttery</span> smooth. The app can't freeze for a few
-seconds while the GC mucks around in the heap.
+이러한 절충안을 만들 수 있는 것은 다른 사용자 프로그램이 다른 요구 사항을 가지고 있기 때문에 유용합니다. 테라바이트의 데이터에서 보고서를 생성하는 야간 배치 작업은 가능한 한 빨리 많은 작업을 수행해야 합니다. 처리량이 여왕입니다. 한편, 사용자 스마트폰에서 실행되는 앱은 화면을 드래그하는 것이 <span name="butter">버터처럼</span> 부드럽게 느껴지도록 항상 사용자 입력에 즉시 응답해야 합니다. GC가 힙에서 뒤적거리는 동안 앱이 몇 초 동안 멈출 수 없습니다.
 
 <aside name="butter">
 
-Clearly the baking analogy is going to my head.
+분명히 빵 굽기 비유가 제 머릿속에 들어가고 있습니다.
 
 </aside>
 
-As a garbage collector author, you control some of the trade-off between
-throughput and latency by your choice of collection algorithm. But even within a
-single algorithm, we have a lot of control over *how frequently* the collector
-runs.
+가비지 수집기 작성자로서, 수집 알고리즘을 선택하여 처리량과 지연 시간 사이의 절충안을 일부 제어합니다. 하지만 단일 알고리즘 내에서도, 수집기가 *얼마나 자주* 실행되는지에 대해 많은 제어권을 가지고 있습니다.
 
-Our collector is a <span name="incremental">**stop-the-world GC**</span> which
-means the user's program is paused until the entire garbage collection process
-has completed. If we wait a long time before we run the collector, then a large
-number of dead objects will accumulate. That leads to a very long pause while
-the collector runs, and thus high latency. So, clearly, we want to run the
-collector really frequently.
+우리 수집기는 <span name="incremental">**세계를 멈추는 GC**</span>이며, 이는 전체 가비지 수집 프로세스가 완료될 때까지 사용자 프로그램이 일시 중지됨을 의미합니다. 수집기를 실행하기 전에 오래 기다리면, 많은 수의 죽은 객체가 축적될 것입니다. 그것은 수집기가 실행되는 동안 매우 긴 일시 중지로 이어지므로, 높은 지연 시간을 초래합니다. 따라서, 분명히, 수집기를 정말 자주 실행하고 싶습니다.
 
 <aside name="incremental">
 
-In contrast, an **incremental garbage collector** can do a little collection,
-then run some user code, then collect a little more, and so on.
+대조적으로, **증분 가비지 수집기**는 약간의 수집을 수행한 다음, 일부 사용자 코드를 실행하고, 그런 다음 조금 더 수집하는 식으로 할 수 있습니다.
 
 </aside>
 
-But every time the collector runs, it spends some time visiting live objects.
-That doesn't really *do* anything useful (aside from ensuring that they don't
-incorrectly get deleted). Time visiting live objects is time not freeing memory
-and also time not running user code. If you run the GC *really* frequently, then
-the user's program doesn't have enough time to even generate new garbage for the
-VM to collect. The VM will spend all of its time obsessively revisiting the same
-set of live objects over and over, and throughput will suffer. So, clearly, we
-want to run the collector really *in*frequently.
+하지만 수집기가 실행될 때마다, 살아있는 객체를 방문하는 데 시간을 보냅니다. 그것은 실제로 유용한 일을 *하지 않습니다*(잘못 삭제되지 않도록 보장하는 것 외에는). 살아있는 객체를 방문하는 시간은 메모리를 해제하지 않는 시간이며, 사용자 코드를 실행하지 않는 시간이기도 합니다. GC를 *정말* 자주 실행하면, 사용자 프로그램은 VM이 수집할 새로운 쓰레기를 생성할 시간조차 충분하지 않습니다. VM은 동일한 살아있는 객체 집합을 계속해서 강박적으로 재방문하는 데 모든 시간을 보낼 것이고, 처리량은 저하될 것입니다. 따라서, 분명히, 수집기를 정말 *드물게* 실행하고 싶습니다.
 
-In fact, we want something in the middle, and the frequency of when the
-collector runs is one of our main knobs for tuning the trade-off between latency
-and throughput.
+사실, 우리는 중간에 무언가를 원하며, 수집기가 실행되는 빈도는 지연 시간과 처리량 사이의 절충안을 조정하는 주요 손잡이 중 하나입니다.
 
-### Self-adjusting heap
+### 자체 조정 힙
 
-We want our GC to run frequently enough to minimize latency but infrequently
-enough to maintain decent throughput. But how do we find the balance between
-these when we have no idea how much memory the user's program needs and how
-often it allocates? We could pawn the problem onto the user and force them to
-pick by exposing GC tuning parameters. Many VMs do this. But if we, the GC
-authors, don't know how to tune it well, odds are good most users won't either.
-They deserve a reasonable default behavior.
+GC가 지연 시간을 최소화하기에 충분히 자주 실행되지만, 괜찮은 처리량을 유지하기에 충분히 드물게 실행되기를 원합니다. 하지만 사용자 프로그램이 얼마나 많은 메모리를 필요로 하고 얼마나 자주 할당하는지 전혀 모를 때, 이 둘 사이의 균형을 어떻게 찾을 수 있을까요? 문제를 사용자에게 떠넘기고 GC 조정 매개변수를 노출하여 선택하도록 강요할 수 있습니다. 많은 VM이 이것을 합니다. 하지만 우리, GC 작성자가 그것을 잘 조정하는 방법을 모른다면, 대부분의 사용자도 마찬가지일 가능성이 높습니다. 그들은 합리적인 기본 동작을 받을 자격이 있습니다.
 
-I'll be honest with you, this is not my area of expertise. I've talked to a
-number of professional GC hackers -- this is something you can build an entire
-career on -- and read a lot of the literature, and all of the answers I got
-were... vague. The strategy I ended up picking is common, pretty simple, and (I
-hope!) good enough for most uses.
+솔직히 말해서, 이것은 제 전문 분야가 아닙니다. 저는 여러 전문 GC 해커(이것은 전체 경력을 쌓을 수 있는 것입니다)와 이야기하고, 많은 문헌을 읽었으며, 제가 얻은 모든 대답은... 모호했습니다. 제가 결국 선택한 전략은 일반적이고, 꽤 간단하며, (바라건대!) 대부분의 용도에 충분히 좋습니다.
 
-The idea is that the collector frequency automatically adjusts based on the live
-size of the heap. We track the total number of bytes of managed memory that the
-VM has allocated. When it goes above some threshold, we trigger a GC. After
-that, we note how many bytes of memory remain -- how many were *not* freed. Then
-we adjust the threshold to some value larger than that.
+아이디어는 수집기 빈도가 힙의 라이브 크기에 따라 자동으로 조정된다는 것입니다. VM이 할당한 관리형 메모리의 총 바이트 수를 추적합니다. 어떤 임계값을 초과하면, GC를 트리거합니다. 그 후, 얼마나 많은 메모리 바이트가 남아 있는지, 즉 *해제되지 않은* 바이트 수를 기록합니다. 그런 다음 임계값을 그것보다 큰 값으로 조정합니다.
 
-The result is that as the amount of live memory increases, we collect less
-frequently in order to avoid sacrificing throughput by re-traversing the growing
-pile of live objects. As the amount of live memory goes down, we collect more
-frequently so that we don't lose too much latency by waiting too long.
+결과는 프로그램이 사용하는 메모리 양이 증가함에 따라, 더 큰 라이브 세트를 다시 순회하는 데 소요되는 총 시간을 제한하기 위해 임계값이 더 멀리 이동한다는 것입니다. 라이브 메모리 양이 줄어들면, 너무 오래 기다려서 너무 많은 지연 시간을 잃지 않도록 더 자주 수집합니다.
 
-The implementation requires two new bookkeeping fields in the VM.
+구현에는 VM에 두 개의 새로운 부기 필드가 필요합니다.
 
 ^code vm-fields (1 before, 1 after)
 
-The first is a running total of the number of bytes of managed memory the VM has
-allocated. The second is the threshold that triggers the next collection. We
-initialize them when the VM starts up.
+첫 번째는 VM이 할당한 관리형 메모리의 바이트 수에 대한 실행 총계입니다. 두 번째는 다음 수집을 트리거하는 임계값입니다. VM이 시작될 때 초기화합니다.
 
 ^code init-gc-fields (1 before, 2 after)
 
-The starting threshold here is <span name="lab">arbitrary</span>. It's similar
-to the initial capacity we picked for our various dynamic arrays. The goal is to
-not trigger the first few GCs *too* quickly but also to not wait too long. If we
-had some real-world Lox programs, we could profile those to tune this. But since
-all we have are toy programs, I just picked a number.
+여기서 시작 임계값은 <span name="lab">임의적</span>입니다. 다양한 동적 배열에 대해 선택한 초기 용량과 유사합니다. 목표는 처음 몇 번의 GC를 *너무* 빨리 트리거하지 않으면서도 너무 오래 기다리지 않는 것입니다. 실제 Lox 프로그램이 있었다면, 그것들을 프로파일링하여 이것을 조정할 수 있습니다. 하지만 장난감 프로그램만 있으므로, 그냥 숫자를 선택했습니다.
 
 <aside name="lab">
 
-A challenge with learning garbage collectors is that it's *very* hard to
-discover the best practices in an isolated lab environment. You don't see how a
-collector actually performs unless you run it on the kind of large, messy
-real-world programs it is actually intended for. It's like tuning a rally car
--- you need to take it out on the course.
+가비지 수집기를 배우는 데 어려운 점은 격리된 실험실 환경에서 모범 사례를 발견하기가 *매우* 어렵다는 것입니다. 실제로 의도된 대규모, 지저분한 실제 프로그램을 실행하지 않으면 수집기가 실제로 어떻게 작동하는지 볼 수 없습니다. 랠리 카를 튜닝하는 것과 같습니다. 코스에 나가야 합니다.
 
 </aside>
 
-Every time we allocate or free some memory, we adjust the counter by that delta.
+메모리를 할당하거나 해제할 때마다, 해당 델타만큼 카운터를 조정합니다.
 
 ^code updated-bytes-allocated (1 before, 1 after)
 
-When the total crosses the limit, we run the collector.
+총계가 한도를 초과하면, 수집기를 실행합니다.
 
 ^code collect-on-next (2 before, 1 after)
 
-Now, finally, our garbage collector actually does something when the user runs a
-program without our hidden diagnostic flag enabled. The sweep phase frees
-objects by calling `reallocate()`, which lowers the value of `bytesAllocated`,
-so after the collection completes, we know how many live bytes remain. We adjust
-the threshold of the next GC based on that.
+이제, 마침내, 우리 가비지 수집기는 사용자가 숨겨진 진단 플래그를 활성화하지 않고 프로그램을 실행할 때 실제로 무언가를 합니다. 스윕 단계는 `reallocate()`를 호출하여 객체를 해제하며, 이는 `bytesAllocated`의 값을 낮춥니다. 따라서 수집이 완료된 후, 얼마나 많은 라이브 바이트가 남아 있는지 알 수 있습니다. 그것을 기반으로 다음 GC의 임계값을 조정합니다.
 
 ^code update-next-gc (1 before, 2 after)
 
-The threshold is a multiple of the heap size. This way, as the amount of memory
-the program uses grows, the threshold moves farther out to limit the total time
-spent re-traversing the larger live set. Like other numbers in this chapter, the
-scaling factor is basically arbitrary.
+임계값은 힙 크기의 배수입니다. 이렇게 하면, 프로그램이 사용하는 메모리 양이 증가함에 따라, 더 큰 라이브 세트를 다시 순회하는 데 소요되는 총 시간을 제한하기 위해 임계값이 더 멀리 이동합니다. 이 장의 다른 숫자와 마찬가지로, 스케일링 팩터는 기본적으로 임의적입니다.
 
 ^code heap-grow-factor (1 before, 2 after)
 
-You'd want to tune this in your implementation once you had some real programs
-to benchmark it on. Right now, we can at least log some of the statistics that
-we have. We capture the heap size before the collection.
+실제 프로그램을 벤치마킹할 수 있게 되면 구현에서 이것을 조정하고 싶을 것입니다. 지금은 적어도 가지고 있는 통계 중 일부를 기록할 수 있습니다. 수집 전 힙 크기를 캡처합니다.
 
 ^code log-before-size (1 before, 1 after)
 
-And then print the results at the end.
+그런 다음 끝에 결과를 인쇄합니다.
 
 ^code log-collected-amount (1 before, 1 after)
 
-This way we can see how much the garbage collector accomplished while it ran.
+이렇게 하면 가비지 수집기가 실행되는 동안 얼마나 많은 것을 달성했는지 볼 수 있습니다.
 
-## Garbage Collection Bugs
+## 가비지 수집 버그
 
-In theory, we are all done now. We have a GC. It kicks in periodically, collects
-what it can, and leaves the rest. If this were a typical textbook, we would wipe
-the dust from our hands and bask in the soft glow of the flawless marble edifice
-we have created.
+이론적으로, 이제 모든 것이 끝났습니다. GC가 있습니다. 주기적으로 시작되고, 할 수 있는 것을 수집하고, 나머지는 남겨둡니다. 이것이 일반적인 교과서였다면, 우리는 손에서 먼지를 털고 우리가 만든 완벽한 대리석 건물의 부드러운 빛 속에서 몸을 녹일 것입니다.
 
-But I aim to teach you not just the theory of programming languages but the
-sometimes painful reality. I am going to roll over a rotten log and show you the
-nasty bugs that live under it, and garbage collector bugs really are some of the
-grossest invertebrates out there.
+하지만 저는 프로그래밍 언어의 이론뿐만 아니라 때로는 고통스러운 현실도 가르치려고 합니다. 썩은 통나무를 굴려 그 아래에 사는 역겨운 벌레를 보여줄 것이며, 가비지 수집기 버그는 정말로 가장 역겨운 무척추동물 중 일부입니다.
 
-The collector's job is to free dead objects and preserve live ones. Mistakes are
-easy to make in both directions. If the VM fails to free objects that aren't
-needed, it slowly leaks memory. If it frees an object that is in use, the user's
-program can access invalid memory. These failures often don't immediately cause
-a crash, which makes it hard for us to trace backward in time to find the bug.
+수집기의 임무는 죽은 객체를 해제하고 살아있는 객체를 보존하는 것입니다. 두 방향 모두에서 실수를 하기 쉽습니다. VM이 필요하지 않은 객체를 해제하지 못하면, 천천히 메모리가 누수됩니다. 사용 중인 객체를 해제하면, 사용자 프로그램이 잘못된 메모리에 액세스할 수 있습니다. 이러한 실패는 종종 즉시 충돌을 일으키지 않으므로, 버그를 찾기 위해 시간을 거슬러 올라가기가 어렵습니다.
 
-This is made harder by the fact that we don't know when the collector will run.
-Any call that eventually allocates some memory is a place in the VM where a
-collection could happen. It's like musical chairs. At any point, the GC might
-stop the music. Every single heap-allocated object that we want to keep needs to
-find a chair quickly -- get marked as a root or stored as a reference in some
-other object -- before the sweep phase comes to kick it out of the game.
+수집기가 언제 실행될지 모른다는 사실 때문에 이것은 더 어려워집니다. 결국 메모리를 할당하는 모든 호출은 수집이 발생할 수 있는 VM의 장소입니다. 음악 의자 놀이와 같습니다. 언제든지 GC가 음악을 멈출 수 있습니다. 우리가 유지하고 싶은 모든 힙 할당 객체는 스윕 단계가 게임에서 쫓아내기 전에 빨리 의자를 찾아야 합니다. 즉, 루트로 마크되거나 다른 객체의 참조로 저장되어야 합니다.
 
-How is it possible for the VM to use an object later -- one that the GC itself
-doesn't see? How can the VM find it? The most common answer is through a pointer
-stored in some local variable on the C stack. The GC walks the *VM's* value and
-CallFrame stacks, but the C stack is <span name="c">hidden</span> to it.
+VM이 나중에 사용할 객체, 즉 GC 자체가 보지 못하는 객체를 어떻게 찾을 수 있을까요? VM은 어떻게 그것을 찾을 수 있을까요? 가장 일반적인 대답은 C 스택의 일부 지역 변수에 저장된 포인터를 통해서입니다. GC는 *VM의* 값 및 CallFrame 스택을 걷지만, C 스택은 그것에 <span name="c">숨겨져</span> 있습니다.
 
 <aside name="c">
 
-Our GC can't find addresses in the C stack, but many can. Conservative garbage
-collectors look all through memory, including the native stack. The most
-well-known of this variety is the [**Boehm–Demers–Weiser garbage
-collector**][boehm], usually just called the "Boehm collector". (The shortest
-path to fame in CS is a last name that's alphabetically early so that it shows
-up first in sorted lists of names.)
+우리 GC는 C 스택에서 주소를 찾을 수 없지만, 많은 GC는 할 수 있습니다. 보수적인 가비지 수집기는 네이티브 스택을 포함하여 메모리 전체를 살펴봅니다. 이 종류의 가장 잘 알려진 것은 [**Boehm–Demers–Weiser 가비지 수집기**][boehm]이며, 보통 그냥 "Boehm 수집기"라고 합니다. (CS에서 명성을 얻는 가장 짧은 길은 이름이 정렬된 목록에서 먼저 나타나도록 알파벳순으로 빠른 성을 갖는 것입니다.)
 
 [boehm]: https://en.wikipedia.org/wiki/Boehm_garbage_collector
 
-Many precise GCs walk the C stack too. Even those have to be careful about
-pointers to live objects that exist only in *CPU registers*.
+많은 정밀한 GC도 C 스택을 걷습니다. 그것들조차도 *CPU 레지스터*에만 존재하는 살아있는 객체에 대한 포인터에 대해 주의해야 합니다.
 
 </aside>
 
-In previous chapters, we wrote seemingly pointless code that pushed an object
-onto the VM's value stack, did a little work, and then popped it right back off.
-Most times, I said this was for the GC's benefit. Now you see why. The code
-between pushing and popping potentially allocates memory and thus can trigger a
-GC. We had to make sure the object was on the value stack so that the
-collector's mark phase would find it and keep it alive.
+이전 장에서는 객체를 VM의 값 스택에 푸시하고, 약간의 작업을 수행한 다음, 다시 팝하는 겉보기에 무의미한 코드를 작성했습니다. 대부분의 경우, 이것이 GC의 이점을 위한 것이라고 말했습니다. 이제 왜 그런지 알 수 있습니다. 푸시와 팝 사이의 코드는 잠재적으로 메모리를 할당하므로 GC를 트리거할 수 있습니다. 수집기의 마크 단계가 그것을 찾아 살아있게 유지하도록 객체가 값 스택에 있는지 확인해야 했습니다.
 
-I wrote the entire clox implementation before splitting it into chapters and
-writing the prose, so I had plenty of time to find all of these corners and
-flush out most of these bugs. The stress testing code we put in at the beginning
-of this chapter and a pretty good test suite were very helpful.
+저는 장으로 나누고 산문을 쓰기 전에 전체 clox 구현을 작성했으므로, 이러한 모든 구석을 찾고 이러한 버그의 대부분을 제거할 충분한 시간이 있었습니다. 이 장의 시작 부분에 넣은 스트레스 테스트 코드와 꽤 좋은 테스트 스위트가 매우 도움이 되었습니다.
 
-But I fixed only *most* of them. I left a couple in because I want to give you a
-hint of what it's like to encounter these bugs in the wild. If you enable the
-stress test flag and run some toy Lox programs, you can probably stumble onto a
-few. Give it a try and *see if you can fix any yourself*.
+하지만 *대부분*만 수정했습니다. 야생에서 이러한 버그를 만나는 것이 어떤 것인지 힌트를 주고 싶어서 몇 가지를 남겨두었습니다. 스트레스 테스트 플래그를 활성화하고 몇 가지 장난감 Lox 프로그램을 실행하면, 아마도 몇 가지를 우연히 발견할 수 있을 것입니다. 시도해 보고 *스스로 수정할 수 있는지 확인하십시오*.
 
 
-### Adding to the constant table
+### 상수 테이블에 추가
 
-You are very likely to hit the first bug. The constant table each chunk owns is
-a dynamic array. When the compiler adds a new constant to the current function's
-table, that array may need to grow. The constant itself may also be some
-heap-allocated object like a string or a nested function.
+첫 번째 버그를 만날 가능성이 매우 높습니다. 각 청크가 소유한 상수 테이블은 동적 배열입니다. 컴파일러가 현재 함수의 테이블에 새로운 상수를 추가할 때, 해당 배열이 확장되어야 할 수 있습니다. 상수 자체도 문자열이나 중첩된 함수와 같은 힙 할당 객체일 수 있습니다.
 
-The new object being added to the constant table is passed to `addConstant()`.
-At that moment, the object can be found only in the parameter to that function
-on the C stack. That function appends the object to the constant table. If the
-table doesn't have enough capacity and needs to grow, it calls `reallocate()`.
-That in turn triggers a GC, which fails to mark the new constant object and
-thus sweeps it right before we have a chance to add it to the table. Crash.
+상수 테이블에 추가되는 새로운 객체는 `addConstant()`에 전달됩니다. 그 순간, 객체는 C 스택의 해당 함수에 대한 매개변수에서만 찾을 수 있습니다. 해당 함수는 객체를 상수 테이블에 추가합니다. 테이블에 충분한 용량이 없고 확장해야 하는 경우, `reallocate()`를 호출합니다. 그것은 차례로 GC를 트리거하며, 새로운 상수 객체를 마크하지 못하고 테이블에 추가할 기회가 있기 직전에 쓸어버립니다. 충돌.
 
-The fix, as you've seen in other places, is to push the constant onto the stack
-temporarily.
+수정은, 다른 곳에서 본 것처럼, 상수를 일시적으로 스택에 푸시하는 것입니다.
 
 ^code add-constant-push (1 before, 1 after)
 
-Once the constant table contains the object, we pop it off the stack.
+상수 테이블에 객체가 포함되면, 스택에서 팝합니다.
 
 ^code add-constant-pop (1 before, 1 after)
 
-When the GC is marking roots, it walks the chain of compilers and marks each of
-their functions, so the new constant is reachable now. We do need an include
-to call into the VM from the "chunk" module.
+GC가 루트를 마킹할 때, 컴파일러 체인을 걷고 각각의 함수를 마킹하므로, 새로운 상수는 이제 도달 가능합니다. "chunk" 모듈에서 VM을 호출하려면 포함이 필요합니다.
 
 ^code chunk-include-vm (1 before, 2 after)
 
-### Interning strings
+### 문자열 인턴
 
-Here's another similar one. All strings are interned in clox, so whenever we
-create a new string, we also add it to the intern table. You can see where this
-is going. Since the string is brand new, it isn't reachable anywhere. And
-resizing the string pool can trigger a collection. Again, we go ahead and stash
-the string on the stack first.
+여기 또 다른 비슷한 것이 있습니다. 모든 문자열은 clox에서 인턴되므로, 새로운 문자열을 만들 때마다 인턴 테이블에 추가합니다. 이것이 어디로 가는지 알 수 있습니다. 문자열이 새 것이므로, 어디에도 도달할 수 없습니다. 그리고 문자열 풀의 크기를 조정하면 수집이 트리거될 수 있습니다. 다시 말하지만, 먼저 문자열을 스택에 저장합니다.
 
 ^code push-string (2 before, 1 after)
 
-And then pop it back off once it's safely nestled in the table.
+그런 다음 테이블에 안전하게 자리 잡으면 다시 팝합니다.
 
 ^code pop-string (1 before, 2 after)
 
-This ensures the string is safe while the table is being resized. Once it
-survives that, `allocateString()` will return it to some caller which can then
-take responsibility for ensuring the string is still reachable before the next
-heap allocation occurs.
+이것은 테이블 크기가 조정되는 동안 문자열이 안전하도록 보장합니다. 그것을 통과하면, `allocateString()`은 그것을 일부 호출자에게 반환하고, 그런 다음 다음 힙 할당이 발생하기 전에 문자열이 여전히 도달 가능한지 확인하는 책임을 질 수 있습니다.
 
-### Concatenating strings
+### 문자열 연결
 
-One last example: Over in the interpreter, the `OP_ADD` instruction can be used
-to concatenate two strings. As it does with numbers, it pops the two operands
-from the stack, computes the result, and pushes that new value back onto the
-stack. For numbers that's perfectly safe.
+마지막 예: 인터프리터에서, `OP_ADD` 명령어는 두 문자열을 연결하는 데 사용할 수 있습니다. 숫자와 마찬가지로, 스택에서 두 피연산자를 팝하고, 결과를 계산하고, 해당 새로운 값을 다시 스택에 푸시합니다. 숫자의 경우 완벽하게 안전합니다.
 
-But concatenating two strings requires allocating a new character array on the
-heap, which can in turn trigger a GC. Since we've already popped the operand
-strings by that point, they can potentially be missed by the mark phase and get
-swept away. Instead of popping them off the stack eagerly, we peek them.
+하지만 두 문자열을 연결하려면 힙에 새로운 문자 배열을 할당해야 하며, 이는 GC를 트리거할 수 있습니다. 그 시점에서 이미 피연산자 문자열을 팝했으므로, 마크 단계에서 잠재적으로 놓쳐서 쓸려나갈 수 있습니다. 스택에서 열심히 팝하는 대신, 들여다봅니다.
 
 ^code concatenate-peek (1 before, 2 after)
 
-That way, they are still hanging out on the stack when we create the result
-string. Once that's done, we can safely pop them off and replace them with the
-result.
+그렇게 하면, 결과 문자열을 만들 때 여전히 스택에 남아 있습니다. 그것이 끝나면, 안전하게 팝하고 결과로 바꿀 수 있습니다.
 
 ^code concatenate-pop (1 before, 1 after)
 
-Those were all pretty easy, especially because I *showed* you where the fix was.
-In practice, *finding* them is the hard part. All you see is an object that
-*should* be there but isn't. It's not like other bugs where you're looking for
-the code that *causes* some problem. You're looking for the *absence* of code
-which fails to *prevent* a problem, and that's a much harder search.
+그것들은 모두 꽤 쉬웠습니다. 특히 제가 *어디에* 수정이 있는지 보여줬기 때문입니다. 실제로는, 그것들을 *찾는* 것이 어려운 부분입니다. 당신이 보는 것은 *있어야* 하지만 없는 객체뿐입니다. *어떤* 문제를 *일으키는* 코드를 찾는 다른 버그와는 다릅니다. 문제를 *방지*하지 못하는 코드의 *부재*를 찾고 있으며, 그것은 훨씬 더 어려운 검색입니다.
 
-But, for now at least, you can rest easy. As far as I know, we've found all of
-the collection bugs in clox, and now we have a working, robust, self-tuning,
-mark-sweep garbage collector.
+하지만, 적어도 지금은 안심할 수 있습니다. 제가 아는 한, clox의 모든 수집 버그를 찾았으며, 이제 작동하고, 견고하며, 자체 조정되는, 마크-스윕 가비지 수집기가 있습니다.
 
 <div class="challenges">
 
-## Challenges
+## 도전 과제
 
-1.  The Obj header struct at the top of each object now has three fields:
-    `type`, `isMarked`, and `next`. How much memory do those take up (on your
-    machine)? Can you come up with something more compact? Is there a runtime
-    cost to doing so?
+1.  각 객체 맨 위의 Obj 헤더 구조체에는 이제 `type`, `isMarked`, `next`라는 세 개의 필드가 있습니다. 그것들은 (당신 컴퓨터에서) 얼마나 많은 메모리를 차지합니까? 더 컴팩트한 것을 생각해 낼 수 있습니까? 그렇게 하는 데 런타임 비용이 있습니까?
 
-1.  When the sweep phase traverses a live object, it clears the `isMarked`
-    field to prepare it for the next collection cycle. Can you come up with a
-    more efficient approach?
+1.  스윕 단계가 살아있는 객체를 순회할 때, 다음 수집 주기를 준비하기 위해 `isMarked` 필드를 지웁니다. 더 효율적인 접근 방식을 생각해 낼 수 있습니까?
 
-1.  Mark-sweep is only one of a variety of garbage collection algorithms out
-    there. Explore those by replacing or augmenting the current collector with
-    another one. Good candidates to consider are reference counting, Cheney's
-    algorithm, or the Lisp 2 mark-compact algorithm.
+1.  마크-스윕은 다양한 가비지 수집 알고리즘 중 하나일 뿐입니다. 현재 수집기를 다른 것으로 교체하거나 보강하여 그것들을 탐색하십시오. 고려할 좋은 후보는 참조 카운팅, 체니의 알고리즘 또는 리스프 2 마크-컴팩트 알고리즘입니다.
 
 </div>
 
 <div class="design-note">
 
-## Design Note: Generational Collectors
+## 디자인 노트: 세대별 수집기
 
-A collector loses throughput if it spends a long time re-visiting objects that
-are still alive. But it can increase latency if it avoids collecting and
-accumulates a large pile of garbage to wade through. If only there were some way
-to tell which objects were likely to be long-lived and which weren't. Then the
-GC could avoid revisiting the long-lived ones as often and clean up the
-ephemeral ones more frequently.
+수집기는 여전히 살아있는 객체를 다시 방문하는 데 오랜 시간을 보내면 처리량이 손실됩니다. 하지만 수집을 피하고 처리할 쓰레기 더미를 축적하면 지연 시간이 증가할 수 있습니다. 어떤 객체가 오래 살 가능성이 높고 어떤 객체가 그렇지 않은지 알 수 있는 방법이 있다면. 그러면 GC는 오래 사는 객체를 자주 다시 방문하는 것을 피하고, 임시 객체를 더 자주 정리할 수 있습니다.
 
-It turns out there kind of is. Many years ago, GC researchers gathered metrics
-on the lifetime of objects in real-world running programs. They tracked every
-object when it was allocated, and eventually when it was no longer needed, and
-then graphed out how long objects tended to live.
+알고 보니 그런 종류가 있습니다. 수년 전, GC 연구자들은 실제 실행 중인 프로그램에서 객체의 수명에 대한 메트릭을 수집했습니다. 그들은 할당될 때 모든 객체를 추적하고, 결국 더 이상 필요하지 않을 때, 그리고 객체가 얼마나 오래 사는 경향이 있는지 그래프로 나타냈습니다.
 
-They discovered something they called the **generational hypothesis**, or the
-much less tactful term **infant mortality**. Their observation was that most
-objects are very short-lived but once they survive beyond a certain age, they
-tend to stick around quite a long time. The longer an object *has* lived, the
-longer it likely will *continue* to live. This observation is powerful because
-it gave them a handle on how to partition objects into groups that benefit from
-frequent collections and those that don't.
+그들은 **세대 가설** 또는 훨씬 덜 재치 있는 용어인 **유아 사망률**이라고 부르는 것을 발견했습니다. 그들의 관찰은 대부분의 객체는 매우 수명이 짧지만, 특정 나이를 넘어서면 꽤 오랫동안 남아 있는 경향이 있다는 것입니다. 객체가 *살아온* 시간이 길수록, *계속* 살 가능성이 높습니다. 이 관찰은 자주 수집하는 것이 유익한 객체와 그렇지 않은 객체로 객체를 분할하는 방법을 제공했기 때문에 강력합니다.
 
-They designed a technique called **generational garbage collection**. It works
-like this: Every time a new object is allocated, it goes into a special,
-relatively small region of the heap called the "nursery". Since objects tend to
-die young, the garbage collector is invoked <span
-name="nursery">frequently</span> over the objects just in this region.
+그들은 **세대별 가비지 수집**이라는 기술을 설계했습니다. 다음과 같이 작동합니다: 새로운 객체가 할당될 때마다, "보육원"이라고 불리는 특별하고, 상대적으로 작은 힙 영역으로 들어갑니다. 객체는 젊을 때 죽는 경향이 있으므로, 가비지 수집기는 이 영역의 객체에 대해 <span
+name="nursery">자주</span> 호출됩니다.
 
 <aside name="nursery">
 
-Nurseries are also usually managed using a copying collector which is faster at
-allocating and freeing objects than a mark-sweep collector.
+보육원은 또한 마크-스윕 수집기보다 객체를 할당하고 해제하는 데 더 빠른 복사 수집기를 사용하여 관리됩니다.
 
 </aside>
 
-Each time the GC runs over the nursery is called a "generation". Any objects
-that are no longer needed get freed. Those that survive are now considered one
-generation older, and the GC tracks this for each object. If an object survives
-a certain number of generations -- often just a single collection -- it gets
-*tenured*. At this point, it is copied out of the nursery into a much larger
-heap region for long-lived objects. The garbage collector runs over that region
-too, but much less frequently since odds are good that most of those objects
-will still be alive.
+GC가 보육원을 실행할 때마다 "세대"라고 합니다. 더 이상 필요하지 않은 모든 객체는 해제됩니다. 살아남은 객체는 이제 한 세대 더 나이가 들었고, GC는 각 객체에 대해 이것을 추적합니다. 객체가 특정 수의 세대(종종 단일 수집)를 살아남으면, *테뉴어*됩니다. 이 시점에서, 보육원에서 나와 오래 사는 객체를 위한 훨씬 더 큰 힙 영역으로 복사됩니다. 가비지 수집기는 해당 영역도 실행하지만, 해당 객체의 대부분이 여전히 살아있을 가능성이 높기 때문에 훨씬 덜 자주 실행됩니다.
 
-Generational collectors are a beautiful marriage of empirical data -- the
-observation that object lifetimes are *not* evenly distributed -- and clever
-algorithm design that takes advantage of that fact. They're also conceptually
-quite simple. You can think of one as just two separately tuned GCs and a pretty
-simple policy for moving objects from one to the other.
+세대별 수집기는 경험적 데이터(객체 수명이 균등하게 분포되지 않는다는 관찰)와 그 사실을 활용하는 영리한 알고리즘 디자인의 아름다운 결합입니다. 또한 개념적으로 매우 간단합니다. 별도로 조정된 두 개의 GC와 한쪽에서 다른 쪽으로 객체를 이동하는 매우 간단한 정책으로 생각할 수 있습니다.
 
 </div>
